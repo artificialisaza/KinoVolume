@@ -63,10 +63,13 @@ class CylinderControls(QGroupBox):
         preview_row = QHBoxLayout()
         preview_row.addWidget(QLabel("3D Preview:"))
         self.preview_quality_combo = QComboBox()
-        self.preview_quality_combo.addItems(["High", "Medium", "Low", "Full", "No preview"])
+        self.preview_quality_combo.addItems([
+            "High", "Medium", "Low", "Ultra", "Full", "No preview",
+        ])
         self.preview_quality_combo.setToolTip(
             "Quality of the interactive 3D preview after export.\n"
-            "Lower quality = faster.  'No preview' skips 3D entirely."
+            "Lower quality = faster.  'No preview' doesn't open 3D by itself.\n"
+            "The same quality is used for every 3D view."
         )
         preview_row.addWidget(self.preview_quality_combo)
         layout.addLayout(preview_row)
@@ -135,6 +138,13 @@ class CylinderControls(QGroupBox):
 
     def _on_preview_quality_changed(self, text):
         self._state.cylinder_preview_quality = text
+        if text != "No preview":
+            self._state.preview_quality = text
+
+    def show_preview_quality(self, quality):
+        """Follow a quality chosen in the 3D view, unless previews are off."""
+        if self.preview_quality_combo.currentText() != "No preview":
+            self.preview_quality_combo.setCurrentText(quality)
 
     def _sync_to_state(self):
         self._state.cylinder_center_x = self.cx_spin.value()

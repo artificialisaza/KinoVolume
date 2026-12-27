@@ -10,11 +10,14 @@ from pyvistaqt import QtInteractor
 
 from PySide6.QtCore import QPoint, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QSpinBox,
+    QCheckBox, QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider, QSpinBox,
     QVBoxLayout, QWidget,
 )
 
 from config import PREVIEW_TEXTURE_MAX
+from ui.preview.texture_tiles import (
+    bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
+)
 from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
 
@@ -29,6 +32,11 @@ _QUALITY_PRESETS = {
     "Full": 0,
 }
 
+# Used until the graphics card has told us its own limit
+_SAFE_TEXTURE_LIMIT = 8192
+# "Full" asks first above this amount of picture data
+_FULL_WARN_BYTES = 2 * 1024**3
+
 
 class Preview3D(QWidget):
     """Embeddable 3D preview widget for textured cuboid display."""
@@ -36,6 +44,9 @@ class Preview3D(QWidget):
     # Emitted when oblique control points are moved in the 3D mask selector.
     # Carries a list of 4 (x, y, t) tuples.
     oblique_points_changed = Signal(list)
+
+    # The user picked another preview quality ("Low" ... "Ultra", "Full").
+    quality_changed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -234,6 +245,9 @@ class Preview3D(QWidget):
         self._quality_combo.currentTextChanged.connect(self._on_quality_changed)
         quality_row.addWidget(self._quality_combo)
         overlay_body_layout.addLayout(quality_row)
+        self._quality_note = QLabel("")
+        self._quality_note.setVisible(False)
+        overlay_body_layout.addWidget(self._quality_note)
 
         # Frame density row (visible only for cuboid fill)
         self._density_row = QWidget()
@@ -340,6 +354,9 @@ class Preview3D(QWidget):
         self._current_max_tex = PREVIEW_TEXTURE_MAX
         self._last_display_call = None   # (method_name, args, kwargs)
         self._capturing = False          # True while doing a full-quality capture
+        self._largest_texture = None     # (original size, shown size) in pixels
+        self._full_approved = False      # user accepted a very large "Full" scene
+        self._gpu_texture_limit = None
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -369,24 +386,22 @@ class Preview3D(QWidget):
         """Tell the preview where to save capture images."""
         self._output_dir = output_dir
 
-    def set_quality_from_label(self, label: str):
-        """Apply a quality level from the sidebar dropdown label.
+    def quality(self) -> str:
+        """The chosen quality: Low, Medium, High, Ultra or Full."""
+        return self._quality_combo.currentText().split(" ")[0]
 
-        Accepted labels: Full, High, Medium, Low (case-insensitive).
+    def set_quality(self, label: str):
+        """Choose a quality for the next ``display_*`` call.
+
+        Doesn't redraw and doesn't emit ``quality_changed``.
         """
-        mapping = {
-            "full": "Full",
-            "high": "High (2048)",
-            "medium": "Medium (1024)",
-            "low": "Low (512)",
-        }
-        key = mapping.get(label.lower())
-        if key is not None:
-            idx = self._quality_combo.findText(key)
-            if idx >= 0:
-                self._quality_combo.setCurrentIndex(idx)
-            max_dim = _QUALITY_PRESETS.get(key, PREVIEW_TEXTURE_MAX)
-            self._current_max_tex = max_dim
+        for index, preset in enumerate(_QUALITY_PRESETS):
+            if preset.split(" ")[0].lower() == label.lower():
+                self._quality_combo.blockSignals(True)
+                self._quality_combo.setCurrentIndex(index)
+                self._quality_combo.blockSignals(False)
+                self._current_max_tex = _QUALITY_PRESETS[preset]
+                return
 
     def _do_zoom_in(self):
         self.plotter.camera.zoom(1.3)
@@ -427,16 +442,128 @@ class Preview3D(QWidget):
         )
 
     def _on_quality_changed(self, text):
-        """Re-render the current scene at the newly selected quality level."""
-        max_dim = _QUALITY_PRESETS.get(text, PREVIEW_TEXTURE_MAX)
-        self._current_max_tex = max_dim
-        if self._last_display_call is not None:
-            saved_cam = self.plotter.camera_position
-            saved_opacity = self._opacity_slider.value()
-            method_name, args, kwargs = self._last_display_call
-            getattr(self, method_name)(*args, **kwargs)
-            self.plotter.camera_position = saved_cam
-            self._opacity_slider.setValue(saved_opacity)
+        """Redraw the current scene at the newly selected quality."""
+        self._current_max_tex = _QUALITY_PRESETS[text]
+        self.quality_changed.emit(self.quality())
+        self._redraw()
+
+    def _redraw(self):
+        """Draw the current scene again from the same place."""
+        if self._last_display_call is None:
+            return
+        saved_cam = self.plotter.camera_position
+        saved_opacity = self._opacity_slider.value()
+        method_name, args, kwargs = self._last_display_call
+        getattr(self, method_name)(*args, **kwargs)
+        self.plotter.camera_position = saved_cam
+        self._opacity_slider.setValue(saved_opacity)
+
+    # ------------------------------------------------------------------
+    # Textures
+    # ------------------------------------------------------------------
+
+    def _texture_limit(self):
+        """Largest texture side this graphics card can show in full detail."""
+        if self._gpu_texture_limit is None:
+            from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
+            window = self.plotter.render_window
+            window.MakeCurrent()
+            size = vtkTextureObject.GetMaximumTextureSize(window)
+            if size <= 0:
+                return _SAFE_TEXTURE_LIMIT  # no answer yet; ask again next time
+            self._gpu_texture_limit = size
+        return self._gpu_texture_limit
+
+    def _fit(self, img, max_width=0, max_height=0):
+        """Reduce *img* to the chosen quality and to the given extra limits.
+
+        Each side is limited separately.  A face of 1920 x 24000 at High
+        becomes 1920 x 2048; scaling both sides alike would leave 164 pixels
+        across.  Records the largest picture for the quality note.
+        """
+        height, width = img.shape[:2]
+        quality = self._current_max_tex or max(width, height)
+        new_w = min(width, quality, max_width or width)
+        new_h = min(height, quality, max_height or height)
+        if self._largest_texture is None or (
+                width * height > np.prod(self._largest_texture[0])):
+            self._largest_texture = ((width, height), (new_w, new_h))
+        if (new_w, new_h) == (width, height):
+            return img
+        return np.array(Image.fromarray(img).resize((new_w, new_h), Image.LANCZOS))
+
+    def _fit_single(self, img):
+        """Like :meth:`_fit`, for a surface that is drawn with one texture."""
+        limit = self._texture_limit()
+        return self._fit(img, max_width=limit, max_height=limit)
+
+    def _add_textured_surface(self, position, img, us=(0.0, 1.0), vs=(0.0, 1.0),
+                              **mesh_options):
+        """Add a surface showing *img*, in several pieces if it's very large.
+
+        ``position(u, v)`` gives the 3D points; *us* and *vs* are grid lines.
+        """
+        for tile in split_for_texture(img, self._texture_limit()):
+            tile_us, tile_vs = us, vs
+            if tile.u_range != (0.0, 1.0):
+                tile_us = breaks_within(us, *tile.u_range)
+            if tile.v_range != (0.0, 1.0):
+                tile_vs = breaks_within(vs, *tile.v_range)
+            points, quads, u, v = grid_mesh(position, tile_us, tile_vs)
+            mesh = pv.PolyData(points, quads)
+            mesh.active_texture_coordinates = tile.texture_coordinates(
+                u, v).astype(np.float32)
+            actor = self.plotter.add_mesh(
+                mesh, texture=pv.numpy_to_texture(np.ascontiguousarray(tile.image)),
+                smooth_shading=False, **mesh_options)
+            self._mesh_actors.append(actor)
+
+    def _add_textured_quad(self, corners, coordinates, img, **mesh_options):
+        """Add a flat face from four corners and their (u, v)."""
+        self._add_textured_surface(
+            quad_position(corners, coordinates), self._fit(img), **mesh_options)
+
+    def _approve_full(self, images):
+        """Before a very large scene at Full, ask; fall back to Ultra."""
+        if self._current_max_tex != 0 or self._full_approved:
+            return
+        size = sum(4 * img.shape[0] * img.shape[1] for img in images)
+        if size <= _FULL_WARN_BYTES:
+            return
+        if self._ask_full(size / 1024**3):
+            self._full_approved = True
+        else:
+            self.set_quality("Ultra")
+            self.quality_changed.emit("Ultra")
+
+    def _ask_full(self, gigabytes):
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setText(f"Full quality needs about {gigabytes:.1f} GB of graphics memory.")
+        box.setInformativeText(
+            "The preview may become slow or run out of memory. Ultra limits "
+            "each picture to 4096 pixels a side. Saved files aren't affected.")
+        ultra = box.addButton("Use Ultra", QMessageBox.RejectRole)
+        full = box.addButton("Use Full", QMessageBox.AcceptRole)
+        box.setDefaultButton(ultra)
+        box.exec()
+        return box.clickedButton() is full
+
+    def _update_quality_note(self):
+        """Say whether the picture on screen is complete."""
+        self._quality_note.setVisible(self._largest_texture is not None)
+        if self._largest_texture is None:
+            return
+        original, shown = self._largest_texture
+        if original == shown:
+            text = f"Showing {shown[0]} × {shown[1]} (full)"
+        else:
+            side = 0 if original[0] - shown[0] > original[1] - shown[1] else 1
+            text = f"Reduced from {original[side]} to {shown[side]} px"
+        self._quality_note.setText(text)
+        self._quality_note.setToolTip(
+            "The largest picture in this view. Saved images and exported files "
+            "always use every pixel.")
 
     def _show_info_popup(self):
         """Show a small popup with 3D navigation instructions."""
@@ -493,10 +620,30 @@ class Preview3D(QWidget):
             self._toggle_clip_plane()
         # A quality change must not redraw the scene we are leaving.
         self._last_display_call = None
+        self._full_approved = False
         return True
+
+    def _start_scene(self, images=(), fill_data=None):
+        """Common first step of every ``display_*`` method.
+
+        *images* are the original pictures, used to judge memory at Full.
+        *fill_data* is given only by the fill view and shows its controls.
+        """
+        self._approve_full(images)
+        self.plotter.clear()
+        self._mesh_actors.clear()
+        self._largest_texture = None
+        self._fill_data = fill_data
+        is_fill = fill_data is not None
+        for row in (self._density_row, self._spacing_row, self._blend_row,
+                    self._apply_row):
+            row.setVisible(is_fill)
+        if not is_fill:
+            self._opacity_slider.setValue(100)
 
     def _finish_scene(self):
         """Common last step of every ``display_*`` method."""
+        self._update_quality_note()
         self._reset_camera()
         if self._wireframe_on:
             self._apply_wireframe()
@@ -513,19 +660,14 @@ class Preview3D(QWidget):
                 "display_cuboid", (face_images, dimensions), {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
+        self._start_scene(face_images.values())
 
         W = float(dimensions["width"])
         H = float(dimensions["height"])
         D = float(dimensions["depth"])
         self._dims = (W, H, D)
 
-        # Downscale textures that exceed the max preview size
-        scaled = {}
-        for name, img in face_images.items():
-            scaled[name] = self._downscale(img)
+        scaled = dict(face_images)
 
         # Correct for camera viewing convention (camera right-vector has
         # negative x, so front-facing faces appear horizontally mirrored).
@@ -580,19 +722,8 @@ class Preview3D(QWidget):
         }
 
         for name, fdef in face_defs.items():
-            verts = np.array(fdef["verts"], dtype=np.float32)
-            faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = np.array(fdef["uvs"], dtype=np.float32)
-            texture = pv.numpy_to_texture(scaled[name])
-            actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
-            self._mesh_actors.append(actor)
+            self._add_textured_quad(fdef["verts"], fdef["uvs"], scaled[name])
 
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
         self._finish_scene()
 
     def display_cuboid_fill(self, slices_dir, dimensions, step=None):
@@ -610,8 +741,7 @@ class Preview3D(QWidget):
                 "display_cuboid_fill", (slices_dir, dimensions), {"step": step},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
+        self._start_scene(fill_data=(slices_dir, dimensions))
         self._fill_plane_groups = []
         self._fill_sort_dir = None
 
@@ -642,15 +772,6 @@ class Preview3D(QWidget):
                 step = max(1, self._density_spin.value())
             else:
                 step = 1
-
-        # Store for re-renders via Apply button
-        self._fill_data = (slices_dir, dimensions)
-        self._density_row.setVisible(True)
-        self._spacing_row.setVisible(True)
-        self._pad_gaps_row.setVisible(False)  # pad-gaps feature hidden (UI not exposed)
-        self._blend_row.setVisible(True)
-
-        self._apply_row.setVisible(True)
 
         # Gather sorted frame image paths — only use the expected count
         paths = sorted(glob.glob(os.path.join(slices_dir, "frame_*.png")))
@@ -709,7 +830,7 @@ class Preview3D(QWidget):
                     [0, 0, z_min], [W, 0, z_min], [W, H, z_min], [0, H, z_min],
                     [0, 0, z_max], [W, 0, z_max], [W, H, z_max], [0, H, z_max],
                 ], dtype=np.float32)
-                tex_img = self._downscale(frame_img)
+                tex_img = self._fit_single(frame_img)
                 texture = pv.numpy_to_texture(tex_img)
 
                 opacity = 1.0
@@ -750,7 +871,7 @@ class Preview3D(QWidget):
                 mesh = pv.PolyData(verts, faces)
                 mesh.active_texture_coordinates = uvs
 
-                tex_img = self._downscale(frame_img)
+                tex_img = self._fit_single(frame_img)
                 texture = pv.numpy_to_texture(tex_img)
 
                 opacity = 1.0
@@ -855,11 +976,7 @@ class Preview3D(QWidget):
     def _invert_time(self):
         """Flip the volume horizontally (mirror X) to invert time direction."""
         self._time_inverted = not self._time_inverted
-        if self._last_display_call is not None:
-            saved_cam = self.plotter.camera_position
-            method_name, args, kwargs = self._last_display_call
-            getattr(self, method_name)(*args, **kwargs)
-            self.plotter.camera_position = saved_cam
+        self._redraw()
 
     # ------------------------------------------------------------------
     # Navigation extras
@@ -1148,22 +1265,6 @@ class Preview3D(QWidget):
 
 
 
-    def _downscale(self, img):
-        """Downscale image if any dimension exceeds the current quality limit."""
-        limit = self._current_max_tex
-        if limit <= 0:
-            return img  # Full quality — no downscale
-        h, w = img.shape[:2]
-        max_dim = max(h, w)
-        if max_dim <= limit:
-            return img
-        scale = limit / max_dim
-        new_w = max(1, int(w * scale))
-        new_h = max(1, int(h * scale))
-        pil_img = Image.fromarray(img)
-        pil_img = pil_img.resize((new_w, new_h), Image.LANCZOS)
-        return np.array(pil_img)
-
     def display_cylinder(self, face_images, dimensions):
         """Render a textured cylinder from surface + cap images.
 
@@ -1175,23 +1276,17 @@ class Preview3D(QWidget):
                 "display_cylinder", (face_images, dimensions), {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene(face_images.values())
 
         radius = float(dimensions["radius"])
         depth = float(dimensions["depth"])
         circumference = int(dimensions["circumference"])
         self._dims = (radius * 2, radius * 2, depth)
 
-        surface_img = self._downscale(face_images["surface"])
-        cap_front_img = self._downscale(face_images["cap_front"])
-        cap_back_img = self._downscale(face_images["cap_back"])
+        surface_img = self._fit(
+            face_images["surface"], max_width=self._texture_limit())
+        cap_front_img = self._fit_single(face_images["cap_front"])
+        cap_back_img = self._fit_single(face_images["cap_back"])
 
         # Correct for camera viewing convention: the camera right-vector
         # has negative x, so flat faces appear horizontally mirrored.
@@ -1210,43 +1305,19 @@ class Preview3D(QWidget):
         n_seg = min(circumference, 128)
         thetas = np.linspace(0, 2 * np.pi, n_seg + 1)  # duplicate first vertex for UV seam
 
-        # Vertices: 2 rows of (n_seg+1) vertices
-        verts = []
-        uvs = []
-        for i in range(n_seg + 1):
-            # Shift u by 0.5 to rotate the tube texture 180°.
-            # Let u run past 1.0 (0.5 → 1.5) — VTK's default texture
-            # wrapping handles the transition seamlessly, avoiding the
-            # backwards-wrap artifact that % 1.0 would create at the seam.
-            u = i / n_seg + 0.5
-            x = radius + radius * np.cos(thetas[i])
-            y = radius + radius * np.sin(thetas[i])
-            # Front ring (z=0) → v=1 (top of texture = first frame)
-            verts.append([x, y, 0])
-            uvs.append([u, 1.0])
-            # Back ring (z=depth) → v=0 (bottom of texture = last frame)
-            verts.append([x, y, depth])
-            uvs.append([u, 0.0])
+        # The tube texture starts half-way round.  u runs from 0.5 to 1.5: the
+        # texture repeats, which avoids a backwards jump at the seam.
+        # v = 1 (top of the picture, first frame) is the front ring, z = 0.
+        def tube(u, v):
+            theta = (u - 0.5) * 2 * np.pi
+            return np.column_stack([
+                radius + radius * np.cos(theta),
+                radius + radius * np.sin(theta),
+                (1.0 - v) * depth,
+            ])
 
-        verts = np.array(verts, dtype=np.float32)
-        uvs = np.array(uvs, dtype=np.float32)
-
-        # Faces: quads as triangle pairs
-        faces = []
-        for i in range(n_seg):
-            v0 = i * 2        # front ring vertex i
-            v1 = i * 2 + 1    # back ring vertex i
-            v2 = (i + 1) * 2  # front ring vertex i+1
-            v3 = (i + 1) * 2 + 1  # back ring vertex i+1
-            faces.extend([3, v0, v2, v3])
-            faces.extend([3, v0, v3, v1])
-        faces = np.array(faces, dtype=np.int32)
-
-        surface_mesh = pv.PolyData(verts, faces)
-        surface_mesh.active_texture_coordinates = uvs
-        surface_tex = pv.numpy_to_texture(surface_img)
-        actor = self.plotter.add_mesh(surface_mesh, texture=surface_tex, smooth_shading=False)
-        self._mesh_actors.append(actor)
+        self._add_textured_surface(
+            tube, surface_img, us=np.linspace(0.5, 1.5, n_seg + 1))
 
         # Front cap (z=0) — circular disc
         self._add_cap_mesh(cap_front_img, radius, 0.0, n_seg, thetas)
@@ -1312,14 +1383,7 @@ class Preview3D(QWidget):
                 {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene([full_image])
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1360,7 +1424,6 @@ class Preview3D(QWidget):
             sampled_indices = list(range(0, n, step))
             if sampled_indices[-1] != n - 1:
                 sampled_indices.append(n - 1)
-            ns = len(sampled_indices)
 
             # Build vertices: two rows (Z=0 and Z=D)
             # When time is inverted, swap Z so the first drawn segment
@@ -1370,35 +1433,21 @@ class Preview3D(QWidget):
             else:
                 z_near, z_far = 0.0, D
 
-            verts = np.zeros((ns * 2, 3), dtype=np.float32)
-            uvs = np.zeros((ns * 2, 2), dtype=np.float32)
-            for j, idx in enumerate(sampled_indices):
-                px, py = pixels[idx]
-                # Y is flipped: frame y=0 is top, 3D y=H is top
-                verts[j] = [px, H - py, z_near]
-                verts[ns + j] = [px, H - py, z_far]
-                v_coord = 1.0 - idx / max(1, n - 1)
-                uvs[j] = [0.0, v_coord]
-                uvs[ns + j] = [1.0, v_coord]
+            # u runs along time, v along the line (v = 1 is where it starts).
+            # Y is flipped: frame y=0 is the top, 3D y=H is the top.
+            line = np.array(pixels, dtype=float)[sampled_indices]
 
-            # Build faces (quads as 2 triangles each)
-            faces = []
-            for j in range(ns - 1):
-                # Quad: j, j+1, ns+j+1, ns+j
-                faces.extend([3, j, j + 1, ns + j + 1])
-                faces.extend([3, j, ns + j + 1, ns + j])
-            faces = np.array(faces, dtype=np.int32)
+            def curtain(u, v):
+                along = (1.0 - v) * (n - 1)
+                return np.column_stack([
+                    np.interp(along, sampled_indices, line[:, 0]),
+                    H - np.interp(along, sampled_indices, line[:, 1]),
+                    z_near + u * (z_far - z_near),
+                ])
 
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = uvs
-
-            tex_img = self._downscale(line_texture)
-            texture = pv.numpy_to_texture(tex_img)
-            actor = self.plotter.add_mesh(
-                mesh, texture=texture, smooth_shading=False,
-                show_edges=False,
-            )
-            self._mesh_actors.append(actor)
+            self._add_textured_surface(
+                curtain, self._fit(line_texture),
+                vs=1.0 - np.array(sampled_indices) / (n - 1))
 
         self._finish_scene()
 
@@ -1428,14 +1477,8 @@ class Preview3D(QWidget):
                  "last_frame": last_frame},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene(
+            [v_image, h_image, *(display_frames or {}).values()])
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1444,43 +1487,24 @@ class Preview3D(QWidget):
 
         # — Vertical plane (YZ plane at X = slit_pos) —
         vx = float(slit_pos)
-        v_verts = np.array([
-            [vx, 0, 0], [vx, 0, D], [vx, H, D], [vx, H, 0],
-        ], dtype=np.float32)
-        v_faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
         # UV: u runs along Z (time), v runs along Y (height)
-        v_uvs = np.array([
-            [0, 0], [1, 0], [1, 1], [0, 1],
-        ], dtype=np.float32)
-        v_mesh = pv.PolyData(v_verts, v_faces)
-        v_mesh.active_texture_coordinates = v_uvs
-        v_tex = pv.numpy_to_texture(self._downscale(v_image))
-        actor = self.plotter.add_mesh(v_mesh, texture=v_tex, smooth_shading=False)
-        self._mesh_actors.append(actor)
+        self._add_textured_quad(
+            [(vx, 0, 0), (vx, 0, D), (vx, H, D), (vx, H, 0)],
+            [(0, 0), (1, 0), (1, 1), (0, 1)], v_image)
 
         # — Horizontal plane (XZ plane at Y = ortho_pos) —
         # Y is flipped: frame y=0 is top, 3D y=H is top
         hy = H - float(ortho_pos)
-        h_verts = np.array([
-            [0, hy, 0], [W, hy, 0], [W, hy, D], [0, hy, D],
-        ], dtype=np.float32)
-        h_faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-        # UV: u runs along X, v runs along Z (time)
-        h_uvs = np.array([
-            [0, 1], [1, 1], [1, 0], [0, 0],
-        ], dtype=np.float32)
-        h_mesh = pv.PolyData(h_verts, h_faces)
-        h_mesh.active_texture_coordinates = h_uvs
         # The horizontal plane is an XZ-plane face.  The default camera set in
         # _reset_camera() has a negative-X right-vector, so XZ faces appear
         # horizontally mirrored on screen.  Mirror the texture on X to undo
         # this — the same correction already applied to the display frames
         # (np.fliplr below) and to "Horizontal" masks in display_slitscan_planar.
         # The vertical plane is a YZ face (no X extent) and needs no flip.
-        h_tex = pv.numpy_to_texture(self._downscale(np.fliplr(h_image)))
-        actor = self.plotter.add_mesh(h_mesh, texture=h_tex, smooth_shading=False)
-        self._mesh_actors.append(actor)
-
+        # UV: u runs along X, v runs along Z (time)
+        self._add_textured_quad(
+            [(0, hy, 0), (W, hy, 0), (W, hy, D), (0, hy, D)],
+            [(0, 1), (1, 1), (1, 0), (0, 0)], np.fliplr(h_image))
 
         # — Display frames as semi-transparent textured planes —
         if display_frames:
@@ -1507,20 +1531,9 @@ class Preview3D(QWidget):
             # Flip horizontally to match camera viewing convention
             flipped = np.fliplr(frame_img)
 
-            verts = np.array([
-                [0, 0, z], [W, 0, z], [W, H, z], [0, H, z],
-            ], dtype=np.float32)
-            faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-            uvs = np.array([
-                [0, 0], [1, 0], [1, 1], [0, 1],
-            ], dtype=np.float32)
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = uvs
-            tex = pv.numpy_to_texture(self._downscale(flipped))
-            actor = self.plotter.add_mesh(
-                mesh, texture=tex, smooth_shading=False, opacity=0.85,
-            )
-            self._mesh_actors.append(actor)
+            self._add_textured_quad(
+                [(0, 0, z), (W, 0, z), (W, H, z), (0, H, z)],
+                [(0, 0), (1, 0), (1, 1), (0, 1)], flipped, opacity=0.85)
 
     def display_slitscan_oblique(self, oblique_points, frame_width, frame_height, depth):
         """Render a void cuboid with the oblique cutting plane.
@@ -1538,14 +1551,7 @@ class Preview3D(QWidget):
                 {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene()
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1628,14 +1634,7 @@ class Preview3D(QWidget):
                 {"slit_positions": slit_positions},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene()
 
         W = float(dimensions["width"])
         H = float(dimensions["height"])
@@ -1725,14 +1724,7 @@ class Preview3D(QWidget):
             initial_frame: absolute start frame index
             last_frame: absolute end frame index
         """
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene()
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1906,14 +1898,7 @@ class Preview3D(QWidget):
                  "mask_top": mask_top, "mask_bottom": mask_bottom},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene([texture_image])
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1943,8 +1928,6 @@ class Preview3D(QWidget):
         # Build a diagonal plane: the slit sweeps from one edge to the other
         # across time (Z axis). We subdivide into a grid for proper texture mapping.
         n_sub = 32
-        u_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
-        v_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
 
         if mask_type == "Vertical":
             # Slit sweeps horizontally: at Z=0 slit is at start_x, at Z=D at end_x
@@ -1996,33 +1979,6 @@ class Preview3D(QWidget):
                 p3 = np.array([mx1, H - end_y,   D], dtype=np.float32)
                 texture_image = np.flipud(texture_image)
 
-        # Subdivide quad into grid mesh
-        verts = []
-        uvs = []
-        for vi in range(n_sub + 1):
-            for ui in range(n_sub + 1):
-                u, v = u_arr[ui], v_arr[vi]
-                pt = ((1 - u) * (1 - v) * p0 + u * (1 - v) * p1
-                      + u * v * p2 + (1 - u) * v * p3)
-                verts.append(pt)
-                uvs.append([u, 1.0 - v])  # flip V for texture orientation
-        verts = np.array(verts, dtype=np.float32)
-        uvs = np.array(uvs, dtype=np.float32)
-
-        faces = []
-        for vi in range(n_sub):
-            for ui in range(n_sub):
-                i0 = vi * (n_sub + 1) + ui
-                i1 = i0 + 1
-                i2 = i0 + (n_sub + 1) + 1
-                i3 = i0 + (n_sub + 1)
-                faces.extend([3, i0, i1, i2])
-                faces.extend([3, i0, i2, i3])
-        faces = np.array(faces, dtype=np.int32)
-
-        mesh = pv.PolyData(verts, faces)
-        mesh.active_texture_coordinates = uvs
-
         # Correct for camera viewing convention: the camera right-vector has
         # negative x, so XZ-plane faces (horizontal mask) appear horizontally
         # mirrored.  YZ-plane faces (vertical mask) are handled by mirroring
@@ -2030,10 +1986,11 @@ class Preview3D(QWidget):
         tex_src = texture_image
         if mask_type == "Horizontal":
             tex_src = np.fliplr(texture_image)
-        tex_img = self._downscale(tex_src)
-        texture = pv.numpy_to_texture(tex_img)
-        actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
-        self._mesh_actors.append(actor)
+        # p0 is the top left of the picture, so the first edge has v = 1
+        lines = np.linspace(0, 1, n_sub + 1)
+        self._add_textured_surface(
+            bilinear_position(p3, p2, p1, p0), self._fit(tex_src),
+            us=lines, vs=lines)
 
         self._finish_scene()
 
@@ -2060,14 +2017,7 @@ class Preview3D(QWidget):
                 {"initial_frame": initial_frame, "last_frame": last_frame},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene([texture_image])
 
         W = float(frame_width)
         H = float(frame_height)
@@ -2115,41 +2065,10 @@ class Preview3D(QWidget):
 
             # Subdivide the quad into a grid for better texture mapping
             n_sub = 32
-            u_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
-            v_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
-            p0, p1, p2, p3 = [np.array(p) for p in pts_3d]
-
-            verts = []
-            uvs = []
-            for vi in range(n_sub + 1):
-                for ui in range(n_sub + 1):
-                    u, v = u_arr[ui], v_arr[vi]
-                    pt = ((1 - u) * (1 - v) * p0 + u * (1 - v) * p1
-                          + u * v * p2 + (1 - u) * v * p3)
-                    verts.append(pt)
-                    uvs.append([u, v])
-
-            verts = np.array(verts, dtype=np.float32)
-            uvs = np.array(uvs, dtype=np.float32)
-
-            faces = []
-            for vi in range(n_sub):
-                for ui in range(n_sub):
-                    i0 = vi * (n_sub + 1) + ui
-                    i1 = i0 + 1
-                    i2 = i0 + (n_sub + 1) + 1
-                    i3 = i0 + (n_sub + 1)
-                    faces.extend([3, i0, i1, i2])
-                    faces.extend([3, i0, i2, i3])
-            faces = np.array(faces, dtype=np.int32)
-
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = uvs
-
-            tex_img = self._downscale(texture_image)
-            texture = pv.numpy_to_texture(tex_img)
-            actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
-            self._mesh_actors.append(actor)
+            lines = np.linspace(0, 1, n_sub + 1)
+            self._add_textured_surface(
+                bilinear_position(*pts_3d[:4]), self._fit(texture_image),
+                us=lines, vs=lines)
 
         self._finish_scene()
 

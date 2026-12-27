@@ -40,6 +40,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `export/unfold_exporter.py` | printable PDF for cuboid and cylinder |
 | `ui/main_window.py` | connects everything; most branching by mode |
 | `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
+| `ui/preview/texture_tiles.py` | splits very large pictures into tiles the graphics card accepts |
 | `ui/preview/frame_viewer.py` | the Mask Selection view: overlays and dragging |
 | `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py` | In/Out slider and boxes |
 | `ui/preview/slice_preview.py` | the 2D result view |
@@ -76,7 +77,6 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 
 | Fault | Plan |
 |---|---|
-| "Full" quality resets to High; textures over 16384 px lose detail on the user's Mac | 005 |
 | Fill GLB has no `alphaMode` and is one-sided; the last frame can be missing | 006 |
 | 3D-panel density and spacing never reach the exported file | 006 |
 | Fill "Apply" reads and rebuilds everything | 008 |
@@ -101,10 +101,10 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 
 ## Testing
 
-- `QT_QPA_PLATFORM=offscreen .venv/bin/python -B -m pytest -q`. pytest must be installed
-  first (plan 001). At this commit 14 pass and 2 fail because the tests are wrong.
-- A real `QtInteractor` **segfaults** with the offscreen platform. Replace it with an
-  off-screen `pv.Plotter` (plan 001 shows how).
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -B -m pytest -q`. All tests
+  should pass. Fixtures are in `tests/conftest.py`.
+- A real `QtInteractor` **segfaults** with the offscreen platform. Use the
+  `preview3d` or `fake_interactor` fixture.
 - The main window without 3D works off screen, including typed input.
 - Don't let tests write to `~/Desktop/KinoVolume` or `~/.kinovolume_settings.json`.
 - `audit_script.py` is out of date; `audit_exporter.py` can't see material faults.
@@ -122,6 +122,11 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 
 ## Things to watch
 
+- Preview quality lives in `state.preview_quality` and applies to every 3D view;
+  `cylinder_preview_quality` only adds "No preview". `set_quality` never redraws.
+- Every `display_*` starts with `_start_scene(images)` and ends with `_finish_scene()`.
+  Add faces with `_add_textured_quad` or `_add_textured_surface`; they reduce to the
+  chosen quality and split above the graphics limit. Each side is reduced separately.
 - SSAA and depth peeling exclude each other (`_set_render_mode`). Peeling covers 8 layers.
 - `_blend_row.isVisible()` is used to mean "is Fill" but is false until the page shows.
 - `Preview3D` is one shared widget: inversion, wireframe and clip flags outlive a scene.

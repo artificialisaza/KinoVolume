@@ -82,7 +82,9 @@ class ProjectState(QObject):
         self.cylinder_radius = 100
         self.cylinder_fill_mode = "Void"
         self.cylinder_preview_enabled = True
-        self.cylinder_preview_quality = "High"
+        # 3D preview quality, shared by all modes: Low, Medium, High, Ultra, Full
+        self.preview_quality = "High"
+        self.cylinder_preview_quality = "High"  # or "No preview"
 
         # Rings mode settings
         self.rings_center_x = 0

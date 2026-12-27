@@ -593,7 +593,9 @@ class MainWindow(QMainWindow):
             return
         kind = result_kind(result)
         if view == "3d":
-            self._ensure_preview_3d().begin_scene(scene_id(result))
+            preview = self._ensure_preview_3d()
+            preview.begin_scene(scene_id(result))
+            preview.set_quality(self.state.preview_quality)
             {
                 "cuboid_void": self._show_3d_preview,
                 "cuboid_fill": self._show_cuboid_fill_3d,
@@ -635,8 +637,14 @@ class MainWindow(QMainWindow):
         if self._preview_3d is None:
             from ui.preview.preview_3d import Preview3D
             self._preview_3d = Preview3D()
+            self._preview_3d.quality_changed.connect(self._on_preview_quality_changed)
             self.preview_stack.addWidget(self._preview_3d)
         return self._preview_3d
+
+    def _on_preview_quality_changed(self, quality):
+        """Remember the quality for every later 3D view."""
+        self.state.preview_quality = quality
+        self.cylinder_controls.show_preview_quality(quality)
 
     def _export_mesh(self, result):
         """Write the 3D file that belongs to *result*, if it has one."""
@@ -822,8 +830,6 @@ class MainWindow(QMainWindow):
         for name, path in result["face_paths"].items():
             face_images[name] = np.array(PILImage.open(path))
 
-        quality = getattr(self.state, "cylinder_preview_quality", "High")
-        self._preview_3d.set_quality_from_label(quality)
         self._preview_3d.display_cylinder(face_images, result["dimensions"])
         self.preview_stack.setCurrentWidget(self._preview_3d)
 
@@ -842,7 +848,6 @@ class MainWindow(QMainWindow):
         for name, path in result["face_paths"].items():
             face_images[name] = np.array(PILImage.open(path))
 
-        self._preview_3d.set_quality_from_label("high")
         self._preview_3d.display_cuboid(face_images, result["dimensions"])
         self.preview_stack.setCurrentWidget(self._preview_3d)
 
@@ -872,7 +877,6 @@ class MainWindow(QMainWindow):
             getattr(self.state, "cuboid_fill_pad_gaps", False)
         )
 
-        self._preview_3d.set_quality_from_label("high")
         self._preview_3d.display_cuboid_fill(
             result["frames_dir"], result["dimensions"],
         )
@@ -1373,7 +1377,6 @@ class MainWindow(QMainWindow):
 
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
-        self._preview_3d.set_quality_from_label("high")
 
         image_path = result.get("image_path")
         if not image_path:
@@ -1422,7 +1425,6 @@ class MainWindow(QMainWindow):
         depth = result.get("frames_processed", 1)
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
-        self._preview_3d.set_quality_from_label("high")
         self._preview_3d.display_slitscan_oblique(
             oblique_points, vs.width, vs.height, depth,
         )
@@ -1444,7 +1446,6 @@ class MainWindow(QMainWindow):
         }
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
-        self._preview_3d.set_quality_from_label("high")
         self._preview_3d.display_slitscan_void(
             dims,
             result.get("mask_left", 0),
