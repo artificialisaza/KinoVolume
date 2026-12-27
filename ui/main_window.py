@@ -1,8 +1,8 @@
 import os
 import threading
 
-from PySide6.QtCore import Qt, QMetaObject, Q_ARG, Slot, QSize, QTimer
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import Qt, QMetaObject, Q_ARG, Slot, QSize, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
@@ -65,6 +65,7 @@ from ui.sidebar.generate_panel import GeneratePanel
 from ui.preview.frame_viewer import FrameViewer
 from ui.preview.frame_scrubber import FrameScrubber
 from ui.widgets.drawing_canvas import DrawingCanvas
+from utils.crash_log import log_dir
 from processing.slice_processor import SliceProcessor
 from processing.cuboid_void_processor import CuboidVoidProcessor
 from processing.cuboid_fill_processor import CuboidFillProcessor
@@ -89,6 +90,7 @@ class MainWindow(QMainWindow):
 
         self._load_stylesheet()
         self._build_ui()
+        self._build_menus()
         self._connect_signals()
 
     def _load_stylesheet(self):
@@ -317,7 +319,8 @@ class MainWindow(QMainWindow):
         # Generate pipeline
         self.generate_panel.generate_btn.clicked.connect(self._on_generate)
         self.generate_panel.generation_finished.connect(self._on_generation_finished)
-        self.generate_panel.generation_cancelled.connect(self._on_generation_cancelled)
+        self.generate_panel.generation_cancelled.connect(self._on_generation_stopped)
+        self.generate_panel.generation_failed.connect(self._on_generation_stopped)
 
         # Preview toggle buttons
         self._preview_btn_group.idClicked.connect(self._on_preview_toggle)
@@ -327,6 +330,15 @@ class MainWindow(QMainWindow):
 
         # Load preview
         self.video_panel.preview_loaded.connect(self._on_preview_loaded)
+
+    def _build_menus(self):
+        help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction("Open Log Folder", self._open_log_folder)
+
+    def _open_log_folder(self):
+        folder = log_dir()
+        os.makedirs(folder, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     def _on_video_loaded(self, video_source):
         self.state.set_video_source(video_source)
@@ -462,6 +474,7 @@ class MainWindow(QMainWindow):
     # --- Generate pipeline ---
 
     def _on_generate(self):
+        self.frame_scrubber.commit_pending_edits()
         if not self.generate_panel.validate():
             return
         if not self.generate_panel.warn_memory():
@@ -642,7 +655,12 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[Warning] 3D export failed: {e}")
 
-    def _on_generation_cancelled(self):
+    def closeEvent(self, event):
+        self.generate_panel.stop_and_wait()
+        super().closeEvent(event)
+
+    def _on_generation_stopped(self):
+        """Generation was cancelled or failed: give the controls back."""
         self._generating_mode = None
         self._set_controls_enabled(True)
 

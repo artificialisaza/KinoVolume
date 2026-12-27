@@ -16,8 +16,8 @@ handed to an agent that has never seen this project.
 | Plan | Title | Priority | Effort | Risk | Depends on | Status |
 |---|---|---|---|---|---|---|
 | [001](001-test-baseline.md) | Get a green test baseline and a 3D test fixture | P1 | S | LOW | none | DONE |
-| [002](002-result-mode-routing.md) | Stop Cuboid and Cylinder results being mixed up | P1 | M | MED | 001 | TODO |
-| [003](003-frame-entry-and-crash-log.md) | Fix typed frame numbers and capture crash evidence | P1 | M | LOW | 001 | TODO |
+| [002](002-result-mode-routing.md) | Stop Cuboid and Cylinder results being mixed up | P1 | M | MED | 001 | DONE, screen check pending |
+| [003](003-frame-entry-and-crash-log.md) | Fix typed frame numbers and capture crash evidence | P1 | M | LOW | 001 | DONE, crash not reproduced |
 | [004](004-panel-edges.md) | Remove the Mask Selection remnants around 2D and 3D panels | P2 | S | LOW | 001 | TODO |
 | [005](005-honest-preview-quality.md) | Make "Full" quality stick and show real limits | P2 | M | MED | 001, 002 | TODO |
 | [006](006-fill-export-parity.md) | Make the exported Fill cuboid match the preview | P1 | L | MED | 001, 002 | TODO |

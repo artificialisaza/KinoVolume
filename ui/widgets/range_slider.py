@@ -29,23 +29,26 @@ class RangeSlider(QWidget):
         self.setCursor(Qt.PointingHandCursor)
 
     def set_range(self, minimum, maximum):
+        """Set the limits.  Both marks are kept if they still fit."""
         self._minimum = minimum
         self._maximum = max(minimum, maximum)
-        self._low = max(self._low, minimum)
-        self._high = min(self._high, maximum)
+        self.set_values(self._low, self._high)
+
+    def set_values(self, low, high):
+        """Move both marks together.
+
+        This is the only way to change them from code.  Setting one at a time
+        would limit the first by the *old* position of the second.  The marks
+        stay at least one step apart whenever the range has room for that.
+        """
+        low, high = sorted((low, high))
+        gap = self._gap()
+        self._low = max(self._minimum, min(low, self._maximum - gap))
+        self._high = max(self._low + gap, min(high, self._maximum))
         self.update()
 
-    def set_low(self, value):
-        value = max(self._minimum, min(value, self._high))
-        if value != self._low:
-            self._low = value
-            self.update()
-
-    def set_high(self, value):
-        value = max(self._low, min(value, self._maximum))
-        if value != self._high:
-            self._high = value
-            self.update()
+    def _gap(self):
+        return 1 if self._maximum > self._minimum else 0
 
     def low(self):
         return self._low
@@ -171,7 +174,7 @@ class RangeSlider(QWidget):
     def _move_handle(self, x):
         val = self._x_to_val(x)
         if self._dragging == "low":
-            val = min(val, self._high)
+            val = min(val, self._high - self._gap())
             val = max(val, self._minimum)
             if val != self._low:
                 self._low = val
@@ -179,7 +182,7 @@ class RangeSlider(QWidget):
                 self.range_changed.emit(self._low, self._high)
                 self.handle_dragged.emit(val)
         elif self._dragging == "high":
-            val = max(val, self._low)
+            val = max(val, self._low + self._gap())
             val = min(val, self._maximum)
             if val != self._high:
                 self._high = val

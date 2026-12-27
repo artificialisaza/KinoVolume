@@ -4,7 +4,7 @@ import sys
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtWidgets import QApplication
 
-from ui.main_window import MainWindow
+from utils import crash_log
 
 
 def _configure_opengl():
@@ -25,6 +25,10 @@ def _configure_opengl():
 
 
 def main():
+    # First, so that a failure while the interface loads is recorded too.
+    crash_log.install()
+    from ui.main_window import MainWindow
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",

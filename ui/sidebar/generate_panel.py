@@ -19,6 +19,7 @@ class GeneratePanel(QGroupBox):
     generation_started = Signal()
     generation_finished = Signal(dict)
     generation_cancelled = Signal()
+    generation_failed = Signal()
 
     def __init__(self, project_state, parent=None):
         super().__init__("Generate", parent)
@@ -63,7 +64,18 @@ class GeneratePanel(QGroupBox):
         self.cancel_btn.clicked.connect(self._on_cancel)
         self._state.settings_changed.connect(self.update_estimate)
         self._state.video_changed.connect(self.update_estimate)
+        self._state.video_changed.connect(self._update_availability)
         self._state.mode_changed.connect(lambda _: self.update_estimate())
+
+    def _update_availability(self):
+        """A volume needs time: one frame isn't enough to generate from."""
+        vs = self._state.video_source
+        too_short = vs is not None and vs.frame_count < 2
+        self.generate_btn.setEnabled(not too_short)
+        self.status_label.setText(
+            "This video has only one frame. Generating needs at least two."
+            if too_short else "Ready"
+        )
 
     def validate(self):
         """Check prerequisites before generation. Returns True if OK."""
@@ -131,6 +143,16 @@ class GeneratePanel(QGroupBox):
         # This just validates and emits
         pass
 
+    def stop_and_wait(self, timeout_ms=10000):
+        """Stop a running generation before the app closes.
+
+        Qt aborts the whole process if a thread is destroyed while it runs.
+        """
+        processor = self._processor
+        if processor is not None and processor.isRunning():
+            processor.cancel()
+            processor.wait(timeout_ms)
+
     def _on_cancel(self):
         if self._processor and self._processor.isRunning():
             self._processor.cancel()
@@ -158,6 +180,8 @@ class GeneratePanel(QGroupBox):
     def _on_error(self, message):
         self._reset_ui()
         self.status_label.setText(f"Error: {message}")
+        # Before the dialog, which waits for the user
+        self.generation_failed.emit()
         QMessageBox.critical(self, "Generation Error", message)
 
     def _reset_ui(self):

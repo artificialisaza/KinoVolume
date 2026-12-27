@@ -22,6 +22,10 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 4. `MainWindow._on_generation_finished` saves metadata, shows a preview and exports a
    mesh **once**, on the interface thread, using sidebar values.
 5. `_on_preview_toggle` redraws `_last_result` for Mask (0), 2D (1) or 3D (2).
+   Every result is tagged with the mode that made it (`models/result.py`).
+   `_present_result(result, view)` is the only place that picks a preview, and
+   `_export_mesh` the only one that picks a 3D exporter. Never use
+   `state.current_mode` for an existing result.
 6. "Load Preview" rebuilds a result from `metadata.json`, or guesses from file names.
 
 ## Files
@@ -72,9 +76,6 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 
 | Fault | Plan |
 |---|---|
-| Results are drawn and exported by the selected mode, not the mode that made them | 002 |
-| `cuboid_border_dragged` also fires for Slit-scan and is connected to both | 002 |
-| `set_low` is limited by the old high value, so typed frames go out of step | 003 |
 | Floating panels don't paint their corners | 004 |
 | "Full" quality resets to High; textures over 16384 px lose detail on the user's Mac | 005 |
 | Fill GLB has no `alphaMode` and is one-sided; the last frame can be missing | 006 |
@@ -87,7 +88,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | Metadata lacks Slit-scan settings, fill density and the video's location | 008, 009 |
 
 The user reports a crash when typing frame numbers. It was **not** reproduced in 40
-random edits in the full window. Don't claim it's fixed without evidence.
+random edits in the full window. Don't claim it's fixed without evidence. A crash log
+is now written to `~/Library/Logs/KinoVolume/crash.log` (Help > Open Log Folder).
+Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 
 ## Already solved (older notes said otherwise)
 
