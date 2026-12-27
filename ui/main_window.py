@@ -49,6 +49,9 @@ class _AdaptiveStack(QStackedWidget):
 
 from config import APP_NAME, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, SIDEBAR_WIDTH
 from models.project_state import ProjectState
+from models.result import (
+    result_kind, result_mode, result_views, scene_id, tag_result,
+)
 from ui.sidebar.video_panel import VideoPanel
 from ui.sidebar.mode_selector import ModeSelector
 from ui.sidebar.slice_controls import SliceControls
@@ -79,6 +82,7 @@ class MainWindow(QMainWindow):
 
         self.state = ProjectState(self)
         self._last_result = None
+        self._generating_mode = None  # mode of the generation in progress
 
         # Drawing canvas model for Slit-Tear mode
         self._drawing_canvas = DrawingCanvas(self)
@@ -289,8 +293,8 @@ class MainWindow(QMainWindow):
         self.frame_viewer.slit_dragged.connect(self.slice_controls.set_position_from_drag)
         self.frame_viewer.ortho_slit_dragged.connect(self.slice_controls.set_ortho_position_from_drag)
         self.frame_viewer.cuboid_border_dragged.connect(self.cuboid_controls.set_borders_from_drag)
-        # Slitscan uses same border-drag signal but routed to slitscan controls
-        self.frame_viewer.cuboid_border_dragged.connect(self._on_slitscan_border_drag)
+        self.frame_viewer.slitscan_border_dragged.connect(
+            self.slitscan_controls.set_borders_from_drag)
 
         # Eyedropper: cuboid chroma color picker
         self.cuboid_controls.eyedropper_requested.connect(
@@ -447,14 +451,10 @@ class MainWindow(QMainWindow):
             self.frame_viewer.set_drawing_canvas(None)
         # Show/hide 3D format option
         self.export_controls.set_mode(mode)
-        # Show/hide 3D preview toggle
-        show_3d = mode in ("Cuboid", "Cylinder", "Slit-scan", "Slit-tear")
-        if mode == "Slice" and self.state.orthogonal_enabled:
-            show_3d = True
-        self._btn_3d.setVisible(show_3d)
-        # For Slit-scan, 3D is only enabled after generation
-        if mode == "Slit-scan":
-            self._btn_3d.setEnabled(False)
+        if mode == "Slice":
+            self.export_controls.mesh_row.setVisible(self.state.orthogonal_enabled)
+        # An open result stays viewable while another mode is being set up
+        self._refresh_result_buttons()
         # Switch to Mask Preview when mode changes
         self._btn_mask.setChecked(True)
         self._on_preview_toggle(0)
@@ -501,6 +501,7 @@ class MainWindow(QMainWindow):
             return
 
         # Disable controls during generation
+        self._generating_mode = mode
         self._set_controls_enabled(False)
         self.generate_panel.start_with_processor(processor)
 
@@ -510,7 +511,14 @@ class MainWindow(QMainWindow):
         if not result:
             return
 
-        # Store last generation result for preview toggling
+        # The result remembers its own mode and source: everything below, and
+        # every later preview or export, depends on that and not on the sidebar.
+        result = tag_result(result, self._generating_mode or self.state.current_mode)
+        self._generating_mode = None
+        result["frame_range"] = f"{self.state.initial_frame}-{self.state.last_frame}"
+        vs = self.state.video_source
+        if vs is not None:
+            result["video_name"] = os.path.splitext(os.path.basename(vs.file_path))[0]
         self._last_result = result
 
         # Persist metadata so this output folder can be fully restored later
@@ -524,126 +532,118 @@ class MainWindow(QMainWindow):
         except Exception as _meta_err:
             print(f"[Warning] Could not save generation metadata: {_meta_err}")
 
-        # Auto-hide sidebar and frame scrubber when switching to result preview
-
-        self.frame_scrubber.setVisible(False)
-        self._set_sidebar_visible(False)
-
         # Propagate base output dir to preview widgets for captures
         captures_base = self.state.output_dir or os.path.join(
             os.path.expanduser("~"), "Desktop", "KinoVolume"
         )
-        if captures_base:
-            if self._slice_preview is not None:
-                self._slice_preview.set_output_dir(captures_base)
-            if self._preview_3d is not None:
-                self._preview_3d.set_output_dir(captures_base)
+        if self._slice_preview is not None:
+            self._slice_preview.set_output_dir(captures_base)
+        if self._preview_3d is not None:
+            self._preview_3d.set_output_dir(captures_base)
 
-        if self.state.current_mode == "Slice" and result.get("orthogonal"):
-            # Orthogonal mode: two crossing slices
-            self._export_orthogonal_mesh(result)
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-            self._btn_3d.setEnabled(True)
-            self._btn_3d.setChecked(True)
-            self._show_orthogonal_3d_preview(result)
+        self._open_result(result, self._preferred_view(result, respect_opt_out=True))
+        self._export_mesh(result)
 
-        elif self.state.current_mode == "Slice" and "image_path" in result:
-            # Enable 2D preview and switch to it
-            self._btn_2d.setEnabled(True)
-            self._btn_2d.setChecked(True)
+    # --- Presenting a result ---
+
+    def _preferred_view(self, result, respect_opt_out=False):
+        """The view to open a result in: ``"3d"``, ``"2d"`` or ``None``.
+
+        With *respect_opt_out*, the sidebar's "no 3D preview" settings apply.
+        They only stop 3D from opening by itself; its button still works.
+        """
+        kind = result_kind(result)
+        views = result_views(result)
+        wants_3d = "3d" in views and kind != "slittear"
+        if respect_opt_out:
+            if kind in ("cuboid_void", "cuboid_fill"):
+                wants_3d = wants_3d and self.state.cuboid_preview_enabled
+            elif kind == "cylinder":
+                wants_3d = wants_3d and self.state.cylinder_preview_quality != "No preview"
+        if wants_3d:
+            return "3d"
+        return "2d" if "2d" in views else None
+
+    def _open_result(self, result, view):
+        """Make *result* current: update the buttons and show it."""
+        self._refresh_result_buttons()
+        if view is None:
+            return
+        self.frame_scrubber.setVisible(False)
+        self._set_sidebar_visible(False)
+        (self._btn_3d if view == "3d" else self._btn_2d).setChecked(True)
+        self._present_result(result, view)
+
+    def _present_result(self, result, view):
+        """Draw *result* as what it is.  The only place that picks a preview."""
+        if view not in result_views(result):
+            return
+        kind = result_kind(result)
+        if view == "3d":
+            self._ensure_preview_3d().begin_scene(scene_id(result))
+            {
+                "cuboid_void": self._show_3d_preview,
+                "cuboid_fill": self._show_cuboid_fill_3d,
+                "cylinder": self._show_cylinder_3d_preview,
+                "orthogonal": self._show_orthogonal_3d_preview,
+                "slittear": self._show_slittear_3d_preview,
+                "slitscan_planar": self._show_slitscan_3d_from_result,
+            }[kind](result)
+        elif kind == "orthogonal":
+            self._show_orthogonal_2d_preview(result)
+        elif kind == "cuboid_void":
+            self._show_unfolded_preview(result)
+        elif kind == "cylinder":
+            self._show_slice_preview(result["face_paths"]["surface"])
+        else:
             self._show_slice_preview(result["image_path"])
 
-        elif self.state.current_mode == "Slit-tear" and "image_path" in result:
-            # Enable 2D preview and switch to it
-            self._btn_2d.setEnabled(True)
-            self._btn_2d.setChecked(True)
-            self._show_slice_preview(result["image_path"])
-            # Enable 3D preview if we have rasterized line data
-            if "rasterized_lines" in result:
-                self._btn_3d.setEnabled(True)
-                try:
-                    self._export_slittear_mesh(result)
-                except Exception as e:
-                    print(f"[Warning] Slit-tear mesh export failed: {e}")
+    def _refresh_result_buttons(self):
+        """Offer the views of the open result, whichever mode is selected."""
+        views = result_views(self._last_result)
+        mode = self.state.current_mode
+        mode_has_3d = (
+            mode in ("Cuboid", "Cylinder", "Slit-scan", "Slit-tear")
+            or (mode == "Slice" and self.state.orthogonal_enabled)
+        )
+        self._btn_2d.setEnabled("2d" in views)
+        self._btn_3d.setEnabled("3d" in views)
+        self._btn_3d.setVisible("3d" in views or mode_has_3d)
+        self.export_controls.set_pdf_enabled("pdf" in views)
 
-        elif self.state.current_mode == "Cuboid" and result.get("fill_mode"):
-            # Cuboid Fill mode — only per-frame images, no face textures
-            self._btn_2d.setEnabled(False)
-            self._btn_3d.setVisible(True)
-            if self.state.cuboid_preview_enabled:
-                self._btn_3d.setEnabled(True)
-                self._btn_3d.setChecked(True)
-                self._show_cuboid_fill_3d(result)
-            try:
-                self._export_cuboid_fill_mesh(result)
-            except Exception as e:
-                print(f"[Warning] Cuboid fill mesh export failed: {e}")
+        source = result_mode(self._last_result)
+        shown = f"\nShowing: {source} result" if source else ""
+        self._btn_2d.setToolTip(
+            "Show generated textures laid out flat (time on horizontal axis)" + shown)
+        self._btn_3d.setToolTip("Show the result as a 3D volume" + shown)
 
-        elif self.state.current_mode == "Cuboid" and "face_paths" in result:
-            # Cuboid Void mode — has face textures for unfold + 3D box
-            try:
-                self._export_cuboid_mesh(result)
-            except Exception as e:
-                print(f"[Warning] Cuboid mesh export failed: {e}")
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-            self.export_controls.set_pdf_enabled(True)
-            if self.state.cuboid_preview_enabled:
-                self._btn_3d.setEnabled(True)
-                self._btn_3d.setChecked(True)
-                self._show_3d_preview(result)
-            else:
-                self._btn_2d.setChecked(True)
-                self._show_unfolded_preview(result)
+    def _ensure_preview_3d(self):
+        """Return the 3D widget, creating it on first use (it is slow to start)."""
+        if self._preview_3d is None:
+            from ui.preview.preview_3d import Preview3D
+            self._preview_3d = Preview3D()
+            self.preview_stack.addWidget(self._preview_3d)
+        return self._preview_3d
 
-        elif self.state.current_mode == "Cylinder" and "face_paths" in result:
-            try:
-                self._export_cylinder_mesh(result)
-            except Exception as e:
-                print(f"[Warning] Cylinder mesh export failed: {e}")
-            # Enable 2D + 3D preview
-            self._btn_2d.setEnabled(True)
-            self.export_controls.set_pdf_enabled(True)
-            cyl_quality = getattr(self.state, "cylinder_preview_quality", "High")
-            if cyl_quality != "No preview":
-                self._btn_3d.setEnabled(True)
-                self._btn_3d.setChecked(True)
-                self._show_cylinder_3d_preview(result)
-            else:
-                surface_path = result["face_paths"].get("surface")
-                if surface_path:
-                    self._btn_2d.setChecked(True)
-                    self._show_slice_preview(surface_path)
-
-        elif self.state.current_mode == "Rings" and "image_path" in result:
-            # Enable 2D preview and switch to it
-            self._btn_2d.setEnabled(True)
-            self._btn_2d.setChecked(True)
-            self._show_slice_preview(result["image_path"])
-
-        elif self.state.current_mode == "Slit-scan" and "image_path" in result:
-            mask_type = result.get("mask_type", "")
-            sampling_mode = result.get("sampling_mode", "")
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-
-            # Enable 3D preview only for planar cut
-            can_3d = (sampling_mode == "Planar cut (3D)")
-            if can_3d:
-                self._btn_3d.setEnabled(True)
-                self._btn_3d.setChecked(True)
-                self._show_slitscan_3d_from_result(result)
-                try:
-                    self._export_slitscan_planar_mesh(result)
-                except Exception as e:
-                    print(f"[Warning] Slitscan planar mesh export failed: {e}")
-            else:
-                self._btn_3d.setEnabled(False)
-                self._btn_2d.setChecked(True)
-                self._show_slice_preview(result["image_path"])
+    def _export_mesh(self, result):
+        """Write the 3D file that belongs to *result*, if it has one."""
+        export = {
+            "cuboid_void": self._export_cuboid_mesh,
+            "cuboid_fill": self._export_cuboid_fill_mesh,
+            "cylinder": self._export_cylinder_mesh,
+            "orthogonal": self._export_orthogonal_mesh,
+            "slittear": self._export_slittear_mesh,
+            "slitscan_planar": self._export_slitscan_planar_mesh,
+        }.get(result_kind(result))
+        if export is None:
+            return
+        try:
+            export(result)
+        except Exception as e:
+            print(f"[Warning] 3D export failed: {e}")
 
     def _on_generation_cancelled(self):
+        self._generating_mode = None
         self._set_controls_enabled(True)
 
     def _export_cuboid_mesh(self, result):
@@ -795,10 +795,7 @@ class MainWindow(QMainWindow):
         import numpy as np
         from PIL import Image as PILImage
 
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
@@ -816,10 +813,7 @@ class MainWindow(QMainWindow):
         import numpy as np
         from PIL import Image as PILImage
 
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         captures_base = self.state.output_dir or os.path.join(
             os.path.expanduser("~"), "Desktop", "KinoVolume"
@@ -835,10 +829,7 @@ class MainWindow(QMainWindow):
         self.preview_stack.setCurrentWidget(self._preview_3d)
 
     def _show_cuboid_fill_3d(self, result):
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
@@ -913,42 +904,12 @@ class MainWindow(QMainWindow):
             # 2D preview — hide scrubber, auto-hide sidebar
             self.frame_scrubber.setVisible(False)
             self._set_sidebar_visible(False)
-            result = getattr(self, "_last_result", None)
-            if result is None:
-                return
-            if result.get("orthogonal"):
-                # Stack both orthogonal images vertically
-                self._show_orthogonal_2d_preview(result)
-            elif self.state.current_mode == "Cylinder" and "face_paths" in result:
-                surface_path = result["face_paths"].get("surface")
-                if surface_path:
-                    self._show_slice_preview(surface_path)
-            elif "face_paths" in result:
-                self._show_unfolded_preview(result)
-            elif "image_path" in result:
-                self._show_slice_preview(result["image_path"])
+            self._present_result(self._last_result, "2d")
         elif btn_id == 2:
             # 3D preview — hide scrubber, auto-hide sidebar
             self.frame_scrubber.setVisible(False)
             self._set_sidebar_visible(False)
-            result = getattr(self, "_last_result", None)
-            if result and result.get("orthogonal"):
-                self._show_orthogonal_3d_preview(result)
-            elif result and result.get("fill_mode") and result.get("frames_dir"):
-                self._show_cuboid_fill_3d(result)
-            elif result and "face_paths" in result:
-                if self.state.current_mode == "Cylinder":
-                    self._show_cylinder_3d_preview(result)
-                else:
-                    self._show_3d_preview(result)
-            elif result and "rasterized_lines" in result:
-                self._show_slittear_3d_preview(result)
-            elif result and result.get("sampling_mode") == "Planar cut (3D)":
-                # Slitscan with textured 3D plane (post-generation)
-                self._show_slitscan_3d_from_result(result)
-            elif self.state.current_mode == "Slit-scan":
-                # No pre-generation 3D preview — button should be disabled until generation
-                pass
+            self._present_result(self._last_result, "3d")
 
     def _set_sidebar_visible(self, visible):
         """Show or hide the sidebar and sync the hamburger toggle button."""
@@ -996,18 +957,12 @@ class MainWindow(QMainWindow):
                 "height": front_img.shape[0],
                 "depth": top_img.shape[0],
             }
-            result = {
+            self._last_result = tag_result({
                 "output_dir": folder_path,
                 "face_paths": face_paths,
                 "dimensions": dims,
-            }
-            self._last_result = result
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-            self._btn_3d.setEnabled(True)
-            self._btn_3d.setChecked(True)
-            self.export_controls.set_pdf_enabled(True)
-            self._show_3d_preview(result)
+            }, "Cuboid")
+            self._open_result(self._last_result, "3d")
             return
 
         # Check for slice output (single image file)
@@ -1018,11 +973,8 @@ class MainWindow(QMainWindow):
                 if base in face_names:
                     continue
                 img_path = os.path.join(folder_path, fname)
-                result = {"image_path": img_path}
-                self._last_result = result
-                self._btn_2d.setEnabled(True)
-                self._btn_2d.setChecked(True)
-                self._show_slice_preview(img_path)
+                self._last_result = {"image_path": img_path}
+                self._open_result(self._last_result, "2d")
                 return
 
     def _load_preview_from_metadata(self, folder_path):
@@ -1039,81 +991,24 @@ class MainWindow(QMainWindow):
         preview_result = meta.get("preview_result", {})
         result = resolve_preview_result_paths(preview_result, folder_path)
 
-        self._last_result = result
-        self.frame_scrubber.setVisible(False)
-        self._set_sidebar_visible(False)
+        result = tag_result(result, mode)
+        source = os.path.splitext(meta.get("source_video", {}).get("filename", ""))[0]
+        if source:
+            result.setdefault("video_name", source)
+        sampling = meta.get("sampling", {})
+        if "start" in sampling and "end" in sampling:
+            result.setdefault("frame_range", f"{sampling['start']}-{sampling['end']}")
+
+        view = self._preferred_view(result)
+        if view is None:
+            raise ValueError(f"Cannot restore preview for mode={mode!r}")
 
         if self._slice_preview is not None:
             self._slice_preview.set_output_dir(folder_path)
         if self._preview_3d is not None:
             self._preview_3d.set_output_dir(folder_path)
-
-        if mode == "Cuboid" and result.get("fill_mode"):
-            # Cuboid fill: stacked frame-plane volume
-            self._btn_2d.setEnabled(False)
-            self._btn_3d.setVisible(True)
-            self._btn_3d.setEnabled(True)
-            self._btn_3d.setChecked(True)
-            self._show_cuboid_fill_3d(result)
-
-        elif mode == "Cuboid" and "face_paths" in result:
-            # Cuboid void: textured 6-face box
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-            self._btn_3d.setEnabled(True)
-            self._btn_3d.setChecked(True)
-            self.export_controls.set_pdf_enabled(True)
-            self._show_3d_preview(result)
-
-        elif mode == "Cylinder" and "face_paths" in result:
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-            self._btn_3d.setEnabled(True)
-            self._btn_3d.setChecked(True)
-            self.export_controls.set_pdf_enabled(True)
-            self._show_cylinder_3d_preview(result)
-
-        elif mode == "Slice" and result.get("orthogonal"):
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-            self._btn_3d.setEnabled(True)
-            self._btn_3d.setChecked(True)
-            self._show_orthogonal_3d_preview(result)
-
-        elif mode in ("Slice", "Rings") and "image_path" in result:
-            self._btn_2d.setEnabled(True)
-            self._btn_2d.setChecked(True)
-            self._show_slice_preview(result["image_path"])
-
-        elif mode == "Slit-tear" and "image_path" in result:
-            self._btn_2d.setEnabled(True)
-            self._btn_2d.setChecked(True)
-            self._show_slice_preview(result["image_path"])
-            if result.get("rasterized_lines"):
-                self._btn_3d.setVisible(True)
-                self._btn_3d.setEnabled(True)
-
-        elif mode == "Slit-scan" and "image_path" in result:
-            sampling_mode = result.get("sampling_mode", "")
-            self._btn_2d.setEnabled(True)
-            self._btn_3d.setVisible(True)
-            if sampling_mode == "Planar cut (3D)":
-                self._btn_3d.setEnabled(True)
-                self._btn_3d.setChecked(True)
-                self._show_slitscan_3d_from_result(result)
-            else:
-                self._btn_3d.setEnabled(False)
-                self._btn_2d.setChecked(True)
-                self._show_slice_preview(result["image_path"])
-
-        elif "image_path" in result and os.path.exists(result.get("image_path", "")):
-            # Generic fallback for any single-image mode
-            self._btn_2d.setEnabled(True)
-            self._btn_2d.setChecked(True)
-            self._show_slice_preview(result["image_path"])
-
-        else:
-            raise ValueError(f"Cannot restore preview for mode={mode!r}")
+        self._last_result = result
+        self._open_result(result, view)
 
     # --- Chroma helpers ---
 
@@ -1244,7 +1139,7 @@ class MainWindow(QMainWindow):
     def _on_orthogonal_toggled(self, checked):
         """Show/hide 3D button when orthogonal checkbox is toggled."""
         if self.state.current_mode == "Slice":
-            self._btn_3d.setVisible(checked)
+            self._refresh_result_buttons()
             self.export_controls.mesh_row.setVisible(checked)
 
     def _export_orthogonal_mesh(self, result):
@@ -1280,10 +1175,7 @@ class MainWindow(QMainWindow):
         import numpy as np
         from PIL import Image as PILImage
 
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         v_img = np.array(PILImage.open(result["vertical_path"]))
         h_img = np.array(PILImage.open(result["horizontal_path"]))
@@ -1341,8 +1233,8 @@ class MainWindow(QMainWindow):
 
     def _on_export_pdf(self):
         """Export a printable PDF unfold for the last cuboid or cylinder result."""
-        result = getattr(self, "_last_result", None)
-        if not result or "face_paths" not in result:
+        result = self._last_result
+        if "pdf" not in result_views(result):
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(
                 self, "No Result",
@@ -1360,15 +1252,10 @@ class MainWindow(QMainWindow):
         paper = self.export_controls.paper_combo.currentText()
         scale_mode = self.export_controls.scale_combo.currentText().lower()
         out_dir = result.get("output_dir", "")
-        vs = self.state.video_source
-        video_name = ""
-        if vs:
-            video_name = os.path.splitext(os.path.basename(vs.file_path))[0]
-        frame_range = f"{self.state.initial_frame}-{self.state.last_frame}"
+        video_name = result.get("video_name", "")
+        frame_range = result.get("frame_range", "")
 
-        mode = self.state.current_mode
-
-        if mode == "Cuboid":
+        if result_kind(result) == "cuboid_void":
             from export.unfold_exporter import export_cuboid_pdf
             pdf_path = self._unique_pdf_path(
                 os.path.join(out_dir, "cuboid_unfold.pdf")
@@ -1378,7 +1265,7 @@ class MainWindow(QMainWindow):
                 paper_size=paper, video_name=video_name,
                 frame_range=frame_range, scale_mode=scale_mode,
             )
-        elif mode == "Cylinder":
+        else:
             from export.unfold_exporter import export_cylinder_pdf
             pdf_path = self._unique_pdf_path(
                 os.path.join(out_dir, "cylinder_unfold.pdf")
@@ -1388,8 +1275,6 @@ class MainWindow(QMainWindow):
                 paper_size=paper, video_name=video_name,
                 frame_range=frame_range, scale_mode=scale_mode,
             )
-        else:
-            return
 
         from PySide6.QtWidgets import QMessageBox
         QMessageBox.information(
@@ -1426,10 +1311,7 @@ class MainWindow(QMainWindow):
         import numpy as np
         from PIL import Image as PILImage
 
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         vs = self.state.video_source
         # Fall back to dimensions from the result when no video is loaded
@@ -1461,10 +1343,7 @@ class MainWindow(QMainWindow):
         import numpy as np
         from PIL import Image as PILImage
 
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         vs = self.state.video_source
         # Fall back to frame dimensions stored in the result dict when no
@@ -1512,10 +1391,7 @@ class MainWindow(QMainWindow):
 
     def _show_slitscan_3d_preview(self, result):
         """Show slitscan oblique 3D preview with void cuboid + cutting plane."""
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         vs = self.state.video_source
         if vs is None:
@@ -1534,17 +1410,9 @@ class MainWindow(QMainWindow):
         )
         self.preview_stack.setCurrentWidget(self._preview_3d)
 
-    def _on_slitscan_border_drag(self, left, right, top, bottom):
-        """Route border drag to slitscan controls when in slitscan mode."""
-        if self.state.current_mode == "Slit-scan":
-            self.slitscan_controls.set_borders_from_drag(left, right, top, bottom)
-
     def _show_slitscan_void_3d_preview(self, result):
         """Show slitscan void cuboid 3D preview for vertical/horizontal."""
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         vs = self.state.video_source
         if vs is None:
@@ -1573,10 +1441,7 @@ class MainWindow(QMainWindow):
 
         Displays a wireframe cuboid with mask region visualization.
         """
-        if self._preview_3d is None:
-            from ui.preview.preview_3d import Preview3D
-            self._preview_3d = Preview3D()
-            self.preview_stack.addWidget(self._preview_3d)
+        self._ensure_preview_3d()
 
         s = self.state
         vs = s.video_source

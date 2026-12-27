@@ -141,6 +141,7 @@ class Preview3D(QWidget):
         self._toolbar.wireframe_clicked.connect(self._toggle_wireframe)
         self._toolbar.auto_rotate_clicked.connect(self._toggle_auto_rotate)
         self._toolbar.clip_plane_clicked.connect(self._toggle_clip_plane)
+        self._scene_id = None
         self._time_inverted = False
         self._wireframe_on = False
         self._auto_rotate_on = False
@@ -495,6 +496,33 @@ class Preview3D(QWidget):
         popup.move(btn_pos)
         popup.show()
 
+    def begin_scene(self, scene):
+        """Announce which result is about to be drawn.
+
+        Wireframe, inverted time, spinning and the clip plane belong to the
+        scene they were set on.  They survive a redraw of the same scene and
+        are cleared for a different one.  Returns True for a different scene.
+        """
+        if scene == self._scene_id:
+            return False
+        self._scene_id = scene
+        self._time_inverted = False
+        self._wireframe_on = False
+        if self._auto_rotate_on:
+            self._toggle_auto_rotate()
+        if self._clip_plane_on:
+            self._toggle_clip_plane()
+        # A quality change must not redraw the scene we are leaving.
+        self._last_display_call = None
+        return True
+
+    def _finish_scene(self):
+        """Common last step of every ``display_*`` method."""
+        self._reset_camera()
+        if self._wireframe_on:
+            self._apply_wireframe()
+        self._apply_opacity()
+
     def display_cuboid(self, face_images, dimensions):
         """Render a textured cuboid from 6 face images.
 
@@ -586,8 +614,7 @@ class Preview3D(QWidget):
         self._blend_row.setVisible(False)
         self._apply_row.setVisible(False)
         self._fill_data = None
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def display_cuboid_fill(self, slices_dir, dimensions, step=None):
         """Render stacked frame planes to visualise a filled cuboid volume.
@@ -781,8 +808,7 @@ class Preview3D(QWidget):
                     _ren.AddActor(_act)
             self._fill_sort_dir = "desc"
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
         # Deferred safety-net: re-check after the first Qt paint (50 ms) so
         # any camera state that only becomes available on-screen is applied.
         QTimer.singleShot(50, lambda: self._update_fill_plane_order(render=True))
@@ -863,14 +889,17 @@ class Preview3D(QWidget):
     def _toggle_wireframe(self):
         """Toggle between solid and wireframe rendering for all meshes."""
         self._wireframe_on = not self._wireframe_on
-        style = "wireframe" if self._wireframe_on else "surface"
-        for actor in self._mesh_actors:
-            try:
-                actor.GetProperty().SetRepresentationToWireframe() if self._wireframe_on \
-                    else actor.GetProperty().SetRepresentationToSurface()
-            except Exception:
-                pass
+        self._apply_wireframe()
         self.plotter.render()
+
+    def _apply_wireframe(self):
+        """Draw all current meshes as wireframe or as surfaces."""
+        for actor in self._mesh_actors:
+            prop = actor.GetProperty()
+            if self._wireframe_on:
+                prop.SetRepresentationToWireframe()
+            else:
+                prop.SetRepresentationToSurface()
 
     def _toggle_auto_rotate(self):
         """Start or stop a slow turntable rotation."""
@@ -1245,8 +1274,7 @@ class Preview3D(QWidget):
         # Back cap (z=depth) — circular disc
         self._add_cap_mesh(cap_back_img, radius, depth, n_seg, thetas)
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def _add_cap_mesh(self, cap_img, radius, z, n_seg, thetas):
         """Add a circular cap mesh at the given z position."""
@@ -1393,8 +1421,7 @@ class Preview3D(QWidget):
             )
             self._mesh_actors.append(actor)
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def display_orthogonal(self, v_image, h_image, slit_pos, ortho_pos,
                            frame_width, frame_height, depth,
@@ -1484,8 +1511,7 @@ class Preview3D(QWidget):
             )
 
         # Use the standard 3/4 view (front-facing) so the first frame faces the camera
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def _add_orthogonal_display_frames(self, display_frames, W, H, D,
                                         total_frames, initial_frame=0,
@@ -1605,8 +1631,7 @@ class Preview3D(QWidget):
             self._mesh_actors.append(actor)
 
         self._mesh_actors.extend(point_actors)
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def display_slitscan_void(self, dimensions, mask_left, mask_right, mask_top,
                                mask_bottom, slit_positions=None):
@@ -1700,8 +1725,7 @@ class Preview3D(QWidget):
             )
             self.plotter.add_mesh(line, color="#884444", line_width=1)
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     # ------------------------------------------------------------------
     # Slitscan: Interactive 3D Mask Selector (oblique mode)
@@ -2032,8 +2056,7 @@ class Preview3D(QWidget):
         actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
         self._mesh_actors.append(actor)
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     # ------------------------------------------------------------------
     # Slitscan: Oblique 3D preview with texture (post-generation)
@@ -2149,8 +2172,7 @@ class Preview3D(QWidget):
             actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
             self._mesh_actors.append(actor)
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def close(self):
         self.plotter.close()

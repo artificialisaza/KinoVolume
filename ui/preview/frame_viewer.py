@@ -13,6 +13,8 @@ class FrameViewer(QWidget):
     ortho_slit_dragged = Signal(int)
     # Emitted when the user drags a cuboid border edge: (left, right, top, bottom)
     cuboid_border_dragged = Signal(int, int, int, int)
+    # Emitted when a Slit-scan mask border is dragged (left, right, top, bottom)
+    slitscan_border_dragged = Signal(int, int, int, int)
     # Emitted when the user drags the rings center: (cx, cy)
     rings_center_dragged = Signal(int, int)
     # Emitted when the user drags the cylinder center: (cx, cy)
@@ -677,7 +679,7 @@ class FrameViewer(QWidget):
             s.slitscan_border_right = r
             s.slitscan_border_top = t
             s.slitscan_border_bottom = b
-            self.cuboid_border_dragged.emit(l, r, t, b)
+            self.slitscan_border_dragged.emit(l, r, t, b)
             self.update()
 
         elif self._dragging == "slittear_draw" and self._drawing_canvas is not None:
