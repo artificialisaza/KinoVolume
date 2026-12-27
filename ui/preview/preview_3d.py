@@ -10,11 +10,12 @@ from pyvistaqt import QtInteractor
 
 from PySide6.QtCore import QPoint, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider, QSpinBox,
+    QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider, QSpinBox,
     QVBoxLayout, QWidget,
 )
 
 from config import PREVIEW_TEXTURE_MAX
+from export.fill_scene import layout_from_settings, list_frames
 from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
@@ -47,6 +48,12 @@ class Preview3D(QWidget):
 
     # The user picked another preview quality ("Low" ... "Ultra", "Full").
     quality_changed = Signal(str)
+
+    # Fill settings applied in the panel: density mode, N, spacing.
+    fill_settings_changed = Signal(str, int, str)
+
+    # "Export this view..." was clicked.
+    export_view_clicked = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -291,25 +298,16 @@ class Preview3D(QWidget):
         self._spacing_row.setVisible(False)
         overlay_body_layout.addWidget(self._spacing_row)
 
-        # Pad gaps checkbox for cuboid fill
-        self._pad_gaps_row = QWidget()
-        pad_gaps_layout = QHBoxLayout(self._pad_gaps_row)
-        pad_gaps_layout.setContentsMargins(0, 0, 0, 0)
-        self._pad_gaps_check = QCheckBox("Pad frames (no gaps)")
-        self._pad_gaps_check.setToolTip(
-            "Thicken each frame into a thin box that fills the\n"
-            "space to the next frame, creating a continuous volume."
-        )
-        self._pad_gaps_check.toggled.connect(self._on_pad_gaps_changed)
-        pad_gaps_layout.addWidget(self._pad_gaps_check)
-        self._pad_gaps_row.setVisible(False)
-        overlay_body_layout.addWidget(self._pad_gaps_row)
-
         # Single Apply button (visible only for cuboid fill)
         self._apply_row = QWidget()
         apply_layout = QHBoxLayout(self._apply_row)
         apply_layout.setContentsMargins(0, 0, 0, 0)
         apply_layout.setSpacing(4)
+        self._export_btn = QPushButton("Export this view…")
+        self._export_btn.setToolTip(
+            "Save these planes, with this spacing and orientation, as a 3D file")
+        self._export_btn.clicked.connect(self.export_view_clicked)
+        apply_layout.addWidget(self._export_btn)
         apply_layout.addStretch()
         self._fill_apply_btn = QPushButton("Apply")
         self._fill_apply_btn.setFixedWidth(60)
@@ -333,10 +331,12 @@ class Preview3D(QWidget):
         # depth-sorted, which made the old "Standard" blend composite correctly
         # only when viewed from the back.  For a true "Standard" we keep the
         # planes sorted back-to-front relative to the camera so every layer is
-        # visible from any angle.  ``_fill_plane_groups`` holds the per-frame
-        # actor groups in ascending-Z (creation) order; ``_fill_sort_dir`` is
+        # visible from any angle.  ``_fill_planes`` holds one actor per
+        # frame in ascending-Z (creation) order; ``_fill_sort_dir`` is
         # the render order currently applied ("asc" / "desc" / None).
-        self._fill_plane_groups = []
+        self._fill_planes = []
+        self._fill_layout = None  # what is on screen; the export uses the same
+        self._fill_paths = []
         self._fill_sort_dir = None
 
         # Re-sort the fill planes when the camera orbits past the stack so the
@@ -523,11 +523,11 @@ class Preview3D(QWidget):
         self._add_textured_surface(
             quad_position(corners, coordinates), self._fit(img), **mesh_options)
 
-    def _approve_full(self, images):
+    def _approve_full(self, pixels):
         """Before a very large scene at Full, ask; fall back to Ultra."""
         if self._current_max_tex != 0 or self._full_approved:
             return
-        size = sum(4 * img.shape[0] * img.shape[1] for img in images)
+        size = 4 * pixels
         if size <= _FULL_WARN_BYTES:
             return
         if self._ask_full(size / 1024**3):
@@ -623,17 +623,21 @@ class Preview3D(QWidget):
         self._full_approved = False
         return True
 
-    def _start_scene(self, images=(), fill_data=None):
+    def _start_scene(self, images=(), fill_data=None, pixels=0):
         """Common first step of every ``display_*`` method.
 
         *images* are the original pictures, used to judge memory at Full.
+        *pixels* is their total size, for a scene that loads them one by one.
         *fill_data* is given only by the fill view and shows its controls.
         """
-        self._approve_full(images)
+        self._approve_full(
+            pixels or sum(img.shape[0] * img.shape[1] for img in images))
         self.plotter.clear()
         self._mesh_actors.clear()
         self._largest_texture = None
         self._fill_data = fill_data
+        self._fill_planes = []
+        self._fill_sort_dir = None
         is_fill = fill_data is not None
         for row in (self._density_row, self._spacing_row, self._blend_row,
                     self._apply_row):
@@ -727,208 +731,85 @@ class Preview3D(QWidget):
         self._finish_scene()
 
     def display_cuboid_fill(self, slices_dir, dimensions, step=None):
-        """Render stacked frame planes to visualise a filled cuboid volume.
+        """Show the frames of a filled cuboid as a stack of planes.
 
         Args:
-            slices_dir: path to directory of numbered frame images
-            dimensions: dict {\"width\", \"height\", \"depth\"} (depth = total frames)
-            step: show every *step*-th frame.  ``None`` → use density widget value.
+            slices_dir: folder of numbered frame images
+            dimensions: dict {"width", "height", "depth"} (depth = total frames)
+            step: show about one frame in *step*; ``None`` uses the panel.
         """
-        import glob
-
         if not self._capturing:
             self._last_display_call = (
                 "display_cuboid_fill", (slices_dir, dimensions), {"step": step},
             )
 
-        self._start_scene(fill_data=(slices_dir, dimensions))
-        self._fill_plane_groups = []
-        self._fill_sort_dir = None
+        paths = list_frames(slices_dir, expected=int(dimensions["depth"]))
+        mode = self._density_combo.currentText() if step is None else "Every N frames"
+        layout = layout_from_settings(
+            dimensions, len(paths), mode, step or self._density_spin.value(),
+            self._spacing_combo.currentText(), picture_flipped=self._time_inverted)
 
-        W = float(dimensions["width"])
-        H = float(dimensions["height"])
-        total = int(dimensions["depth"])
+        pixels = layout.width * layout.height * len(layout.frame_indices)
+        self._start_scene(fill_data=(slices_dir, dimensions), pixels=pixels)
+        self._fill_layout = layout
+        self._fill_paths = paths
+        self._dims = (layout.width, layout.height, layout.depth)
+        self._export_btn.setEnabled(bool(paths))
 
-
-        # Scale depth so the cuboid has reasonable proportions in 3D.
-        # Raw depth = frame count (e.g. 30) while W/H are pixels (e.g. 1920×1080).
-        # Use a proportion that makes depth ~40% of the longest spatial axis.
-        max_spatial = max(W, H, 1.0)
-        base_D = max_spatial * 0.4 * total / max(total, 1)
-
-        # Apply user spacing factor from combo (e.g. "5×" → 5.0)
-        spacing_text = self._spacing_combo.currentText().rstrip("×")
-        try:
-            spacing_factor = float(spacing_text)
-        except ValueError:
-            spacing_factor = 1.0
-        D = base_D * spacing_factor
-
-        self._dims = (W, H, D)
-
-        # Resolve step
-        if step is None:
-            if self._density_combo.currentText() == "Every N frames":
-                step = max(1, self._density_spin.value())
-            else:
-                step = 1
-
-        # Gather sorted frame image paths — only use the expected count
-        paths = sorted(glob.glob(os.path.join(slices_dir, "frame_*.png")))
-        if not paths:
-            paths = sorted(glob.glob(os.path.join(slices_dir, "frame_*.tiff")))
-        if not paths:
-            print("[Preview3D] No frame images found in", slices_dir)
-            self._reset_camera()
-            return
-
-        # Trim to the expected frame count to ignore leftover files
-        if len(paths) > total:
-            paths = paths[:total]
-
-        # Auto-adjust step if it would give us fewer than 2 frames
-        if step > 1 and len(paths) // step < 2 and len(paths) >= 2:
-            step = max(1, len(paths) // 10) or 1
-
-        # Select subset
-        selected = paths[::step]
-
-        # Compute gap thickness between consecutive planes
-        if len(selected) > 1:
-            plane_gap = D / max(1, len(paths) - 1)
-        else:
-            plane_gap = 0.0
-
-        pad_gaps = self._pad_gaps_check.isChecked()
-
-        for i, path in enumerate(selected):
+        W, H = layout.width, layout.height
+        left, right = (1, 0) if layout.picture_flipped else (0, 1)
+        faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
+        uvs = np.array([[left, 0], [right, 0], [right, 1], [left, 1]], dtype=np.float32)
+        for index, z in zip(layout.frame_indices, layout.z):
+            verts = np.array([[0, 0, z], [W, 0, z], [W, H, z], [0, H, z]],
+                             dtype=np.float32)
+            mesh = pv.PolyData(verts, faces)
+            mesh.active_texture_coordinates = uvs
             try:
-                frame_img = np.array(Image.open(path))
-            except Exception as exc:
-                print(f"[Preview3D] Failed to load {path}: {exc}")
-                continue
+                with Image.open(paths[index]) as frame:
+                    picture = self._fit_single(np.array(frame))
+            except OSError:
+                logger.warning("A fill frame can't be read: %s",
+                               os.path.basename(paths[index]))
+                picture = np.zeros((1, 1, 4), np.uint8)  # an empty plane
+            actor = self.plotter.add_mesh(
+                mesh, texture=pv.numpy_to_texture(picture), smooth_shading=False)
+            self._mesh_actors.append(actor)
+            self._fill_planes.append(actor)
 
-            if self._time_inverted:
-                frame_img = np.fliplr(frame_img)
-
-            idx = i * step
-            z = D * idx / max(1, len(paths) - 1)
-
-            has_alpha = frame_img.ndim == 3 and frame_img.shape[2] == 4
-            group = []  # actor(s) for this single frame plane (for depth sorting)
-
-            if pad_gaps and plane_gap > 0:
-
-                # Build a thin 3D box: the frame texture on the front
-                # and back faces fills the gap to the next plane.
-                half_g = plane_gap / 2.0
-                z_min = z - half_g
-                z_max = z + half_g
-
-                # 8 vertices: 4 at z_min (back), 4 at z_max (front)
-                bverts = np.array([
-                    [0, 0, z_min], [W, 0, z_min], [W, H, z_min], [0, H, z_min],
-                    [0, 0, z_max], [W, 0, z_max], [W, H, z_max], [0, H, z_max],
-                ], dtype=np.float32)
-                tex_img = self._fit_single(frame_img)
-                texture = pv.numpy_to_texture(tex_img)
-
-                opacity = 1.0
-                if has_alpha:
-                    opacity = 0.95
-
-                # Front face (z=z_max): outward-facing
-                front_verts = bverts[[4, 5, 6, 7], :]
-                front_uvs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-                front_mesh = pv.PolyData(front_verts, np.array([4, 0, 1, 2, 3], dtype=np.int32))
-                front_mesh.active_texture_coordinates = front_uvs
-                actor = self.plotter.add_mesh(
-                    front_mesh, texture=texture, smooth_shading=False, opacity=opacity,
-                )
-                self._mesh_actors.append(actor)
-                group.append(actor)
-
-
-                # Back face (z=z_min): inward-facing
-                back_verts = bverts[[0, 3, 2, 1], :]
-                back_uvs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-                back_mesh = pv.PolyData(back_verts, np.array([4, 0, 1, 2, 3], dtype=np.int32))
-                back_mesh.active_texture_coordinates = back_uvs
-                actor = self.plotter.add_mesh(
-                    back_mesh, texture=texture, smooth_shading=False, opacity=opacity,
-                )
-                self._mesh_actors.append(actor)
-                group.append(actor)
-            else:
-
-                verts = np.array([
-                    [0, 0, z], [W, 0, z], [W, H, z], [0, H, z],
-                ], dtype=np.float32)
-                faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-                uvs = np.array([
-                    [0, 0], [1, 0], [1, 1], [0, 1],
-                ], dtype=np.float32)
-                mesh = pv.PolyData(verts, faces)
-                mesh.active_texture_coordinates = uvs
-
-                tex_img = self._fit_single(frame_img)
-                texture = pv.numpy_to_texture(tex_img)
-
-                opacity = 1.0
-                if has_alpha:
-                    opacity = 0.95
-
-                actor = self.plotter.add_mesh(
-                    mesh, texture=texture, smooth_shading=False, opacity=opacity,
-                )
-                self._mesh_actors.append(actor)
-                group.append(actor)
-
-            if group:
-                # Record this frame plane's actor(s) in ascending-Z order so
-                # the renderer can be re-sorted back-to-front for "Standard".
-                self._fill_plane_groups.append(group)
-
-        # Apply the initial actor order WITHOUT querying the camera.  VTK does
-        # not commit the camera position to the active renderer until the first
-        # paint event, so camera.GetPosition() returns the VTK default (0,0,1)
-        # before then.  The default camera set by _reset_camera() always views
-        # the stack from cz − diag*1.2 which is less than focal_z, so
-        # "descending" Z (back→front) is the correct starting order for
-        # Standard blend and we apply it here deterministically.
-        _blend_now = self._blend_combo.currentText()
-        if _blend_now == "Standard" and self._fill_plane_groups:
-            _ren = self.plotter.renderer
-            _ordered = list(reversed(self._fill_plane_groups))
-            for _grp in self._fill_plane_groups:
-                for _act in _grp:
-                    _ren.RemoveActor(_act)
-            for _grp in _ordered:
-                for _act in _grp:
-                    _ren.AddActor(_act)
-            self._fill_sort_dir = "desc"
+        # VTK reports the new camera only after the first paint.  The default
+        # camera looks along +Z, so back to front is "desc" for "Standard".
+        if self._blend_combo.currentText() == "Standard":
+            self._sort_fill_planes("desc")
 
         self._finish_scene()
-        # Deferred safety-net: re-check after the first Qt paint (50 ms) so
-        # any camera state that only becomes available on-screen is applied.
+        # Check again once the view has been painted.
         QTimer.singleShot(50, lambda: self._update_fill_plane_order(render=True))
 
+    def fill_view(self):
+        """What the Fill view shows now: ``(frame paths, layout, opacities)``."""
+        return self._fill_paths, self._fill_layout, self._plane_opacities()
 
     def _on_density_mode_changed(self, text):
 
 
         self._density_spin.setVisible(text == "Every N frames")
 
-    def _on_pad_gaps_changed(self, checked):
-        """Re-render with updated pad gaps setting."""
-        self._on_fill_apply()
-
     def _on_fill_apply(self):
         """Re-render cuboid fill with current frame density + spacing settings."""
         if self._fill_data is None:
             return
+        self.fill_settings_changed.emit(
+            self._density_combo.currentText(), self._density_spin.value(),
+            self._spacing_combo.currentText())
         slices_dir, dimensions = self._fill_data
         self.display_cuboid_fill(slices_dir, dimensions)
+
+    def set_fill_settings(self, density_mode, step, spacing):
+        """Fill in the panel for the next ``display_cuboid_fill``."""
+        self._density_combo.setCurrentText(density_mode)
+        self._density_spin.setValue(step)
+        self._spacing_combo.setCurrentText(spacing)
 
     def _reset_camera(self):
         """Set camera to 3/4 view showing front, top, and right faces."""
@@ -1127,18 +1008,19 @@ class Preview3D(QWidget):
         except Exception:
             pass
 
-    def _apply_opacity(self):
-        """Apply current slider opacity to all mesh actors, respecting blend mode."""
-        value = self._opacity_slider.value()
-        base_opacity = value / 100.0
-        is_fill = self._blend_row.isVisible()
-        blend = self._blend_combo.currentText() if is_fill else "Standard"
-        style, direction = self._parse_blend(blend)
-        n = len(self._mesh_actors)
+    def _blend_style(self):
+        """The active blend; only the fill view offers a choice."""
+        if self._fill_data is None:
+            return "Standard", None
+        return self._parse_blend(self._blend_combo.currentText())
 
-        min_opacity = 1.0
-        for idx, actor in enumerate(self._mesh_actors):
-            prop = actor.GetProperty()
+    def _plane_opacities(self):
+        """Opacity of each mesh, from the slider and the blend style."""
+        base_opacity = self._opacity_slider.value() / 100.0
+        style, direction = self._blend_style()
+        n = len(self._mesh_actors)
+        opacities = []
+        for idx in range(n):
             if style == "Depth fade" and n > 1:
                 # Gradient fade across the stack.  t = 0 at the near (front,
                 # z=0) plane, 1 at the far plane.  "(front)" keeps the near
@@ -1154,9 +1036,16 @@ class Preview3D(QWidget):
             else:
                 # Standard and Ghost use uniform per-plane opacity.
                 opacity = base_opacity
-            opacity = max(0.02, opacity)
-            prop.SetOpacity(opacity)
-            min_opacity = min(min_opacity, opacity)
+            opacities.append(max(0.02, opacity))
+        return opacities
+
+    def _apply_opacity(self):
+        """Apply current slider opacity to all mesh actors, respecting blend mode."""
+        opacities = self._plane_opacities()
+        for actor, opacity in zip(self._mesh_actors, opacities):
+            actor.GetProperty().SetOpacity(opacity)
+        min_opacity = min(opacities, default=1.0)
+        style, _ = self._blend_style()
 
         # Choose the render path.  "Standard" must show correct, order-
         # independent transparency from any angle, which needs depth peeling —
@@ -1195,18 +1084,9 @@ class Preview3D(QWidget):
         original add-order so their order-dependent look is preserved.
 
         Only the cuboid-fill planes are ever touched; all other preview modes
-        are untouched because the blend row is hidden for them.
+        have no fill planes.
         """
-        if not self._blend_row.isVisible():
-            # Not in cuboid-fill mode; the planes (if any) were already removed
-            # by ``plotter.clear()`` — drop the stale references so we never try
-            # to re-add deleted actors to another scene.
-            self._fill_plane_groups = []
-            self._fill_sort_dir = None
-            return
-
-        groups = self._fill_plane_groups
-        if not groups:
+        if not self._fill_planes:
             return
 
         blend_now = self._blend_combo.currentText()
@@ -1244,26 +1124,20 @@ class Preview3D(QWidget):
             desired = "asc"
 
 
-        if self._fill_sort_dir == desired:
-            return
-
-        ren = self.plotter.renderer
-        ordered = list(groups) if desired == "asc" else list(reversed(groups))
-        try:
-            for grp in groups:
-                for act in grp:
-                    ren.RemoveActor(act)
-            for grp in ordered:
-                for act in grp:
-                    ren.AddActor(act)
-            self._fill_sort_dir = desired
+        if self._fill_sort_dir != desired:
+            self._sort_fill_planes(desired)
             if render:
                 self.plotter.render()
-        except Exception:
-            # Reordering is best-effort; never let it break the preview.
-            pass
 
-
+    def _sort_fill_planes(self, direction):
+        """Make VTK draw the planes by ascending or descending z."""
+        ordered = self._fill_planes if direction == "asc" else self._fill_planes[::-1]
+        renderer = self.plotter.renderer
+        for actor in self._fill_planes:
+            renderer.RemoveActor(actor)
+        for actor in ordered:
+            renderer.AddActor(actor)
+        self._fill_sort_dir = direction
 
     def display_cylinder(self, face_images, dimensions):
         """Render a textured cylinder from surface + cap images.

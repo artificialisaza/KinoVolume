@@ -128,6 +128,9 @@ class CuboidFillProcessor(BaseProcessor):
                     "depth": count,
                 },
                 "frames_processed": count,
+                # Layer i is film frame source_start + i * source_step.
+                "source_start": initial,
+                "source_step": sampling,
                 "extraction_mode": extraction_mode,
                 "fill_mode": True,
             })

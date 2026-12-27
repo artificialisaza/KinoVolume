@@ -29,6 +29,15 @@
 The user has to guess which frames to show before generating. They want to change
 them in 3D, without writing every frame to disk.
 
+## Decide first (found during plan 006)
+
+The vertical plane stands at `x = slit_pos`, but frames and the horizontal strip are
+mirrored, so the column it was cut from is at `x = W - slit_pos`. They only meet when
+the slit is centred. Fix: `vx = W - slit_pos` in `Preview3D.display_orthogonal` and in
+both orthogonal exporters. The picture itself stays as it is. The planar horizontal cut
+has the same problem when left and right borders differ. **Ask the user first**: it
+changes what is on screen. The preview-against-export tests must still pass.
+
 ## Options considered
 
 | Option | Disk | Speed | Needs the video? | Decision |

@@ -20,7 +20,7 @@ handed to an agent that has never seen this project.
 | [003](003-frame-entry-and-crash-log.md) | Fix typed frame numbers and capture crash evidence | P1 | M | LOW | 001 | DONE, crash not reproduced |
 | [004](004-panel-edges.md) | Remove the Mask Selection remnants around 2D and 3D panels | P2 | S | LOW | 001 | DONE, screen check pending |
 | [005](005-honest-preview-quality.md) | Make "Full" quality stick and show real limits | P2 | M | MED | 001, 002 | DONE, screen check pending |
-| [006](006-fill-export-parity.md) | Make the exported Fill cuboid match the preview | P1 | L | MED | 001, 002 | TODO |
+| [006](006-fill-export-parity.md) | Make the exported Fill cuboid match the preview | P1 | L | MED | 001, 002 | DONE, check in other 3D programs pending |
 | [007](007-playhead-and-playback.md) | Add a playhead, playback and I/O marking | P1 | L | MED | 001, 003 | TODO |
 | [008](008-live-fill-sliders.md) | Live sliders for Fill frame count and spacing | P1 | L | MED | 005, 006 | TODO |
 | [009](009-orthogonal-live-frames.md) | Choose orthogonal display frames inside the 3D view | P1 | L | MED | 002, 007 | TODO |
@@ -79,6 +79,8 @@ Effort: S under half a session, M about one, L one to two, XL several.
 |---|---|---|
 | Exported cut-outs lose transparency and are one-sided | run, and a real export | 006 |
 | Fill export ignores the orientation on screen (first frame nearest, mirroring set by "Invert time"; both intended) | run | 006 |
+| Void box export: front, bottom and sides mirrored or swapped, faces inside out; Orthogonal and planar horizontal pictures mirrored | run, fixed | 006 |
+| Orthogonal vertical plane stands on the opposite side from the column it was cut from | run, **needs the user's decision** | 009 |
 | Results are drawn according to the selected mode, not their own | read | 002 |
 | Dragging the Slit-scan mask changes Cuboid borders | read | 002 |
 | Typed Start beyond End leaves slider and boxes different | run | 003 |
@@ -130,8 +132,7 @@ For everyone:
 
 - `processing/rings_processor.py`, `processing/object_detector.py`,
   `ui/widgets/drawing_canvas.py` and the "Development Manual" weren't read closely.
-- The slit-tear, planar and orthogonal exporters weren't compared with their previews.
-  Check for mirroring there when doing plan 006.
+- Exported files in Blender, Preview or web viewers; only read back and rendered in tests.
 - The packaged app, installers, Windows and Linux.
 - Real mouse and trackpad use, and the look of panels on screen.
 - Licences and security of dependencies.

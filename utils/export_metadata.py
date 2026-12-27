@@ -173,6 +173,20 @@ def save_export_metadata(output_dir, state, result):
     return path
 
 
+def record_mesh_export(output_dir, record):
+    """Add one exported 3D file to an existing metadata.json."""
+    payload = load_export_metadata(output_dir)
+    exports = [entry for entry in payload.get("mesh_exports", [])
+               if entry.get("file") != record["file"]]
+    payload["mesh_exports"] = exports + [
+        {**record, "exported_at": datetime.now(timezone.utc).isoformat()}]
+    path = os.path.join(output_dir, METADATA_FILENAME)
+    partial = path + ".partial"
+    with open(partial, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2, sort_keys=True, default=_json_default)
+    os.replace(partial, path)
+
+
 def load_export_metadata(folder_path):
     """Load metadata.json from a preview/export folder."""
     path = os.path.join(folder_path, METADATA_FILENAME)

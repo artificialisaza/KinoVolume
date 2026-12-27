@@ -51,7 +51,6 @@ class ProjectState(QObject):
         self.cuboid_fill_density_mode = "Every N frames"  # "Every N frames" or "All frames"
         self.cuboid_fill_density_n = 10       # show every N frames in 3D
         self.cuboid_fill_spacing = "1×"       # spacing preset ("0×", "1×", "2×", …)
-        self.cuboid_fill_pad_gaps = False     # thicken frames to eliminate gaps
 
         # Chroma-key settings
         self.chroma_enabled = False

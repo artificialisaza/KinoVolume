@@ -36,7 +36,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/project_state.py` | all settings for all modes in one object |
 | `models/video_source.py` | video access; `get_frame` seeks, `get_frame_range` reads in sequence |
 | `processing/` | one processor per mode, plus chroma, object and cut detection |
-| `export/mesh_exporter.py` | OBJ and GLB for every 3D mode |
+| `export/fill_scene.py` | which Fill frames are shown, where; used by the preview **and** the export |
+| `export/fill_mesh.py` | writes the Fill volume as GLB or OBJ |
+| `export/mesh_exporter.py` | OBJ and GLB for the other 3D modes |
 | `export/unfold_exporter.py` | printable PDF for cuboid and cylinder |
 | `ui/main_window.py` | connects everything; most branching by mode |
 | `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
@@ -45,6 +47,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py` | In/Out slider and boxes |
 | `ui/preview/slice_preview.py` | the 2D result view |
 | `ui/widgets/preview_toolbar.py` | floating toolbar |
+| `ui/fill_export_dialog.py` | choices for "Export this view…" |
 | `utils/export_metadata.py` | `metadata.json`, with `SCHEMA_VERSION` |
 
 ## Modes
@@ -71,14 +74,23 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - Side faces are saved as (height, frames); top and bottom as (frames, width).
 - A layer is a sample, not a source frame: `source = start + index * skip`.
 - Fill depth is `0.4 * longest side * spacing`, regardless of the number of frames.
-- glTF viewers usually look from +Z.
+- In Void, Orthogonal, planar and inverted Fill, **picture column c stands at
+  x = W - c**. In Fill that isn't inverted it stands at x = c.
+- glTF viewers usually look from +Z. The Fill export is therefore turned 180 degrees
+  about Y, so the first frame is nearest there too. The other modes aren't turned.
+- The planar export sets depth to 40% of the longest side; its preview uses the real
+  number of frames. Deliberate, but the two have different proportions.
+- "Every N frames" in Fill means that many evenly spaced frames, always with the first
+  and last. "Export this view" uses the panel; the automatic export uses the sidebar.
+- `tests/test_export_matches_preview.py` and `tests/test_fill_export.py` compare rendered
+  files with the preview. Run them after touching coordinates on either side.
 
 ## Known faults at this commit
 
 | Fault | Plan |
 |---|---|
-| Fill GLB has no `alphaMode` and is one-sided; the last frame can be missing | 006 |
-| 3D-panel density and spacing never reach the exported file | 006 |
+| Orthogonal vertical plane stands at x = slit, but its picture column is at x = W - slit; same in the export. Ask the user before changing it | 009 |
+| Planar horizontal cut with unequal left and right borders sits on the wrong side (read, not run) | 009 |
 | Fill "Apply" reads and rebuilds everything | 008 |
 | Orthogonal frames must be chosen before generating | 009 |
 | Mesh and PDF exports block the window | 010 |
@@ -128,7 +140,10 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
   Add faces with `_add_textured_quad` or `_add_textured_surface`; they reduce to the
   chosen quality and split above the graphics limit. Each side is reduced separately.
 - SSAA and depth peeling exclude each other (`_set_render_mode`). Peeling covers 8 layers.
-- `_blend_row.isVisible()` is used to mean "is Fill" but is false until the page shows.
+- Use `_fill_data is not None` for "is Fill", never a row's `isVisible()`: that is false
+  until the page shows.
+- When comparing renders, use a new `pv.Plotter` for each scene. A bare plotter reused
+  after `clear()` drew with an old camera; the app's own preview doesn't.
 - `Preview3D` is one shared widget: inversion, wireframe and clip flags outlive a scene.
 - Many `except Exception` blocks and `print` warnings hide failures. Log and show instead.
 - `ProjectState` checks nothing: borders can exceed the frame.

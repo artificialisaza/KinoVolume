@@ -6,15 +6,23 @@ import numpy as np
 from PIL import Image
 
 
+def _material(picture):
+    """A plain glTF surface that is visible from both sides."""
+    from trimesh.visual.material import PBRMaterial
+    return PBRMaterial(baseColorTexture=picture, metallicFactor=0.0,
+                       roughnessFactor=1.0, doubleSided=True)
+
+
 class MeshExporter:
     """Writes 3D cuboid meshes with per-face textures."""
 
-    def export_obj(self, face_images, dimensions, output_path):
+    def export_obj(self, face_images, dimensions, output_path, face_paths=None):
         """Write OBJ + MTL referencing face PNGs already saved by the processor.
 
         face_images: dict  name→(H,W,3) uint8 numpy array
         dimensions:  dict  {"width": W, "height": H, "depth": D}
         output_path: path to .obj file
+        face_paths:  dict  name→saved picture beside the .obj (default name.png)
         """
         out_dir = os.path.dirname(output_path)
         obj_name = os.path.splitext(os.path.basename(output_path))[0]
@@ -39,7 +47,8 @@ class MeshExporter:
                 f.write(f"newmtl mat_{name}\n")
                 f.write("Ka 1.0 1.0 1.0\n")
                 f.write("Kd 1.0 1.0 1.0\n")
-                f.write(f"map_Kd {name}.png\n\n")
+                texture = os.path.basename((face_paths or {}).get(name, f"{name}.png"))
+                f.write(f"map_Kd {texture}\n\n")
 
         # Write OBJ
         with open(output_path, "w") as f:
@@ -63,26 +72,26 @@ class MeshExporter:
             f.write("vt 0 1\n")  # 4
             f.write("\n")
 
-            # Faces (counter-clockwise from outside)
+            # Faces, counter-clockwise from outside.
+            # Seen from the front (-Z), +X is on the left.  The picture's
+            # left edge is therefore at x = W on every face, as in Preview3D.
             f.write("usemtl mat_front\n")
-            f.write("f 1/1 2/2 3/3 4/4\n\n")
+            f.write("f 4/3 3/4 2/1 1/2\n\n")
 
             f.write("usemtl mat_back\n")
-            f.write("f 6/1 5/2 8/3 7/4\n\n")
+            f.write("f 7/4 8/3 5/2 6/1\n\n")
 
-            # Top: rotate UVs 180° to fix Blender orientation
             f.write("usemtl mat_top\n")
-            f.write("f 4/3 3/4 7/1 8/2\n\n")
+            f.write("f 8/2 7/1 3/4 4/3\n\n")
 
             f.write("usemtl mat_bottom\n")
-            f.write("f 5/1 6/2 2/3 1/4\n\n")
-
-            # Left: after side texture transpose, UV axes swapped
-            f.write("usemtl mat_left\n")
-            f.write("f 5/2 1/1 4/4 8/3\n\n")
+            f.write("f 1/3 2/4 6/1 5/2\n\n")
 
             f.write("usemtl mat_right\n")
-            f.write("f 2/1 6/2 7/3 3/4\n")
+            f.write("f 8/3 4/4 1/1 5/2\n\n")
+
+            f.write("usemtl mat_left\n")
+            f.write("f 3/4 7/3 6/2 2/1\n")
 
     def export_gltf(self, face_images, dimensions, output_path):
         """Write a glTF/GLB file with embedded textures using trimesh.
@@ -101,41 +110,39 @@ class MeshExporter:
         H = raw_h * scale
         D = raw_d * scale
 
-        face_defs = {
-            "front":  {"verts": [[0,0,0],[W,0,0],[W,H,0],[0,H,0]], "normal": [0,0,-1]},
-            "back":   {"verts": [[W,0,D],[0,0,D],[0,H,D],[W,H,D]], "normal": [0,0,1]},
-            "top":    {"verts": [[0,H,0],[W,H,0],[W,H,D],[0,H,D]], "normal": [0,1,0]},
-            "bottom": {"verts": [[0,0,D],[W,0,D],[W,0,0],[0,0,0]], "normal": [0,-1,0]},
-            "left":   {"verts": [[0,0,D],[0,0,0],[0,H,0],[0,H,D]], "normal": [-1,0,0]},
-            "right":  {"verts": [[W,0,0],[W,0,D],[W,H,D],[W,H,0]], "normal": [1,0,0]},
+        face_verts = {
+            "front":  [[0, 0, 0], [W, 0, 0], [W, H, 0], [0, H, 0]],
+            "back":   [[W, 0, D], [0, 0, D], [0, H, D], [W, H, D]],
+            "top":    [[0, H, 0], [W, H, 0], [W, H, D], [0, H, D]],
+            "bottom": [[0, 0, D], [W, 0, D], [W, 0, 0], [0, 0, 0]],
+            "left":   [[0, 0, D], [0, 0, 0], [0, H, 0], [0, H, D]],
+            "right":  [[W, 0, 0], [W, 0, D], [W, H, D], [W, H, 0]],
         }
 
-        # Standard UVs for most faces; left face gets swapped UVs after texture transpose.
-        # Top face gets 180° rotated UVs to fix Blender orientation.
-        standard_uvs = np.array([[0,0],[1,0],[1,1],[0,1]], dtype=np.float64)
-        left_uvs = np.array([[1,0],[0,0],[0,1],[1,1]], dtype=np.float64)
-        top_uvs = np.array([[1,1],[0,1],[0,0],[1,0]], dtype=np.float64)
-        tri_faces = np.array([[0,1,2],[0,2,3]], dtype=np.int64)
+        # Seen from the front (-Z), +X is on the left.  The picture's left edge
+        # is therefore at x = W on every face, as in Preview3D.
+        standard_uvs = [[0, 0], [1, 0], [1, 1], [0, 1]]
+        mirrored_uvs = [[1, 0], [0, 0], [0, 1], [1, 1]]
+        faces = {  # place on the box: (picture, uvs)
+            "front": ("front", mirrored_uvs),
+            "back": ("back", standard_uvs),
+            "top": ("top", [[1, 1], [0, 1], [0, 0], [1, 0]]),
+            "bottom": ("bottom", mirrored_uvs),
+            "left": ("right", mirrored_uvs),
+            "right": ("left", standard_uvs),
+        }
+        tri_faces = np.array([[2, 1, 0], [3, 2, 0]], dtype=np.int64)  # facing out
 
         meshes = []
-        for name, fdef in face_defs.items():
-            verts = np.array(fdef["verts"], dtype=np.float64)
-            img_data = face_images[name].astype(np.uint8)
+        for name, corners in face_verts.items():
+            verts = np.array(corners, dtype=np.float64)
+            picture, uvs = faces[name]
+            img_data = face_images[picture].astype(np.uint8)
             pil_img = Image.fromarray(img_data)
 
-            material = trimesh.visual.material.PBRMaterial(
-                baseColorTexture=pil_img,
-                metallicFactor=0.0,
-                roughnessFactor=1.0,
-            )
-            if name == "left":
-                uvs = left_uvs
-            elif name == "top":
-                uvs = top_uvs
-            else:
-                uvs = standard_uvs
+            material = _material(pil_img)
             visual = trimesh.visual.TextureVisuals(
-                uv=uvs, material=material
+                uv=np.array(uvs, dtype=np.float64), material=material
             )
             mesh = trimesh.Trimesh(
                 vertices=verts,
@@ -202,6 +209,10 @@ class MeshExporter:
             p2 = [mx2 * sc, (H - end_y)   * sc, Ds]
             p3 = [mx1 * sc, (H - end_y)   * sc, Ds]
 
+        # A vertical cut is mirrored by its position (above), a horizontal
+        # one by its picture, as in Preview3D.
+        mirrored = mask_type != "Vertical"
+
         # Subdivide quad into grid mesh
         n_sub = 32
         verts = []
@@ -217,7 +228,7 @@ class MeshExporter:
                       (1 - u) * (1 - v) * p0[2] + u * (1 - v) * p1[2]
                       + u * v * p2[2] + (1 - u) * v * p3[2]]
                 verts.append(pt)
-                uvs.append([u, 1.0 - v])
+                uvs.append([1.0 - u if mirrored else u, 1.0 - v])
 
         verts = np.array(verts, dtype=np.float64)
         uvs = np.array(uvs, dtype=np.float64)
@@ -290,11 +301,7 @@ class MeshExporter:
         )
 
         pil_img = Image.fromarray(texture_image.astype(np.uint8))
-        mat = trimesh.visual.material.PBRMaterial(
-            baseColorTexture=pil_img,
-            metallicFactor=0.0,
-            roughnessFactor=1.0,
-        )
+        mat = _material(pil_img)
         vis = trimesh.visual.TextureVisuals(uv=uvs, material=mat)
         mesh = trimesh.Trimesh(vertices=verts, faces=faces,
                                visual=vis, process=False)
@@ -466,8 +473,7 @@ class MeshExporter:
         tri_faces = np.array(tri_faces, dtype=np.int64)
 
         surface_pil = Image.fromarray(face_images["surface"].astype(np.uint8))
-        material = trimesh.visual.material.PBRMaterial(
-            baseColorTexture=surface_pil, metallicFactor=0.0, roughnessFactor=1.0)
+        material = _material(surface_pil)
         visual = trimesh.visual.TextureVisuals(uv=uvs, material=material)
         mesh = trimesh.Trimesh(vertices=verts, faces=tri_faces, visual=visual, process=False)
         meshes.append(mesh)
@@ -495,8 +501,7 @@ class MeshExporter:
             cap_faces = np.array(cap_faces, dtype=np.int64)
 
             cap_pil = Image.fromarray(face_images[cap_name].astype(np.uint8))
-            cap_mat = trimesh.visual.material.PBRMaterial(
-                baseColorTexture=cap_pil, metallicFactor=0.0, roughnessFactor=1.0)
+            cap_mat = _material(cap_pil)
             cap_vis = trimesh.visual.TextureVisuals(uv=cap_uvs, material=cap_mat)
             cap_mesh = trimesh.Trimesh(vertices=cap_verts, faces=cap_faces,
                                         visual=cap_vis, process=False)
@@ -586,7 +591,8 @@ class MeshExporter:
                     [0.0, hy, 0.0], [Ws, hy, 0.0], [Ws, hy, Ds], [0.0, hy, Ds],
                 ],
                 "uvs": [
-                    [0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0],
+                    # mirrored on X, like the display frames and Preview3D
+                    [1.0, 1.0], [0.0, 1.0], [0.0, 0.0], [1.0, 0.0],
                 ],
             },
         ]
@@ -658,7 +664,8 @@ class MeshExporter:
             (
                 h_image,
                 [[0, hy, 0], [Ws, hy, 0], [Ws, hy, Ds], [0, hy, Ds]],
-                [[0, 1], [1, 1], [1, 0], [0, 0]],
+                # mirrored on X, like the display frames and Preview3D
+                [[1, 1], [0, 1], [0, 0], [1, 0]],
             ),
         ]
 
@@ -667,9 +674,7 @@ class MeshExporter:
             u = np.array(uvs, dtype=np.float64)
             faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
             pil_img = Image.fromarray(img.astype(np.uint8))
-            mat = trimesh.visual.material.PBRMaterial(
-                baseColorTexture=pil_img, metallicFactor=0.0, roughnessFactor=1.0
-            )
+            mat = _material(pil_img)
             vis = trimesh.visual.TextureVisuals(uv=u, material=mat)
             meshes.append(
                 trimesh.Trimesh(vertices=v, faces=faces, visual=vis, process=False)
@@ -694,226 +699,13 @@ class MeshExporter:
                 faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
                 # Match Preview3D: display frames are mirrored on X
                 pil_img = Image.fromarray(np.fliplr(img).astype(np.uint8))
-                mat = trimesh.visual.material.PBRMaterial(
-                    baseColorTexture=pil_img, metallicFactor=0.0, roughnessFactor=1.0
-                )
+                mat = _material(pil_img)
                 vis = trimesh.visual.TextureVisuals(uv=uvs, material=mat)
                 meshes.append(
                     trimesh.Trimesh(
                         vertices=verts, faces=faces, visual=vis, process=False,
                     )
                 )
-
-        scene = trimesh.Scene(meshes)
-        scene.export(output_path, file_type="glb")
-
-    # ------------------------------------------------------------------
-    # Cuboid Fill export (stacked textured planes)
-    # ------------------------------------------------------------------
-
-    @staticmethod
-    def _collect_frame_paths(frames_dir):
-        """Return sorted frame image paths from a cuboid-fill frames directory."""
-        if not os.path.isdir(frames_dir):
-            return []
-        paths = []
-        for name in sorted(os.listdir(frames_dir)):
-            low = name.lower()
-            if not name.startswith("frame_"):
-                continue
-            if low.endswith((".png", ".tiff", ".tif")):
-                paths.append(os.path.join(frames_dir, name))
-        return paths
-
-    def export_cuboid_fill_obj(self, frames_dir, dimensions, output_path,
-                               step=10, spacing_factor=1.0, pad_gaps=False):
-        """Write stacked frame planes as OBJ + MTL (matching fill preview geometry)."""
-        out_dir = os.path.dirname(output_path)
-        obj_name = os.path.splitext(os.path.basename(output_path))[0]
-        mtl_name = f"{obj_name}.mtl"
-
-        W = float(dimensions["width"])
-        H = float(dimensions["height"])
-        total = max(1, int(dimensions["depth"]))
-
-        paths = self._collect_frame_paths(frames_dir)
-        if not paths:
-            raise ValueError(f"No frame images found in {frames_dir}")
-        if len(paths) > total:
-            paths = paths[:total]
-
-        step = max(1, int(step))
-        if step > 1 and len(paths) // step < 2 and len(paths) >= 2:
-            step = max(1, len(paths) // 10) or 1
-
-        selected_indices = list(range(0, len(paths), step))
-        if not selected_indices:
-            selected_indices = [0]
-
-        # Match Preview3D fill depth scaling
-        max_spatial = max(W, H, 1.0)
-        D = max_spatial * 0.4 * float(spacing_factor)
-
-        max_dim = max(W, H, D)
-        sc = 1.0 / max_dim if max_dim > 0 else 1.0
-        Ws, Hs, Ds = W * sc, H * sc, D * sc
-
-        # Write MTL
-        mtl_path = os.path.join(out_dir, mtl_name)
-        with open(mtl_path, "w") as f:
-            for idx in selected_indices:
-                tex_rel = os.path.relpath(paths[idx], out_dir).replace("\\", "/")
-                f.write(f"newmtl mat_plane_{idx:06d}\n")
-                f.write("Ka 1.0 1.0 1.0\nKd 1.0 1.0 1.0\n")
-                f.write(f"map_Kd {tex_rel}\n\n")
-
-        # Compute gap thickness between consecutive planes
-        n_sel = len(selected_indices)
-        if n_sel > 1:
-            plane_gap = Ds / (n_sel - 1) if not pad_gaps else 0.0
-        else:
-            plane_gap = 0.0
-
-        with open(output_path, "w") as f:
-            f.write(f"mtllib {mtl_name}\n\n")
-
-            if pad_gaps and plane_gap > 0:
-                half_g = plane_gap / 2.0
-                # 8 vertices per frame (box)
-                for idx in selected_indices:
-                    z = Ds * idx / max(1, len(paths) - 1)
-                    z_min = z - half_g
-                    z_max = z + half_g
-                    f.write(f"v 0.000000 0.000000 {z_min:.6f}\n")
-                    f.write(f"v {Ws:.6f} 0.000000 {z_min:.6f}\n")
-                    f.write(f"v {Ws:.6f} {Hs:.6f} {z_min:.6f}\n")
-                    f.write(f"v 0.000000 {Hs:.6f} {z_min:.6f}\n")
-                    f.write(f"v 0.000000 0.000000 {z_max:.6f}\n")
-                    f.write(f"v {Ws:.6f} 0.000000 {z_max:.6f}\n")
-                    f.write(f"v {Ws:.6f} {Hs:.6f} {z_max:.6f}\n")
-                    f.write(f"v 0.000000 {Hs:.6f} {z_max:.6f}\n")
-
-                f.write("\n")
-                # UVs: 4 UVs per frame (same for front and back faces)
-                for _ in selected_indices:
-                    f.write("vt 0.000000 0.000000\n")
-                    f.write("vt 1.000000 0.000000\n")
-                    f.write("vt 1.000000 1.000000\n")
-                    f.write("vt 0.000000 1.000000\n")
-
-                f.write("\n")
-                # Front face (z_max) + Back face (z_min) per frame
-                for i, idx in enumerate(selected_indices):
-                    v0 = i * 8 + 1  # z_min: 1-4, z_max: 5-8
-                    t0 = i * 4 + 1
-                    f.write(f"usemtl mat_plane_{idx:06d}\n")
-                    # Front face (z_max, vertices 5,6,7,8)
-                    f.write(f"f {v0+4}/{t0} {v0+5}/{t0+1} {v0+6}/{t0+2} {v0+7}/{t0+3}\n")
-                    # Back face (z_min, vertices 1,4,3,2 reversed)
-                    f.write(f"f {v0}/{t0} {v0+3}/{t0+3} {v0+2}/{t0+2} {v0+1}/{t0+1}\n\n")
-            else:
-                # Vertices
-                for idx in selected_indices:
-                    z = Ds * idx / max(1, len(paths) - 1)
-                    f.write(f"v 0.000000 0.000000 {z:.6f}\n")
-                    f.write(f"v {Ws:.6f} 0.000000 {z:.6f}\n")
-                    f.write(f"v {Ws:.6f} {Hs:.6f} {z:.6f}\n")
-                    f.write(f"v 0.000000 {Hs:.6f} {z:.6f}\n")
-
-                f.write("\n")
-
-                # UVs
-                for _ in selected_indices:
-                    f.write("vt 0.000000 0.000000\n")
-                    f.write("vt 1.000000 0.000000\n")
-                    f.write("vt 1.000000 1.000000\n")
-                    f.write("vt 0.000000 1.000000\n")
-
-                f.write("\n")
-
-                # Faces
-                for i, idx in enumerate(selected_indices):
-                    v0 = i * 4 + 1
-                    t0 = i * 4 + 1
-                    f.write(f"usemtl mat_plane_{idx:06d}\n")
-                    f.write(
-                        f"f {v0}/{t0} {v0+1}/{t0+1} {v0+2}/{t0+2} {v0+3}/{t0+3}\n\n"
-                    )
-
-    def export_cuboid_fill_gltf(self, frames_dir, dimensions, output_path,
-                                step=10, spacing_factor=1.0, pad_gaps=False):
-        """Write stacked frame planes as glTF/GLB (matching fill preview geometry)."""
-        import trimesh
-
-        W = float(dimensions["width"])
-        H = float(dimensions["height"])
-        total = max(1, int(dimensions["depth"]))
-
-        paths = self._collect_frame_paths(frames_dir)
-        if not paths:
-            raise ValueError(f"No frame images found in {frames_dir}")
-        if len(paths) > total:
-            paths = paths[:total]
-
-        step = max(1, int(step))
-        if step > 1 and len(paths) // step < 2 and len(paths) >= 2:
-            step = max(1, len(paths) // 10) or 1
-
-        selected_indices = list(range(0, len(paths), step))
-        if not selected_indices:
-            selected_indices = [0]
-
-        # Match Preview3D fill depth scaling
-        max_spatial = max(W, H, 1.0)
-        D = max_spatial * 0.4 * float(spacing_factor)
-
-        max_dim = max(W, H, D)
-        sc = 1.0 / max_dim if max_dim > 0 else 1.0
-        Ws, Hs, Ds = W * sc, H * sc, D * sc
-
-        uvs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float64)
-        faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
-
-        # Compute gap thickness between consecutive planes
-        n_sel = len(selected_indices)
-        if n_sel > 1 and pad_gaps:
-            plane_gap = Ds / (n_sel - 1)
-        else:
-            plane_gap = 0.0
-
-        meshes = []
-        for idx in selected_indices:
-            z = Ds * idx / max(1, len(paths) - 1)
-
-            if pad_gaps and plane_gap > 0:
-                half_g = plane_gap / 2.0
-                z_min = z - half_g
-                z_max = z + half_g
-                # 8 vertices box
-                verts = np.array([
-                    [0, 0, z_min], [Ws, 0, z_min], [Ws, Hs, z_min], [0, Hs, z_min],
-                    [0, 0, z_max], [Ws, 0, z_max], [Ws, Hs, z_max], [0, Hs, z_max],
-                ], dtype=np.float64)
-                box_uvs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float64)
-                box_faces = np.array([[4, 5, 6, 7], [0, 3, 2, 1]], dtype=np.int64)
-            else:
-                verts = np.array(
-                    [[0, 0, z], [Ws, 0, z], [Ws, Hs, z], [0, Hs, z]],
-                    dtype=np.float64,
-                )
-                box_uvs = uvs
-                box_faces = faces
-
-            pil_img = Image.open(paths[idx])
-            mat = trimesh.visual.material.PBRMaterial(
-                baseColorTexture=pil_img,
-                metallicFactor=0.0,
-                roughnessFactor=1.0,
-            )
-            vis = trimesh.visual.TextureVisuals(uv=box_uvs, material=mat)
-            meshes.append(
-                trimesh.Trimesh(vertices=verts, faces=box_faces, visual=vis, process=False)
-            )
 
         scene = trimesh.Scene(meshes)
         scene.export(output_path, file_type="glb")
@@ -1075,11 +867,7 @@ class MeshExporter:
 
             faces = np.array(faces, dtype=np.int64)
             pil_img = Image.fromarray(line_tex.astype(np.uint8))
-            mat = trimesh.visual.material.PBRMaterial(
-                baseColorTexture=pil_img,
-                metallicFactor=0.0,
-                roughnessFactor=1.0,
-            )
+            mat = _material(pil_img)
             vis = trimesh.visual.TextureVisuals(uv=uvs, material=mat)
             meshes.append(
                 trimesh.Trimesh(vertices=verts, faces=faces, visual=vis, process=False)

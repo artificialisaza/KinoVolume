@@ -443,6 +443,12 @@ class CuboidControls(QGroupBox):
             self._state.chroma_enabled = False
         self.settings_changed.emit()
 
+    def show_fill_settings(self, density_mode, step, spacing):
+        """Follow the fill settings applied in the 3D view."""
+        self.fill_density_combo.setCurrentText(density_mode)
+        self.fill_density_spin.setValue(step)
+        self.fill_spacing_combo.setCurrentText(spacing)
+
     def _on_fill_density_changed(self, text):
         self.fill_density_spin.setVisible(text == "Every N frames")
         self._state.cuboid_fill_density_mode = text

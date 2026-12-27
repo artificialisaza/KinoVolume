@@ -1,9 +1,11 @@
+import logging
 import os
 import threading
 
 from PySide6.QtCore import Qt, QMetaObject, Q_ARG, Slot, QSize, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QHBoxLayout,
     QLabel,
@@ -73,6 +75,8 @@ from processing.cylinder_processor import CylinderProcessor
 from processing.rings_processor import RingsProcessor
 from processing.slittear_processor import SlitTearProcessor
 from processing.slitscan_processor import SlitscanProcessor
+
+logger = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
@@ -638,6 +642,9 @@ class MainWindow(QMainWindow):
             from ui.preview.preview_3d import Preview3D
             self._preview_3d = Preview3D()
             self._preview_3d.quality_changed.connect(self._on_preview_quality_changed)
+            self._preview_3d.fill_settings_changed.connect(
+                self.cuboid_controls.show_fill_settings)
+            self._preview_3d.export_view_clicked.connect(self._export_fill_view)
             self.preview_stack.addWidget(self._preview_3d)
         return self._preview_3d
 
@@ -660,8 +667,27 @@ class MainWindow(QMainWindow):
             return
         try:
             export(result)
-        except Exception as e:
-            print(f"[Warning] 3D export failed: {e}")
+        except Exception as error:
+            logger.exception("3D export failed")
+            self._report_export_failure(error, result.get("output_dir", ""))
+
+    def _report_export_done(self, path):
+        from PySide6.QtWidgets import QMessageBox
+        box = QMessageBox(self)
+        box.setText(f"Saved {os.path.basename(path)}")
+        box.setInformativeText(f"{os.path.getsize(path) / 1e6:.1f} MB")
+        box.addButton(QMessageBox.Ok)
+        show = box.addButton("Show in Folder", QMessageBox.ActionRole)
+        box.exec()
+        if box.clickedButton() is show:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
+
+    def _report_export_failure(self, error, folder):
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.warning(
+            self, "3D file not saved",
+            f"The 3D file couldn't be saved.\n\n{error}\n\n"
+            f"Folder: {folder}\n\nThe generated images aren't affected.")
 
     def closeEvent(self, event):
         self.generate_panel.stop_and_wait()
@@ -687,7 +713,8 @@ class MainWindow(QMainWindow):
 
         mesh_fmt = self.state.mesh_format
         if "OBJ" in mesh_fmt:
-            exporter.export_obj(face_images, dims, os.path.join(out_dir, "cuboid.obj"))
+            exporter.export_obj(face_images, dims, os.path.join(out_dir, "cuboid.obj"),
+                                face_paths=result["face_paths"])
         else:
             exporter.export_gltf(face_images, dims, os.path.join(out_dir, "cuboid.glb"))
 
@@ -711,38 +738,82 @@ class MainWindow(QMainWindow):
             exporter.export_cylinder_gltf(face_images, dims, os.path.join(out_dir, "cylinder.glb"))
 
     def _export_cuboid_fill_mesh(self, result):
-        """Export cuboid fill as 3D mesh (stacked frame planes)."""
-        from export.mesh_exporter import MeshExporter
+        """Save the fill volume with the density and spacing of the sidebar."""
+        from export.fill_scene import layout_from_settings, list_frames
 
-        out_dir = result["output_dir"]
-        frames_dir = result["frames_dir"]
-        dims = result["dimensions"]
-        exporter = MeshExporter()
+        state = self.state
+        paths = list_frames(result["frames_dir"], result["dimensions"]["depth"])
+        layout = layout_from_settings(
+            result["dimensions"], len(paths), state.cuboid_fill_density_mode,
+            state.cuboid_fill_density_n, state.cuboid_fill_spacing)
+        extension = "obj" if "OBJ" in state.mesh_format else "glb"
+        path = os.path.join(result["output_dir"], f"cuboid_fill.{extension}")
+        self._save_fill(result, path, paths, layout)
 
-        # Use state values set by the cuboid sidebar controls.
-        density_mode = getattr(self.state, "cuboid_fill_density_mode", "Every N frames")
-        if density_mode == "All frames":
-            step = 1
+    def _export_fill_view(self):
+        """Save the fill volume as it is on screen, after asking how."""
+        from PySide6.QtWidgets import QFileDialog
+        from ui.fill_export_dialog import FillExportDialog
+
+        result = self._last_result
+        if result_kind(result) != "cuboid_fill":
+            return
+        paths, layout, opacities = self._preview_3d.fill_view()
+        dialog = FillExportDialog(paths, layout, opacities, self.state.mesh_format, self)
+        if not dialog.exec():
+            return
+        folder = result["output_dir"]
+        extension = dialog.extension()
+        number = 1
+        while os.path.exists(os.path.join(folder, f"fill_view_{number:02d}.{extension}")):
+            number += 1
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export this view",
+            os.path.join(folder, f"fill_view_{number:02d}.{extension}"),
+            f"3D file (*.{extension})")
+        if not path:
+            return
+        if not path.lower().endswith(f".{extension}"):
+            path += f".{extension}"
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self._save_fill(result, path, paths, dialog.layout_to_export(),
+                            edges=dialog.edges(), max_texture=dialog.max_texture(),
+                            opacities=dialog.opacities())
+        except Exception as error:
+            logger.exception("3D export failed")
+            QApplication.restoreOverrideCursor()
+            self._report_export_failure(error, os.path.dirname(path))
         else:
-            step = max(1, getattr(self.state, "cuboid_fill_density_n", 10))
+            QApplication.restoreOverrideCursor()
+            self._report_export_done(path)
 
-        spacing_text = getattr(self.state, "cuboid_fill_spacing", "1×")
-        spacing_factor = float(spacing_text.rstrip("×")) if spacing_text else 1.0
-        pad_gaps = getattr(self.state, "cuboid_fill_pad_gaps", False)
+    def _save_fill(self, result, path, paths, layout, edges=None, max_texture=0,
+                   opacities=None):
+        """Write a fill file and note in the metadata how it was made."""
+        from export.fill_mesh import SMOOTH_EDGES, export_fill
+        from utils.export_metadata import METADATA_FILENAME, record_mesh_export
 
-        mesh_fmt = self.state.mesh_format
-        if "OBJ" in mesh_fmt:
-            exporter.export_cuboid_fill_obj(
-                frames_dir, dims, os.path.join(out_dir, "cuboid_fill.obj"),
-                step=step, spacing_factor=spacing_factor,
-                pad_gaps=pad_gaps,
-            )
-        else:
-            exporter.export_cuboid_fill_gltf(
-                frames_dir, dims, os.path.join(out_dir, "cuboid_fill.glb"),
-                step=step, spacing_factor=spacing_factor,
-                pad_gaps=pad_gaps,
-            )
+        edges = edges or SMOOTH_EDGES
+        start, step = result.get("source_start"), result.get("source_step", 1)
+        export_fill(path, paths, layout, edges=edges, max_texture=max_texture,
+                    opacities=opacities, source_start=start, source_step=step)
+        folder = result["output_dir"]
+        if not os.path.exists(os.path.join(folder, METADATA_FILENAME)):
+            return
+        try:
+            record_mesh_export(folder, {
+                "file": os.path.basename(path), "planes": len(layout.frame_indices),
+                "layers": list(layout.frame_indices),
+                "source_start": start, "source_step": step,
+                "depth_to_longest_side": layout.depth / max(layout.width, layout.height, 1),
+                "picture_flipped": layout.picture_flipped, "edges": edges,
+                "max_texture": max_texture,
+                "opacity": sorted(set(opacities)) if opacities else [1.0],
+            })
+        except (OSError, ValueError):
+            # The 3D file itself is complete; only the note is missing.
+            logger.exception("Could not note the 3D export in the metadata")
 
     def _export_slittear_mesh(self, result):
         """Export slit-tear curtain meshes as 3D mesh."""
@@ -857,25 +928,11 @@ class MainWindow(QMainWindow):
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
 
-        # Sync sidebar fill settings to the 3D preview widget
-        if hasattr(self.state, "cuboid_fill_density_mode"):
-            idx = self._preview_3d._density_combo.findText(
-                self.state.cuboid_fill_density_mode
-            )
-            if idx >= 0:
-                self._preview_3d._density_combo.setCurrentIndex(idx)
-            self._preview_3d._density_spin.setValue(
-                getattr(self.state, "cuboid_fill_density_n", 10)
-            )
-        if hasattr(self.state, "cuboid_fill_spacing"):
-            idx = self._preview_3d._spacing_combo.findText(
-                self.state.cuboid_fill_spacing
-            )
-            if idx >= 0:
-                self._preview_3d._spacing_combo.setCurrentIndex(idx)
-        self._preview_3d._pad_gaps_check.setChecked(
-            getattr(self.state, "cuboid_fill_pad_gaps", False)
-        )
+        # Applying settings in the 3D view updates the sidebar too, so the
+        # state is always the latest choice.
+        self._preview_3d.set_fill_settings(
+            self.state.cuboid_fill_density_mode, self.state.cuboid_fill_density_n,
+            self.state.cuboid_fill_spacing)
 
         self._preview_3d.display_cuboid_fill(
             result["frames_dir"], result["dimensions"],
@@ -1018,6 +1075,9 @@ class MainWindow(QMainWindow):
         if source:
             result.setdefault("video_name", source)
         sampling = meta.get("sampling", {})
+        if result.get("fill_mode") and "start" in sampling:
+            result.setdefault("source_start", int(sampling["start"]))
+            result.setdefault("source_step", int(sampling.get("skip", 1)))
         if "start" in sampling and "end" in sampling:
             result.setdefault("frame_range", f"{sampling['start']}-{sampling['end']}")
 
@@ -1171,6 +1231,13 @@ class MainWindow(QMainWindow):
 
         v_img = np.array(PILImage.open(result["vertical_path"]))
         h_img = np.array(PILImage.open(result["horizontal_path"]))
+        shown = {
+            "display_frames": {
+                frame: np.array(PILImage.open(path))
+                for frame, path in (result.get("display_frames") or {}).items()},
+            "initial_frame": result.get("initial_frame", 0),
+            "last_frame": result.get("last_frame"),
+        }
 
         exporter = MeshExporter()
         out_dir = result["output_dir"]
@@ -1183,6 +1250,7 @@ class MainWindow(QMainWindow):
                 result["frame_width"], result["frame_height"],
                 result["frames_processed"],
                 os.path.join(out_dir, "orthogonal.obj"),
+                **shown,
             )
         else:
             exporter.export_orthogonal_gltf(
@@ -1191,6 +1259,7 @@ class MainWindow(QMainWindow):
                 result["frame_width"], result["frame_height"],
                 result["frames_processed"],
                 os.path.join(out_dir, "orthogonal.glb"),
+                **shown,
             )
 
     def _show_orthogonal_3d_preview(self, result):
