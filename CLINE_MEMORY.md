@@ -76,7 +76,6 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 
 | Fault | Plan |
 |---|---|
-| Floating panels don't paint their corners | 004 |
 | "Full" quality resets to High; textures over 16384 px lose detail on the user's Mac | 005 |
 | Fill GLB has no `alphaMode` and is one-sided; the last frame can be missing | 006 |
 | 3D-panel density and spacing never reach the exported file | 006 |

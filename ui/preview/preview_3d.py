@@ -9,13 +9,13 @@ import pyvista as pv
 from pyvistaqt import QtInteractor
 
 from PySide6.QtCore import QPoint, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QSpinBox,
     QVBoxLayout, QWidget,
 )
 
 from config import PREVIEW_TEXTURE_MAX
+from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
 
 logger = logging.getLogger(__name__)
@@ -28,27 +28,6 @@ _QUALITY_PRESETS = {
     "Ultra (4096)": 4096,
     "Full": 0,
 }
-
-
-class _RoundedPanel(QWidget):
-    """Opaque dark panel with rounded corners via QPainter."""
-
-    def __init__(self, parent=None, radius=6):
-        super().__init__(parent)
-        self.setAutoFillBackground(False)
-        self.setAttribute(Qt.WA_OpaquePaintEvent, True)
-        self._radius = radius
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        # Fully opaque to prevent VTK framebuffer bleeding
-        painter.setBrush(QColor(30, 30, 30, 255))
-        painter.setPen(QColor(60, 60, 60, 255))
-        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1),
-                                float(self._radius), float(self._radius))
-        painter.end()
-        super().paintEvent(event)
 
 
 class Preview3D(QWidget):
@@ -125,7 +104,7 @@ class Preview3D(QWidget):
             pass
 
         # --- Floating preview toolbar (top-right) ---
-        self._toolbar = PreviewToolbar(self)
+        self._toolbar = PreviewToolbar(self, over_3d=True)
         self._toolbar.set_rotate_visible(False)   # no 2D rotation in 3D view
         self._toolbar.set_pan_visible(False)       # VTK handles 3D pan natively
         self._toolbar.set_info_visible(True)       # show navigation help button
@@ -148,7 +127,7 @@ class Preview3D(QWidget):
         self._clip_plane_on = False
 
         # --- Floating overlay container (bottom-right) ---
-        self._overlay = _RoundedPanel(self, radius=6)
+        self._overlay = FloatingPanel(self, over_3d=True)
         self._overlay.setObjectName("preview3dOverlay")
         self._overlay.setStyleSheet(
             "#preview3dOverlay QLabel { background: transparent; color: #ccc; font-size: 11px; }"

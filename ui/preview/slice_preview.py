@@ -426,8 +426,6 @@ class _Canvas(QWidget):
     def paintEvent(self, event):
         from PySide6.QtCore import QRectF
         p = self._preview
-        if p._pixmap is None:
-            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
@@ -438,6 +436,8 @@ class _Canvas(QWidget):
             self._draw_checkerboard(painter)
         else:
             painter.fillRect(self.rect(), bg)
+        if p._pixmap is None:
+            return
 
         cw, ch = self.width(), self.height()
 

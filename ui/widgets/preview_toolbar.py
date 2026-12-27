@@ -24,7 +24,7 @@ Usage
 import os
 
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter
+from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import (
     QColorDialog,
     QFrame,
@@ -33,6 +33,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from ui.widgets.floating_panel import FloatingPanel
 
 
 def _icon(name: str) -> QIcon:
@@ -153,7 +155,7 @@ class _BgColorPopover(QFrame):
 # Main toolbar widget
 # ---------------------------------------------------------------------------
 
-class PreviewToolbar(QWidget):
+class PreviewToolbar(FloatingPanel):
     """Floating icon toolbar anchored to the top-right of a parent canvas widget.
 
     Signals
@@ -184,13 +186,11 @@ class PreviewToolbar(QWidget):
 
     PAN_STEP = 30  # pixels per arrow click
 
-    def __init__(self, canvas: QWidget):
-        super().__init__(canvas)
+    def __init__(self, canvas: QWidget, over_3d=False):
+        super().__init__(canvas, over_3d=over_3d)
         self.setObjectName("previewToolbar")
-        self.setAutoFillBackground(False)
-        self.setAttribute(Qt.WA_OpaquePaintEvent, True)
 
-        # Only button rules — background is drawn via paintEvent
+        # Only button rules — FloatingPanel draws the background
         self.setStyleSheet(
             "#previewToolbar QWidget {"
             "  background: transparent;"
@@ -435,16 +435,6 @@ class PreviewToolbar(QWidget):
         # Keep the line indicator unchanged in both states
         self.adjustSize()
         self.reposition()
-
-    def paintEvent(self, event):
-        """Draw opaque rounded background via QPainter (prevents VTK bleeding)."""
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setBrush(QColor(30, 30, 30, 255))
-        painter.setPen(QColor(70, 70, 70, 255))
-        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 8.0, 8.0)
-        painter.end()
-        super().paintEvent(event)
 
     # ------------------------------------------------------------------
     # Background colour menu
