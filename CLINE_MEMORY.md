@@ -1,175 +1,137 @@
-# Cline Memory — KinoVolume Codebase Analysis
+# KinoVolume: working memory for agents
 
-> Working memory file for codebase research. Compact as needed.
+> Read this first. Last checked against the code: 2026-12-27, commit `2be6ffa`.
+> Trust the code over this file, and correct this file when they differ.
+> The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
+> are older and partly out of date; plan 010 has a verdict on each efficiency idea.
 
-## Project Overview
-- **Purpose**: Desktop tool for turning video into 2D images, 3D forms, printable models
-- **Stack**: Python 3.11+, PySide6 (UI), OpenCV (video), NumPy/Pillow (image), PyVista/VTK (3D preview), trimesh (mesh export), ONNX Runtime (AI segmentation), ReportLab (PDF)
-- **Modes**: Slice, Cuboid (Void/Fill), Cylinder, Rings, Slit-scan, Slit-tear
-- **Architecture**: Single-process desktop app, QThread-based processors, central ProjectState
+## What it is
 
-## File Map (Key Files)
+A desktop app that treats video as a block of space and time and turns it into 2D
+images, 3D volumes, meshes and printable PDFs. Python 3.11+, PySide6 (interface),
+OpenCV (video), NumPy and Pillow (images), PyVista/VTK (3D), trimesh (meshes), ONNX
+Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a QThread.
 
-| File | Role | Lines |
-|------|------|-------|
-| `main.py` | Entry point, creates QApplication + MainWindow | 19 |
-| `config.py` | Constants (texture caps, model URLs, thresholds) | 20 |
-| `models/project_state.py` | God-object: ALL state for ALL modes | 131 |
-| `models/video_source.py` | cv2.VideoCapture wrapper | 60 |
-| `processing/base_processor.py` | QThread base with progress/finished/error/cancelled signals | 25 |
-| `processing/slice_processor.py` | Single + orthogonal slice, memmap-backed | 330 |
-| `processing/cuboid_void_processor.py` | 6-face edge extraction, pre-allocated arrays | 113 |
-| `processing/cuboid_fill_processor.py` | Full masked frames to disk, extraction support | 136 |
-| `processing/cylinder_processor.py` | Perimeter sampling + caps, vectorized | 152 |
-| `processing/rings_processor.py` | Polar LUT approach, batched vectorized render | 273 |
-| `processing/slitscan_processor.py` | Planar cut, sweep, oblique modes | 615 |
-| `processing/slittear_processor.py` | Drawn-line sampling, disk-based strips | 198 |
-| `processing/chroma_processor.py` | Color-based alpha keying | 53 |
-| `processing/object_detector.py` | Edge detect (Canny) + AI segment (U²-Net ONNX) | 429 |
-| `processing/scene_detector.py` | Hard-cut detection via mean abs diff | 122 |
-| `export/mesh_exporter.py` | OBJ/GLB export for all 3D modes | 1092 |
-| `export/unfold_exporter.py` | Printable PDF (cuboid cross, cylinder strip+caps) | 538 |
-| `ui/main_window.py` | Orchestrator: 1619 lines, massive mode branching | 1619 |
-| `ui/preview/preview_3d.py` | PyVistaQt 3D viewer, all display_* methods | 2133 |
-| `ui/preview/frame_viewer.py` | 2D frame display + mask overlay + drag interaction | 799 |
-| `ui/preview/frame_scrubber.py` | Range slider + spinboxes + cut detection | 243 |
-| `ui/preview/slice_preview.py` | 2D image viewer for results | (not read) |
-| `ui/sidebar/*.py` | Mode-specific control panels | various |
-| `ui/widgets/drawing_canvas.py` | Slit-tear line drawing model | (not read) |
-| `utils/export_metadata.py` | JSON metadata save/load for reproducibility | 209 |
+## How a result is made
 
-## Critical Findings
+1. `ui/sidebar/video_panel.py` opens a `VideoSource`; `FrameScrubber` sets In, Out, Skip
+   in `ProjectState`.
+2. Generate: `MainWindow._on_generate` starts the mode's processor
+   (`processing/*_processor.py`), which opens its own decoder with `VideoSource.clone()`.
+3. The processor writes images to an output folder and emits `finished(result: dict)`.
+4. `MainWindow._on_generation_finished` saves metadata, shows a preview and exports a
+   mesh **once**, on the interface thread, using sidebar values.
+5. `_on_preview_toggle` redraws `_last_result` for Mask (0), 2D (1) or 3D (2).
+6. "Load Preview" rebuilds a result from `metadata.json`, or guesses from file names.
 
-### 1. GPU Not Used (Major)
-- **3D Preview**: Uses `pyvistaqt.QtInteractor` → VTK OpenGL backend. On macOS, VTK may fall back to **software rendering** if the OpenGL context isn't properly configured. No explicit GPU backend selection.
-- **Anti-aliasing**: Tries SSAA → MSAA → FXAA fallback chain, but all may be software-rendered.
-- **AI Segmentation**: `object_detector.py` line 227 tries `CoreMLExecutionProvider` but `onnxruntime` standard pip install does NOT include CoreML EP. Needs `onnxruntime-silicon` or explicit provider check.
-- **Image Processing**: All NumPy/CPU. No use of `cv2.UMat` (OpenCL), no CuPy, no Numba.
+## Files
 
-### 2. Thread Safety (Critical)
-- `VideoSource` wraps a single `cv2.VideoCapture` that is **shared** between:
-  - Main thread: `frame_viewer.set_frame()` → `vs.get_frame()` (seek + read)
-  - Processor thread: `vs.get_frame_range()` (sequential read)
-  - Scene detector: opens its OWN `cv2.VideoCapture` (separate, OK)
-- `cv2.VideoCapture` is **NOT thread-safe**. Concurrent seek+read from main thread and processor thread can cause:
-  - Corrupted frames
-  - Wrong frame indices
-  - Crashes (rare but possible)
-- **Fix**: Use a frame queue, a separate VideoCapture per thread, or a thread-safe wrapper with a lock.
+| File | Role |
+|---|---|
+| `main.py`, `config.py` | start-up and OpenGL settings; constants |
+| `models/project_state.py` | all settings for all modes in one object |
+| `models/video_source.py` | video access; `get_frame` seeks, `get_frame_range` reads in sequence |
+| `processing/` | one processor per mode, plus chroma, object and cut detection |
+| `export/mesh_exporter.py` | OBJ and GLB for every 3D mode |
+| `export/unfold_exporter.py` | printable PDF for cuboid and cylinder |
+| `ui/main_window.py` | connects everything; most branching by mode |
+| `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
+| `ui/preview/frame_viewer.py` | the Mask Selection view: overlays and dragging |
+| `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py` | In/Out slider and boxes |
+| `ui/preview/slice_preview.py` | the 2D result view |
+| `ui/widgets/preview_toolbar.py` | floating toolbar |
+| `utils/export_metadata.py` | `metadata.json`, with `SCHEMA_VERSION` |
 
-### 3. Entanglement / God Object (Major)
-- `ProjectState` (131 lines) holds ALL settings for ALL modes in one flat object.
-- `MainWindow._on_generation_finished()` (lines 507-644) has 8+ mode-specific branches.
-- `MainWindow._on_preview_toggle()` (lines 902-951) has 6+ mode-specific branches.
-- `FrameViewer` has mode-specific overlay painting AND mouse handling for ALL 6 modes in one 799-line class.
-- `Preview3D` has `display_cuboid`, `display_cuboid_fill`, `display_cylinder`, `display_slittear`, `display_orthogonal`, `display_slitscan_planar`, `display_slitscan_oblique`, `display_slitscan_void`, `display_slitscan_mask_selector` — all in one 2133-line class.
-- `MeshExporter` has export methods for every mode in one 1092-line class.
-- **Consequence**: Changing one mode's behavior risks breaking others. No isolation between modes.
+## Modes
 
-### 4. Performance Bottlenecks
+| Mode | 3D | Mesh | PDF | Key in the result |
+|---|---|---|---|---|
+| Slice | no | no | no | `image_path` |
+| Slice, orthogonal | yes | yes | no | `orthogonal` |
+| Cuboid Void | yes | yes | yes | `face_paths` with `front` |
+| Cuboid Fill | yes | yes | no | `fill_mode`, `frames_dir` |
+| Cylinder | yes | yes | yes | `face_paths` with `surface` |
+| Rings | no | no | no | `image_path` |
+| Slit-scan, planar cut | yes | yes | no | `sampling_mode` |
+| Slit-scan, other | no | no | no | `image_path` |
+| Slit-tear | yes | yes | no | `rasterized_lines` |
 
-#### Video Decoding
-- `slitscan_processor._run_planar_cut()` and `_run_slit_scan()` use `video_src.get_frame(f_idx)` which **seeks** for every frame. For H.264/H.265 video, seeking is 10-100x slower than sequential reading.
-- `slitscan_processor._run_oblique_scan()` also seeks per unique frame in batch.
-- **Fix**: Pre-compute frame indices, sort them, and read sequentially with minimal seeks.
+## Coordinates (easy to get wrong)
 
-#### Memory
-- `slittear_processor.py`: Saves each frame strip as `.npy` to disk, then **loads them all back into RAM** for final assembly (line 124: `result = np.zeros((total_height, count, 3))`). This defeats the disk-based approach.
-- `preview_3d.display_cuboid_fill()`: Loads ALL selected frame images into memory simultaneously as VTK textures. Hundreds of frames × full resolution = GBs of VRAM/RAM.
-- `rings_processor.py`: Builds a LUT of `(num_rings, 4096, 3)` uint8 — for 1000 rings that's ~12MB, manageable. But the batch rendering creates multiple float32 arrays per batch.
+- 3D view: x = picture width, y = height (up), z = time. The camera starts at **-Z**
+  looking to +Z, so **+X is on the viewer's left**.
+- `display_cuboid` corrects for this by mirroring faces. `display_cuboid_fill` does not:
+  it shows the first frame nearest with the picture mirrored, and "Invert time" mirrors
+  the picture back (the order never changes). **The user wants this. Don't "fix" it.**
+- Side faces are saved as (height, frames); top and bottom as (frames, width).
+- A layer is a sample, not a source frame: `source = start + index * skip`.
+- Fill depth is `0.4 * longest side * spacing`, regardless of the number of frames.
+- glTF viewers usually look from +Z.
 
-#### Redundant Work
-- Mesh export geometry is **duplicated** between `preview_3d.py` (display methods) and `mesh_exporter.py` (export methods). They must be kept in sync manually — a maintenance hazard.
-- `main_window.py` loads face images from disk with `PILImage.open()` for BOTH mesh export AND 3D preview — double disk I/O for the same images.
+## Known faults at this commit
 
-### 5. Reliability Issues
+| Fault | Plan |
+|---|---|
+| Results are drawn and exported by the selected mode, not the mode that made them | 002 |
+| `cuboid_border_dragged` also fires for Slit-scan and is connected to both | 002 |
+| `set_low` is limited by the old high value, so typed frames go out of step | 003 |
+| Floating panels don't paint their corners | 004 |
+| "Full" quality resets to High; textures over 16384 px lose detail on the user's Mac | 005 |
+| Fill GLB has no `alphaMode` and is one-sided; the last frame can be missing | 006 |
+| 3D-panel density and spacing never reach the exported file | 006 |
+| Fill "Apply" reads and rebuilds everything | 008 |
+| Orthogonal frames must be chosen before generating | 009 |
+| Mesh and PDF exports block the window | 010 |
+| Clip plane calls a PyVista method that doesn't exist; the error is hidden | 011 |
+| Zoom changes the lens angle; Reset doesn't restore it | 011 |
+| Metadata lacks Slit-scan settings, fill density and the video's location | 008, 009 |
 
-#### Error Handling
-- Processors catch all exceptions and emit `error.emit(str(e))` — no structured error types, no cleanup of partial outputs.
-- `slittear_processor.py` doesn't clean up `_strips_tmp/` on error (only on success, line 141).
-- `slitscan_processor.py` memmap cleanup is in `_cleanup()` but not called on all error paths.
+The user reports a crash when typing frame numbers. It was **not** reproduced in 40
+random edits in the full window. Don't claim it's fixed without evidence.
 
-#### Resource Management
-- `VideoSource` is never explicitly closed when a new video is loaded — `ProjectState.set_video_source()` closes the old one, but if the processor is still running, this could cause a use-after-free.
-- `Preview3D` widget is lazy-loaded but never destroyed — VTK render windows accumulate.
-- ONNX session is a global singleton (`_onnx_session`) — never freed, model switching doesn't release the old model.
+## Already solved (older notes said otherwise)
 
-#### Cancellation
-- `BaseProcessor.cancel()` sets a flag, but processors check it at different granularities. `slitscan_processor._run_oblique_scan()` checks per batch row, which could be slow to respond.
-- No way to cancel mesh export or 3D preview loading.
+- Each processor has its own decoder, and `VideoSource` has a lock.
+- Slit-scan planar and sweep read in sequence. Oblique still seeks per frame.
+- Slit-tear and Slice build large images on disk (`np.memmap`).
+- The 3D view can use the GPU, and logs a warning if it falls back to software.
+- `onnxruntime` already includes CoreML. Don't add `onnxruntime-silicon`.
 
-### 6. Architecture Assessment
+## Testing
 
-#### Python Choice
-- **Appropriate for**: Research software, rapid prototyping, image processing (NumPy ecosystem), AI/ML (ONNX)
-- **Pain points**: GIL limits true parallelism for CPU-bound work; VTK Python bindings are heavy; packaging is complex (PyInstaller spec)
-- **Alternatives**: Rust/C++ core with Python UI (best of both worlds), or stay Python but use multiprocessing for processors
-- **Verdict**: Python is fine for this project's scale. The issues are architectural, not language-level.
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python -B -m pytest -q`. pytest must be installed
+  first (plan 001). At this commit 14 pass and 2 fail because the tests are wrong.
+- A real `QtInteractor` **segfaults** with the offscreen platform. Replace it with an
+  off-screen `pv.Plotter` (plan 001 shows how).
+- The main window without 3D works off screen, including typed input.
+- Don't let tests write to `~/Desktop/KinoVolume` or `~/.kinovolume_settings.json`.
+- `audit_script.py` is out of date; `audit_exporter.py` can't see material faults.
 
-#### Threading Model
-- QThread per processor is reasonable, but:
-  - Only ONE processor can run at a time (no queue, no parallelism)
-  - Shared VideoSource is unsafe
-  - No progress for mesh export (happens on main thread, blocks UI)
+## Measurements (Apple M1)
 
-#### State Management
-- `ProjectState` as a QObject with signals is a reasonable pattern, but:
-  - All mode state in one flat object = no encapsulation
-  - No validation (e.g., `slit_position` can exceed frame width)
-  - No serialization beyond the metadata helper
-  - Settings persist across mode switches (could be feature or bug)
+| What | Result |
+|---|---|
+| Seek to a random frame, 720p H.264 | 11-92 ms |
+| Next frame in sequence | 1.9 ms |
+| Rebuild Fill, 30 / 120 / 300 planes, 1080p noise PNGs | 2.6 / 9.5 / 35.8 s |
+| Move and show/hide the same planes | 4 / 6 / 32 ms |
+| Largest texture | 16384 px |
+| `cv2.VideoWriter` with `avc1` | works; no ffmpeg on this Mac |
 
-### 7. Code Quality Notes
-- Consistent code style, good docstrings in most places
-- `getattr(s, "field", default)` pattern used extensively for backward compat — suggests the state object evolved organically
-- `main_window.py` imports inside methods (lazy imports) — reduces startup but makes dependencies hard to trace
-- Tests only cover Slice and Cuboid Void processors — no tests for UI, 3D preview, mesh export, or other processors
+## Things to watch
 
-## Mode Summary Table
+- SSAA and depth peeling exclude each other (`_set_render_mode`). Peeling covers 8 layers.
+- `_blend_row.isVisible()` is used to mean "is Fill" but is false until the page shows.
+- `Preview3D` is one shared widget: inversion, wireframe and clip flags outlive a scene.
+- Many `except Exception` blocks and `print` warnings hide failures. Log and show instead.
+- `ProjectState` checks nothing: borders can exceed the frame.
+- Unused: `_show_slitscan_3d_preview`, `_show_slitscan_void_3d_preview`,
+  `_show_slitscan_mask_selector`, `SLITSCAN_MAX_OUTPUT`. Confirm before deleting.
+- `testing_vid/` and the output folder may hold private material. Don't upload it.
 
-| Mode | Processor | 3D Preview | Mesh Export | PDF | Key Issue |
-|------|-----------|------------|-------------|-----|-----------|
-| Slice (single) | `SliceProcessor._run_single` | No | No | No | Memmap OK |
-| Slice (orthogonal) | `SliceProcessor._run_orthogonal` | Yes (`display_orthogonal`) | Yes | No | Display frames seek separately |
-| Cuboid Void | `CuboidVoidProcessor` | Yes (`display_cuboid`) | Yes | Yes | Pre-alloc OK |
-| Cuboid Fill | `CuboidFillProcessor` | Yes (`display_cuboid_fill`) | Yes | No | Disk I/O per frame, 3D loads all frames |
-| Cylinder | `CylinderProcessor` | Yes (`display_cylinder`) | Yes | Yes | Vectorized, OK |
-| Rings | `RingsProcessor` | No | No | No | LUT approach efficient |
-| Slit-scan (planar) | `SlitscanProcessor._run_planar_cut` | Yes (`display_slitscan_planar`) | Yes | No | **Seeks per frame** |
-| Slit-scan (sweep) | `SlitscanProcessor._run_slit_scan` | No | No | No | **Seeks per frame** |
-| Slit-scan (oblique) | `SlitscanProcessor._run_oblique_scan` | Yes (`display_slitscan_oblique_textured`) | No | No | Complex, batch OK |
-| Slit-tear | `SlitTearProcessor` | Yes (`display_slittear`) | Yes | No | **Loads all strips back into RAM** |
+## Working rules
 
-## Additional Findings (Review Pass)
-
-### Hardcoded Resolution Limits
-- `slitscan_controls.py` lines 157-194: Border spinboxes hardcoded to `setRange(0, 1920)` and `setRange(0, 1080)`. This breaks for 4K+ video. The `_on_video_changed()` method updates ranges, but the initial `_build_ui()` defaults are wrong.
-
-### Signal Reuse / Naming Issues
-- `FrameViewer` emits `cuboid_border_dragged` for BOTH cuboid AND slitscan border drags (line 680). The signal name is misleading — slitscan has its own drag logic but reuses the cuboid signal name. This is an entanglement smell.
-
-### Dead Code
-- `MainWindow._show_slitscan_3d_preview()` (line 1513) — appears unused; oblique preview is handled by `_show_slitscan_3d_from_result()`.
-- `MainWindow._show_slitscan_void_3d_preview()` (line 1542) — appears unused.
-- `MainWindow._show_slitscan_mask_selector()` (line 1571) — appears unused (no caller found in main_window.py).
-- `slitscan_controls._plane_pos_widget` — always hidden (`setVisible(False)` on line 275). The plane position control exists but is never shown to the user.
-
-### Fragile Transparency System
-- `preview_3d.py` has a complex depth-sorting system for cuboid fill transparency (`_fill_plane_groups`, `_fill_sort_dir`, `_update_fill_plane_order`). It manually removes and re-adds actors to the renderer to sort them back-to-front. This is fragile and could break with VTK updates. The system also has a 50ms deferred safety-net timer (line 764) to handle camera state that isn't available on first paint.
-
-### Missing Validation
-- `ProjectState` has no validation: `slit_position` can exceed frame width, `cuboid_border_left + cuboid_border_right` can exceed frame width, etc. Validation is done ad-hoc in UI controls and processors.
-- `VideoSource.fps` can be 0 for some codecs, causing division by zero in `duration_seconds` (line 20 of video_source.py — guarded but only for the duration calc).
-
-### Metadata System Gap
-- `utils/export_metadata.py` `_build_state_snapshot()` doesn't capture slitscan settings (no `elif mode == "Slit-scan"` branch). Slitscan exports cannot be fully reconstructed from metadata.
-
-## Compact Notes
-- `PREVIEW_TEXTURE_MAX = 2048` in config.py, but preview_3d.py has its own quality presets up to 4096
-- `SLITSCAN_MAX_OUTPUT = 12288` — very large output images possible
-- `RINGS_MAX_OUTPUT_DIAMETER = 3072` — large square images
-- `MEMORY_WARN_THRESHOLD_MB = 1024` — only warns for Slice and Cuboid, not other modes
-- Cut detection buttons are hidden by default (`setVisible(False)`)
-- `opencv-python-headless` used — no GUI features from OpenCV
-- `SLITSCAN_MAX_OUTPUT` constant exists in config.py but is never referenced in the slitscan processor
-- Tests use `MJPG` codec for synthetic video — may not reproduce seeking issues of H.264/H.265
+- One plan at a time; tests before and after; update `plans/README.md`.
+- Follow the workspace review rules (kluster) when those tools exist.
+- Don't change how generated images look unless the plan says so.
+- When a plan changes a fact here, update this file in the same commit.

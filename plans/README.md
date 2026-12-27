@@ -1,0 +1,137 @@
+# KinoVolume masterplan
+
+Written 2026-12-27 against commit `2be6ffa`. One plan per session. Each plan can be
+handed to an agent that has never seen this project.
+
+## How to use this
+
+1. Give the agent one plan: "Execute `plans/001-test-baseline.md`".
+2. Work in table order. Check "Depends on" before skipping ahead.
+3. The agent updates the Status column: TODO, IN PROGRESS, DONE, BLOCKED (reason) or
+   REJECTED (reason).
+4. Try the app yourself after each plan. Automated tests can't judge how it feels.
+
+## Order and status
+
+| Plan | Title | Priority | Effort | Risk | Depends on | Status |
+|---|---|---|---|---|---|---|
+| [001](001-test-baseline.md) | Get a green test baseline and a 3D test fixture | P1 | S | LOW | none | DONE |
+| [002](002-result-mode-routing.md) | Stop Cuboid and Cylinder results being mixed up | P1 | M | MED | 001 | TODO |
+| [003](003-frame-entry-and-crash-log.md) | Fix typed frame numbers and capture crash evidence | P1 | M | LOW | 001 | TODO |
+| [004](004-panel-edges.md) | Remove the Mask Selection remnants around 2D and 3D panels | P2 | S | LOW | 001 | TODO |
+| [005](005-honest-preview-quality.md) | Make "Full" quality stick and show real limits | P2 | M | MED | 001, 002 | TODO |
+| [006](006-fill-export-parity.md) | Make the exported Fill cuboid match the preview | P1 | L | MED | 001, 002 | TODO |
+| [007](007-playhead-and-playback.md) | Add a playhead, playback and I/O marking | P1 | L | MED | 001, 003 | TODO |
+| [008](008-live-fill-sliders.md) | Live sliders for Fill frame count and spacing | P1 | L | MED | 005, 006 | TODO |
+| [009](009-orthogonal-live-frames.md) | Choose orthogonal display frames inside the 3D view | P1 | L | MED | 002, 007 | TODO |
+| [010](010-background-export-and-efficiency.md) | Move exports off the interface and finish useful efficiency work | P2 | L | MED | 006, 008 | TODO |
+| [011](011-camera-navigation.md) | Smooth navigation, spin controls and working clip plane | P1 | L | MED | 002 | TODO |
+| [012](012-mri-scan-animation.md) | MRI-style scanning through the Fill volume | P1 | L | MED | 008, 011 | TODO |
+| [013](013-recording-and-camera-moves.md) | Record video from the 3D view and design camera moves | P1 | L | MED | 011, 012 | TODO |
+| [014](014-lab-data-model.md) | Lab foundation, data model and project file | P1 | L | MED | 009 | TODO |
+| [015](015-shots-and-features.md) | Shot list, film statistics and image features over time | P1 | L | MED | 014 | TODO |
+| [016](016-lab-workspace.md) | The Lab tab, linked views, tools and timeline | P1 | XL (split into 016a-016d) | HIGH | 012, 014, 015 | TODO |
+| [017](017-lab-charts-and-data.md) | Lab charts, data matrix, figures and reload | P1 | L | MED | 015, 016 | TODO |
+
+Effort: S under half a session, M about one, L one to two, XL several.
+
+## Milestones
+
+| Milestone | Plans | What you'll notice |
+|---|---|---|
+| 1. Trust it | 001-006 | exports match the preview, no mixed-up volumes, honest quality |
+| 2. Comfortable | 007-010 | playback with I and O, live sliders, live orthogonal frames, no freezing |
+| 3. Make videos | 011-013 | smooth camera, MRI scan, recording and camera moves |
+| 4. The Lab | 014-017 | measuring, labelling, comparing, charts, data |
+
+- 004 and 011 can be done early if they matter more to you.
+- 002 must come before 005, 006 and 011: they rely on correct scene handling.
+- 006 before 008: the sliders use the scene description that 006 creates.
+- 007 before 009: live frames use its background decoder.
+- The Lab waits for 009, because a wrong time mapping would spoil every measurement.
+
+## Your requests, and where they are
+
+| Request | Plan |
+|---|---|
+| Fill export is wrong | 006 |
+| Playhead, play, reverse, step, I/O, Space, arrows | 007 |
+| Typing a frame number crashes | 003 |
+| Judge EFFICIENCY_PLAN.md | 010 |
+| Orthogonal frames chosen in 3D without saving them all | 009 |
+| Live sliders for spacing and amount | 008 |
+| Frames appearing one at a time, MRI view | 012 |
+| Record button | 013 |
+| Spin speed and direction | 011 |
+| Other movements for video | 013, step 5 |
+| Easier zoom and movement | 011 |
+| The Lab | LAB_DESIGN.md, 014-017 |
+| Colour-highlight similar sections of several films | LAB_DESIGN.md "Themes across films", 014, 016 |
+| Full quality looks limited | 005 |
+| Mask Selection visible at panel edges | 004 |
+| Cylinder preview affected by cuboid changes | 002 |
+
+## What was found
+
+"Run" means it was reproduced; "read" means found in the code only.
+
+| Finding | Evidence | Plan |
+|---|---|---|
+| Exported cut-outs lose transparency and are one-sided | run, and a real export | 006 |
+| Fill export ignores the orientation on screen (first frame nearest, mirroring set by "Invert time"; both intended) | run | 006 |
+| Results are drawn according to the selected mode, not their own | read | 002 |
+| Dragging the Slit-scan mask changes Cuboid borders | read | 002 |
+| Typed Start beyond End leaves slider and boxes different | run | 003 |
+| Crash when typing a frame number | **not reproduced** | 003 |
+| Panel corners aren't painted | read, likely cause | 004 |
+| Full quality resets to High | read | 005 |
+| Detail lost above 16384 pixels | run | 005 |
+| Each Fill "Apply" rebuilds everything (9.5 s for 120 test planes) | run | 008 |
+| Clip plane button does nothing | run | 011 |
+| Zoom changes the lens, and Reset doesn't restore it | run | 011 |
+| 2 of 16 tests fail because of the tests | run | 001 |
+
+## Considered and rejected
+
+- **`onnxruntime-silicon`**: the installed package already offers CoreML.
+- **Rust rewrite**: no measurement supports it.
+- **Splitting all modes into classes at once**: high risk; done gradually instead.
+- **Saving every orthogonal frame**: the user ruled it out; not needed.
+- **Volume rendering instead of planes for Fill**: would blur cut-out edges and change the
+  look. Worth a separate experiment, see below.
+- **Bundling ffmpeg**: not needed for MP4 here; affects licence and size.
+
+## Later ideas (no plan yet)
+
+For artists:
+- Solid, printable volume from cut-out frames (STL or 3MF).
+- Curved, twisted or spiral time axis; volumes that follow a drawn path.
+- Two films woven into one volume, or one film's motion shaping another.
+- Brightness or motion controlling opacity: only what moves stays visible.
+- Backgrounds with gradients, soft shadows, depth of field.
+- Save a "look" (colours, opacity, camera, scan) and apply it to another film.
+- Sound: spin or scan following the film's loudness.
+- Blender package with the camera move included.
+
+For researchers:
+- Batch: same settings over many films, for comparison sheets.
+- Average image, difference image and motion heat map for a section.
+- Subtitle import as a track; speech and music tracks.
+- A gallery with one still per shot, sortable by any measure.
+- Agreement between two coders.
+- Optional faces, shot scale and object detection, always marked as automatic.
+
+For everyone:
+- Project file that restores the whole session, and recent projects.
+- Presets for each mode, undo for settings, a queue of generations.
+- First-run guide with a small example film; Spanish interface.
+
+## Not checked
+
+- `processing/rings_processor.py`, `processing/object_detector.py`,
+  `ui/widgets/drawing_canvas.py` and the "Development Manual" weren't read closely.
+- The slit-tear, planar and orthogonal exporters weren't compared with their previews.
+  Check for mirroring there when doing plan 006.
+- The packaged app, installers, Windows and Linux.
+- Real mouse and trackpad use, and the look of panels on screen.
+- Licences and security of dependencies.
