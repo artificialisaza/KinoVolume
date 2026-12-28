@@ -27,7 +27,7 @@ handed to an agent that has never seen this project.
 | [010](010-background-export-and-efficiency.md) | Move exports off the interface and finish useful efficiency work | P2 | L | MED | 006, 008 | DONE, screen check pending |
 | [011](011-camera-navigation.md) | Smooth navigation, spin controls and working clip plane | P1 | L | MED | 002 | DONE, trackpad feel pending |
 | [012](012-mri-scan-animation.md) | MRI-style scanning through the Fill volume | P1 | L | MED | 008, 011 | DONE, screen check pending |
-| [013](013-recording-and-camera-moves.md) | Record video from the 3D view and design camera moves | P1 | L | MED | 011, 012 | TODO |
+| [013](013-recording-and-camera-moves.md) | Record video from the 3D view and design camera moves | P1 | L | MED | 011, 012 | DONE, screen check pending |
 | [014](014-lab-data-model.md) | Lab foundation, data model and project file | P1 | L | MED | 009 | TODO |
 | [015](015-shots-and-features.md) | Shot list, film statistics and image features over time | P1 | L | MED | 014 | TODO |
 | [016](016-lab-workspace.md) | The Lab tab, linked views, tools and timeline | P1 | XL (split into 016a-016d) | HIGH | 012, 014, 015 | TODO |

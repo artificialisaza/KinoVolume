@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 012.
+> Read this first. Last checked against the code: 2026-12-28, plan 013.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
@@ -57,6 +57,13 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/scan_model.py` | what a scan shows at a position, and where it is at a time; no Qt or VTK |
 | `ui/preview/volume_scan.py` | joins a scan's player, marks, film, dragging and keys; the 3D view asks it |
 | `ui/preview/scan_player.py`, `scan_film.py`, `scan_marks.py`, `scan_drag.py`, `scan_panel.py` | its clock; film frames; outline, number and handle; dragging; controls |
+| `ui/preview/motion_timeline.py`, `move_presets.py` | keyframes and what they give at a moment; ready-made moves; no Qt or VTK |
+| `ui/preview/scene_director.py` | puts a moment of a film into the 3D view, and everything back afterwards |
+| `ui/preview/video_recorder.py` | writes MP4, PNGs or ProRes on a thread; whole or not at all |
+| `ui/preview/render_video.py`, `render_dialog.py` | renders a film picture by picture; its settings |
+| `ui/preview/record_panel.py` | records the view live |
+| `ui/preview/captions.py` | title, credit, timecode, time ruler and fades, drawn on a picture |
+| `ui/preview/moves_panel.py`, `safe_frame.py`, `ui/widgets/move_timeline.py` | the strip for camera moves, and the frame of the video |
 | `ui/locate_video.py` | asks for a missing film |
 | `ui/widgets/view_panels.py` | the Views, Spin and Cut open panels |
 | `ui/preview/frame_strip.py` | the strip that chooses whole frames for the orthogonal view |
@@ -136,6 +143,19 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   cut to `result["crop"]`; `FilmPart` says how. The label names the picture on screen.
 - Scans end with `begin_scene` and never reach an export.
 
+## Videos
+
+- A film is anything with `length` and a moment `at(t)`. `director.begin(film)` borrows the
+  view, `follow` shows a moment, `release` puts back what it found. Nothing else may.
+- Everything follows from the time, never from the picture before, so the test, the view
+  and the video agree.
+- While a video renders, VTK's own drawing is off; only `VideoJob` draws.
+- A new volume ends a recording (saved) and a render (cancelled, no file left).
+- H.264 comes from the encoder in PySide6: OpenCV ignores quality and shifts colours, and
+  is only the fallback. It works in the packaged app (checked with PyInstaller 6.21).
+- Read the window with `read_window`. Three channels take the graphics card about four
+  times as long as four.
+
 ## Threads and the interface
 
 A worker that often calls something that briefly releases Python's lock (a Qt signal is
@@ -185,6 +205,8 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 | Whole benchmark film (600 frames 1080p): most modes / Fill / oblique | about 2 / 7 / 3 s; peak 345-541 MB |
 | PNG of a 1080p frame, level 6 / 3 / 1 | 152 ms, 2.85 MB / 101 ms, 2.91 MB / 77 ms, 4.43 MB |
 | One scan tick, 120 planes from 1080p, view 1920x1064 | median 4-22 ms, by look; the slowest 5% of the heaviest looks 26-44 ms |
+| 10 s of video, 1920x1080, 25 per second, 120 planes with scan and captions | 11.8 s; memory about 1.1 GB, 4K too |
+| Live recording of 120 planes, 2200x1520 | about 20 new pictures a second, the rest repeat |
 | Largest texture | 16384 px |
 | `cv2.VideoWriter` with `avc1` | works; no ffmpeg on this Mac |
 

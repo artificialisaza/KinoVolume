@@ -588,6 +588,29 @@ The scan button in the 3D toolbar sends one frame through the volume, a little l
 
 Scans change the view only. Exported files stay whole.
 
+### Making videos
+
+There are two ways, both in the 3D toolbar. Videos are saved in the `Captures` folder of your output directory.
+
+**Record** saves what you do in the view, at 30 pictures per second, until you press Stop or `Esc`. It's quick and follows your hand. If drawing is too slow, some pictures repeat, and the panel tells you how many. The video always lasts as long as the recording.
+
+**Camera moves** plans a film and renders it picture by picture, so nothing is missed however heavy the volume is:
+
+1. Choose a ready-made move, or place the volume as you like and press "Add keyframe". Place it differently, add the next one, and so on.
+2. Drag the diamonds to change the timing. Each keyframe can hold the view, the position of the scan, and for Fill also the spacing and opacity.
+3. "Render video…" sets size (up to 4K), speed, title, credit, timecode, a time ruler and fades. "Test 5 pictures" shows them before you wait for the whole film.
+
+| Ready-made move | What it shows |
+| --- | --- |
+| Turntable | One turn that repeats without a seam |
+| Scan through, Orbit with scan | The inside, from a still or a turning view |
+| Fly through time | A trip into the film, first frame to last |
+| Rise | From the picture in front to the pattern of time on top |
+| Accordion, Build up, Peel | The frames apart, added one by one, or taken off (Fill only) |
+| Dolly zoom | Flatter perspective at the same size |
+
+The thin frame in the view is what the video will show. Files can be MP4 (H.264, opens in QuickTime), numbered PNGs, or PNGs with a transparent background. If `ffmpeg` is already on your computer, ProRes 4444 with transparency is offered too; the app doesn't include it.
+
 ## Output folder structure
 
 By default, the app saves into a timestamped subfolder inside your selected output directory:
