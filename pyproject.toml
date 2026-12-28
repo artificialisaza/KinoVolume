@@ -13,6 +13,7 @@ dependencies = [
     "pygltflib>=1.16",
     "reportlab>=4.0",
     "onnxruntime>=1.16",
+    "matplotlib>=3.8",
 ]
 
 [project.optional-dependencies]

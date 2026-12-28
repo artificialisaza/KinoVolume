@@ -74,9 +74,9 @@ def test_csv_gives_the_same_numbers_back(tmp_path):
 
 def test_formulas_are_made_harmless(tmp_path):
     values = ["=1+1", "+3", "-4", "@x", "'=1", "''-1", "it's", "'quoted'", "a, “b”\nc"]
-    table = tables.Table("t", ("label", "note", "category"), [[v, v, v] for v in values])
+    table = tables.Table("t", ("label", "theme", "unit"), [[v, v, v] for v in values])
     text = tables.to_csv(table)
-    assert text.splitlines()[1] == "'=1+1,'=1+1,=1+1"       # only in free text
+    assert text.splitlines()[1] == "'=1+1,'=1+1,=1+1"       # only in words of the user
     path = str(tmp_path / "t.csv")
     tables.write_csv(table, path)
     assert tables.read_csv(path).rows == table.rows

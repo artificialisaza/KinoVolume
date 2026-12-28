@@ -5,6 +5,7 @@ Units are in the names of the columns.  Blank means "not known", never zero.
 
 import csv
 import io
+import json
 import math
 import os
 import re
@@ -15,10 +16,12 @@ import numpy as np
 
 from lab import LabError
 from lab.measure import covered, common
+from lab.shots import is_partial
 from lab.units import percent, seconds, timecode
 
-# Free text of the researcher: a spreadsheet must not run it as a formula
-_FREE_TEXT = ("label", "note")
+# Words of the researcher: a spreadsheet must not run them as a formula
+_FREE_TEXT = ("label", "note", "tags", "track", "category", "theme", "code", "name",
+              "film_title", "file_name", "director", "archive", "description")
 _FORMULA = re.compile(r"'*[=+@-]")
 
 _FILM = ("source_id", "film_title")
@@ -26,16 +29,23 @@ _SPAN = ("start_frame", "end_frame", "start_s", "end_s", "duration_s",
          "start_timecode", "end_timecode")
 
 OBSERVATIONS = (
-    "item_id", "type", *_FILM, "track", "category", *_SPAN, "measure", "value", "unit",
+    "item_id", "type", *_FILM, "track", "category", "track_id", "category_id", *_SPAN,
+    "measure", "value", "unit",
     "uncertainty", "method", "x", "y", "width", "height", "label", "note", "tags",
     "created", "modified")
 SHOTS = ("shot_id", *_FILM, "number", *_SPAN, "transition", "origin", "confidence",
-         "label", "note", "tags")
+         "partial", "label", "note", "tags")
 THEMES = ("theme_id", "theme", "code", "color", "member", "member_type", "item_id", *_FILM,
           *_SPAN, "share_of_film_percent", "label", "note")
 FILMS = ("source_id", "film_title", "file_name", "director", "year", "archive", "fps",
          "frame_count", "duration_s", "width_px", "height_px", "pixel_aspect",
          "times_are_approximate", "fingerprint", "note")
+CODEBOOK = ("kind", "id", "name", "code", "color", "key", "track_id", "track", "description")
+
+COMBINE = {"mean": np.mean, "median": np.median, "lowest": np.min, "highest": np.max,
+           "variation": np.std}
+SCALES = {"none": "", "0-1": " (0-1)", "z": " (z)"}
+_PLACES = ("number", "start_s")         # say where a row is, not how it is
 
 
 @dataclass
@@ -99,7 +109,8 @@ def observations(project):
             category = project.categories.get(item.category)
             records.append({**base, "type": "annotation",
                             "track": project.tracks[item.track].name,
-                            "category": category.name if category else None})
+                            "category": category.name if category else None,
+                            "track_id": item.track, "category_id": item.category or None})
             continue
         shape = item.geometry
         base |= {"type": item.kind, "method": item.method,
@@ -122,8 +133,27 @@ def films(project):
          "note": s.note} for s in project.sources.values()])
 
 
+def codebook(project):
+    """What every track, category and group means."""
+    records = []
+    for track in project.tracks.values():
+        records.append({"kind": "track", "id": track.id, "name": track.name,
+                        "track_id": track.id, "track": track.name, "description": track.note})
+        records += [{"kind": "category", "id": entry.id, "name": entry.name,
+                     "color": entry.color, "key": entry.key, "track_id": track.id,
+                     "track": track.name, "description": entry.note}
+                    for entry in map(project.categories.get, track.categories)]
+    records += [{"kind": "group", "id": group.id, "name": group.name, "code": group.code,
+                 "color": group.color, "key": group.key, "description": group.note}
+                for group in project.groups.values()]
+    return Table.of("codebook", CODEBOOK, records)
+
+
 def shots(project, features=None):
-    """One row per shot, with the mean of each feature.  *features*: see :func:`matrix`."""
+    """One row per shot, with the mean of each feature.  *features*: see :func:`matrix`.
+
+    A *partial* shot begins or ends where the film wasn't analysed: it may be longer.
+    """
     names = _feature_names(features)
     records, numbers = [], defaultdict(int)
     for source, shot in _by_film(project, "shots"):
@@ -131,13 +161,15 @@ def shots(project, features=None):
         records.append({
             "shot_id": shot.id, **_film(source), "number": numbers[source.id],
             **_span(shot.start, shot.end, source), "transition": shot.transition,
-            "origin": shot.origin, "confidence": shot.confidence, **_common(shot),
+            "origin": shot.origin, "confidence": shot.confidence,
+            "partial": is_partial(project, shot), **_common(shot),
             **_means(features, names, source.id, shot.start, shot.end)})
     return Table.of("shots", (*SHOTS, *names), records)
 
 
-def themes(project):
-    """One row for each section of each theme, across all films."""
+def themes(project, features=None):
+    """One row for each section of each theme, across all films, with the mean features."""
+    names = _feature_names(features)
     records = []
     for group in project.groups.values():
         for number, member in enumerate(group.members, 1):
@@ -149,8 +181,9 @@ def themes(project):
                 "color": group.color, "member": number, "member_type": member.type,
                 "item_id": member.ref or None, **_film(source), **_span(start, end, source),
                 "share_of_film_percent": percent(end - start, source.frame_count),
-                "label": item.label if item else "", "note": item.note if item else ""})
-    return Table.of("themes", THEMES, records)
+                "label": item.label if item else "", "note": item.note if item else "",
+                **_means(features, names, source.id, start, end)})
+    return Table.of("themes", (*THEMES, *names), records)
 
 
 def timeseries(project, features, step=1):
@@ -187,12 +220,12 @@ def _binned(values, count, step):
 # -- matrix -------------------------------------------------------------------------
 
 
-def matrix(project, unit="shot", features=None, yes_no=False, sources=None):
+def matrix(project, unit="shot", features=None, yes_no=False, sources=None, combine="mean"):
     """One row per unit of analysis, one column per feature, category and theme.
 
     *unit* is "shot", the id of a track (one row for each of its sections) or a
     number of seconds.  *features* is source id -> name -> one value per frame, with
-    NaN where there is none.
+    NaN where there is none; *combine* (see COMBINE) makes one value of those in a unit.
 
     A cell of a category is the share of the unit that it covers, 0 to 1, or with
     *yes_no* whether it occurs.  It stays blank if the track has nothing in the
@@ -211,7 +244,7 @@ def matrix(project, unit="shot", features=None, yes_no=False, sources=None):
             record = {"unit_id": item_id, **_film(source), "number": number,
                       "start_s": seconds(start, source.fps),
                       "duration_s": seconds(end - start, source.fps),
-                      **_means(features, names, source.id, start, end)}
+                      **_means(features, names, source.id, start, end, combine)}
             here = [(start, end)]
             for track_spans, name, spans in coded:
                 if _share(track_spans.get(source.id, ()), here) > 0:
@@ -291,18 +324,51 @@ def _feature_names(features):
     return names
 
 
-def _means(features, names, source_id, start, end):
+def _means(features, names, source_id, start, end, combine="mean"):
+    if combine not in COMBINE:
+        raise LabError(f"“{combine}” isn't a way to combine values")
     series = (features or {}).get(source_id, {})
-    return {name: _mean(series.get(name), start, end) for name in names}
+    return {name: _combined(series.get(name), start, end, COMBINE[combine]) for name in names}
 
 
-def _mean(values, start, end):
+def _combined(values, start, end, work):
     """Of the known values.  Every frame lasts equally long, so this weighs by time."""
     if values is None:
         return None
     part = np.asarray(values[start:end], dtype=np.float64)
     part = part[~np.isnan(part)]
-    return float(part.mean()) if len(part) else None
+    return float(work(part)) if len(part) else None
+
+
+def scaled(table, scale, rename=True):
+    """The numbers of each column on a common scale, so that columns can be compared.
+
+    "0-1": from the lowest to the highest value of the column.  "z": how many standard
+    deviations (of the population) above its mean.  Blank cells stay blank and don't
+    count.  A column without differences becomes 0.  *rename* adds the scale to the
+    names of the columns, whose units don't hold any more.
+    """
+    if scale not in SCALES:
+        raise LabError(f"“{scale}” isn't a scale")
+    if scale == "none":
+        return table
+    columns, names = list(zip(*table.rows)), list(table.columns)
+    for index, (name, cells) in enumerate(zip(table.columns, columns)):
+        known = [float(cell) for cell in cells if is_number(cell)]
+        if name in _PLACES or not known or any(isinstance(cell, str) for cell in cells):
+            continue
+        low, size = ((min(known), max(known) - min(known)) if scale == "0-1"
+                     else (float(np.mean(known)), float(np.std(known))))
+        flat = size <= 1e-12 * max(map(abs, known))
+        columns[index] = [None if not is_number(cell) else 0.0 if flat else
+                          (float(cell) - low) / size for cell in cells]
+        names[index] += SCALES[scale] if rename else ""
+    return Table(table.name, tuple(names), [list(row) for row in zip(*columns)])
+
+
+def is_number(value):
+    """Whether a cell can be calculated with: not blank, not a word."""
+    return isinstance(value, (bool, int, float, np.number)) and value == value
 
 
 # -- CSV ----------------------------------------------------------------------------
@@ -312,7 +378,7 @@ def to_csv(table, delimiter=","):
     """The table as text; numbers are written in full."""
     out = io.StringIO()
     writer = csv.writer(out, delimiter=delimiter, lineterminator="\r\n")
-    writer.writerow(table.columns)
+    writer.writerow([_text(name, True) for name in table.columns])
     free = [column in _FREE_TEXT for column in table.columns]
     for row in table.rows:
         writer.writerow([_text(value, is_free) for value, is_free in zip(row, free)])
@@ -321,10 +387,34 @@ def to_csv(table, delimiter=","):
 
 def write_csv(table, path, delimiter=","):
     """UTF-8 with a mark at the start, without which Excel spoils accents."""
+    _write(path, to_csv(table, delimiter), "utf-8-sig")
+
+
+def write_json(table, path):
+    """The table as a list of objects, with null where nothing is known."""
+    rows = [{name: value.item() if isinstance(value, np.generic) else
+             None if value != value else value for name, value in record.items()}
+            for record in table.records()]
+    _write(path, json.dumps({"table": table.name, "columns": table.columns, "rows": rows},
+                            ensure_ascii=False, indent=1) + "\n", "utf-8")
+
+
+def write(table, path):
+    """CSV, TSV or JSON, by the ending of *path*."""
+    ending = os.path.splitext(path)[1].lower()
+    if ending == ".json":
+        write_json(table, path)
+    elif ending in (".csv", ".tsv"):
+        write_csv(table, path, "\t" if ending == ".tsv" else ",")
+    else:
+        raise LabError("Tables are saved as CSV, TSV or JSON")
+
+
+def _write(path, text, encoding):
     partial = path + ".partial"
     try:
-        with open(partial, "w", encoding="utf-8-sig", newline="") as file:
-            file.write(to_csv(table, delimiter))
+        with open(partial, "w", encoding=encoding, newline="") as file:
+            file.write(text)
         os.replace(partial, path)
     except OSError as error:
         raise LabError(f"The table can't be saved: {error.strerror or error}") from None
@@ -360,7 +450,7 @@ def read_csv(path, delimiter=None):
     rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
     if not rows:
         raise LabError("The table is empty")
-    columns = tuple(rows[0])
+    columns = tuple(_untext(name, True) or "" for name in rows[0])
     free = [column in _FREE_TEXT for column in columns]
     result = []
     for row in rows[1:]:
