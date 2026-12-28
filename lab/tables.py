@@ -32,15 +32,16 @@ OBSERVATIONS = (
     "item_id", "type", *_FILM, "track", "category", "track_id", "category_id", *_SPAN,
     "measure", "value", "unit",
     "uncertainty", "method", "x", "y", "width", "height", "label", "note", "tags",
-    "created", "modified")
+    "created", "modified", "geometry")
 SHOTS = ("shot_id", *_FILM, "number", *_SPAN, "transition", "origin", "confidence",
-         "partial", "label", "note", "tags")
+         "partial", "label", "note", "tags", "created", "modified", "found_at_frame")
 THEMES = ("theme_id", "theme", "code", "color", "member", "member_type", "item_id", *_FILM,
           *_SPAN, "share_of_film_percent", "label", "note")
 FILMS = ("source_id", "film_title", "file_name", "director", "year", "archive", "fps",
          "frame_count", "duration_s", "width_px", "height_px", "pixel_aspect",
          "times_are_approximate", "fingerprint", "note")
-CODEBOOK = ("kind", "id", "name", "code", "color", "key", "track_id", "track", "description")
+CODEBOOK = ("kind", "id", "name", "code", "color", "key", "track_id", "track", "track_kind",
+            "description", "tags", "created", "modified")
 
 COMBINE = {"mean": np.mean, "median": np.median, "lowest": np.min, "highest": np.max,
            "variation": np.std}
@@ -114,6 +115,7 @@ def observations(project):
             continue
         shape = item.geometry
         base |= {"type": item.kind, "method": item.method,
+                 "geometry": json.dumps(shape, sort_keys=True),
                  **{name: shape.get(name) for name in ("x", "y", "width", "height")}}
         records.append({**base, "measure": item.kind, "value": item.value, "unit": item.unit,
                         "uncertainty": item.uncertainty})
@@ -135,16 +137,16 @@ def films(project):
 
 def codebook(project):
     """What every track, category and group means."""
+    def words(kind, item, **values):
+        return {**_common(item), "kind": kind, "id": item.id, "name": item.name,
+                "description": item.note, **values}
     records = []
     for track in project.tracks.values():
-        records.append({"kind": "track", "id": track.id, "name": track.name,
-                        "track_id": track.id, "track": track.name, "description": track.note})
-        records += [{"kind": "category", "id": entry.id, "name": entry.name,
-                     "color": entry.color, "key": entry.key, "track_id": track.id,
-                     "track": track.name, "description": entry.note}
+        own = {"track_id": track.id, "track": track.name, "track_kind": track.kind}
+        records.append(words("track", track, **own))
+        records += [words("category", entry, color=entry.color, key=entry.key, **own)
                     for entry in map(project.categories.get, track.categories)]
-    records += [{"kind": "group", "id": group.id, "name": group.name, "code": group.code,
-                 "color": group.color, "key": group.key, "description": group.note}
+    records += [words("group", group, code=group.code, color=group.color, key=group.key)
                 for group in project.groups.values()]
     return Table.of("codebook", CODEBOOK, records)
 
@@ -162,7 +164,8 @@ def shots(project, features=None):
             "shot_id": shot.id, **_film(source), "number": numbers[source.id],
             **_span(shot.start, shot.end, source), "transition": shot.transition,
             "origin": shot.origin, "confidence": shot.confidence,
-            "partial": is_partial(project, shot), **_common(shot),
+            "partial": is_partial(project, shot), "found_at_frame": shot.found_at,
+            **_common(shot),
             **_means(features, names, source.id, shot.start, shot.end)})
     return Table.of("shots", (*SHOTS, *names), records)
 
@@ -385,7 +388,7 @@ def is_number(value):
     return isinstance(value, (bool, int, float, np.number)) and value == value
 
 
-# -- CSV ----------------------------------------------------------------------------
+# -- files --------------------------------------------------------------------------
 
 
 def to_csv(table, delimiter=","):
@@ -473,6 +476,28 @@ def read_csv(path, delimiter=None):
         row += [""] * (len(columns) - len(row))
         result.append([_untext(value, is_free) for value, is_free in zip(row, free)])
     return Table(os.path.splitext(os.path.basename(path))[0], columns, result)
+
+
+def read(path):
+    """A table from a file, by its ending.  Every cell is text, as in :func:`read_csv`."""
+    return read_json(path) if path.lower().endswith(".json") else read_csv(path)
+
+
+def read_json(path):
+    """A table that :func:`write_json` made, or any list of objects."""
+    try:
+        with open(path, encoding="utf-8-sig") as file:
+            document = json.load(file)
+    except OSError as error:
+        raise LabError(f"The table can't be opened: {error.strerror or error}") from None
+    except ValueError:
+        raise LabError("The table is damaged and can't be read") from None
+    rows = document.get("rows") if isinstance(document, dict) else document
+    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+        raise LabError("The file has no table that can be read")
+    columns = tuple(dict.fromkeys(str(name) for row in rows for name in row))
+    return Table(os.path.splitext(os.path.basename(path))[0], columns,
+                 [[_text(row.get(name), False) or None for name in columns] for row in rows])
 
 
 def _untext(text, free):
