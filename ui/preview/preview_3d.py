@@ -8,6 +8,7 @@ from PIL import Image
 import pyvista as pv
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkRenderingCore import vtkCellPicker
+from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
 
 from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -27,9 +28,11 @@ from ui.preview.frame_planes import FramePlanes, picture_limit
 from ui.preview.frame_strip import FrameStrip
 from ui.preview.navigation import Navigation, NavigationSettings
 from ui.preview.playback import TYPING_WIDGETS
+from ui.preview.scan_panel import ScanPanel
 from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
+from ui.preview.volume_scan import VolumeScan
 from ui.widgets.fill_sliders import FillSliders
 from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
@@ -59,6 +62,7 @@ _EXPORT_TIPS = {
     "orthogonal": "Save the two slices and the frames shown here as a 3D file",
 }
 
+_SSAA = 4              # times larger is what VTK draws with SSAA
 _ZOOM_STEP = 1.3       # of the zoom buttons and keys
 
 _NAVIGATION_HELP = (
@@ -66,6 +70,7 @@ _NAVIGATION_HELP = (
     ("Move", "Shift + drag or scroll, or drag with the middle button"),
     ("Zoom", "Pinch, mouse wheel, or drag with the right button"),
     ("Tilt", "⌘ + drag (Ctrl on other systems)"),
+    ("Scan", "Drag the travelling frame or its handle; Space plays"),
     ("Centre", "Double-click a point of the volume"),
     ("Views", "1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom"),
     ("", "0 three-quarter, F fit, P parallel"),
@@ -91,6 +96,9 @@ class Preview3D(QWidget):
     # All frames of the film that are shown but have no picture yet; answer with
     # show_frame().  Sent after every change and whenever the scene is drawn anew.
     frames_needed = Signal(list)
+
+    # The user wants to say where the film of a scanned volume is.
+    film_wanted = Signal()
 
     # "Export this view..." was clicked.
     export_view_clicked = Signal()
@@ -184,6 +192,7 @@ class Preview3D(QWidget):
         self._toolbar.views_toggled.connect(self._show_views_panel)
         self._toolbar.spin_toggled.connect(self.set_spinning)
         self._toolbar.clip_toggled.connect(self.set_clipping)
+        self._toolbar.scan_toggled.connect(self.set_scanning)
         self._scene_id = None
         self._time_inverted = False
         self._wireframe_on = False
@@ -380,6 +389,15 @@ class Preview3D(QWidget):
         self._fill = FillVolume(self.plotter, FILL_TEXTURE_BUDGET, parent=self)
         self._fill.plane_added.connect(self._on_plane_added)
         self._fill.changed.connect(self._on_planes_loaded)
+        # One frame travelling through the volume
+        self.scan = VolumeScan(self, self.plotter, self.camera, self._fill)
+        self.scan.changed.connect(self._draw_scan)
+        self.navigation.grabber = self.scan
+        self.scan_panel = ScanPanel(self.scan, self)
+        self.scan_panel.setVisible(False)
+        self.scan_panel.installEventFilter(self)
+        self.scan_panel.locate_clicked.connect(self.film_wanted)
+        layout.addWidget(self.scan_panel)
         self._fill_layout = None  # what is on screen; the export uses the same
         self._fill_paths = []
         self._fill_dimensions = None
@@ -415,7 +433,7 @@ class Preview3D(QWidget):
         # The panel's contents changed: rows come and go with the scene.
         # The strip below it takes its height from the view.
         if (watched is self._overlay and event.type() == QEvent.LayoutRequest
-                or watched is self.frame_strip and event.type() in (
+                or watched in (self.frame_strip, self.scan_panel) and event.type() in (
                     QEvent.Show, QEvent.Hide, QEvent.Resize)):
             self._position_overlay()
         elif watched in self._panels and event.type() == QEvent.LayoutRequest:
@@ -436,7 +454,8 @@ class Preview3D(QWidget):
         self._overlay.adjustSize()
         margin = 10
         x = self.width() - self._overlay.width() - margin
-        strip = self.frame_strip.height() if self.frame_strip.isVisible() else 0
+        strip = sum(below.height() for below in (self.frame_strip, self.scan_panel)
+                    if below.isVisible())
         y = self.height() - strip - self._overlay.height() - margin
         self._overlay.move(max(0, x), max(0, y))
         self._overlay.raise_()
@@ -499,9 +518,13 @@ class Preview3D(QWidget):
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         path = os.path.join(captures_dir, f"capture_{ts}.png")
 
+        self.scan.show_handle(False)  # a tool, not part of the picture
+        self.plotter.render()
         self.plotter.screenshot(
             path, transparent_background=self._bg_transparent,
         )
+        self.scan.show_handle(True)
+        self.plotter.render()
 
     def _on_quality_changed(self, text):
         """Redraw the current scene at the newly selected quality."""
@@ -530,7 +553,6 @@ class Preview3D(QWidget):
     def _texture_limit(self):
         """Largest texture side this graphics card can show in full detail."""
         if self._gpu_texture_limit is None:
-            from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
             window = self.plotter.render_window
             window.MakeCurrent()
             size = vtkTextureObject.GetMaximumTextureSize(window)
@@ -686,6 +708,7 @@ class Preview3D(QWidget):
         self._wireframe_on = False
         self.set_spinning(False)
         self.set_clipping(False)
+        self.set_scanning(False)
         self._clipping.reset()
         self._frame_list = []
         self._frames_slider.setValue(100)
@@ -713,7 +736,7 @@ class Preview3D(QWidget):
         for row in (self._fill_row, self._blend_row):
             row.setVisible(kind == "fill")
         self._frames_row.setVisible(kind == "orthogonal")
-        self.frame_strip.setVisible(kind == "orthogonal")
+        self.frame_strip.setVisible(kind == "orthogonal" and not self.scan.on)
         self._export_btn.setVisible(kind in _EXPORT_TIPS)
         self._export_btn.setToolTip(_EXPORT_TIPS.get(kind, ""))
         self._export_btn.setEnabled(True)
@@ -725,6 +748,8 @@ class Preview3D(QWidget):
         self._update_quality_note()
         self._place_home()
         self._toolbar.set_clip_enabled(True)
+        self._toolbar.set_scan_enabled(self.scan.is_available())
+        self.scan.set_volume(self._dims, self._time_inverted)
         if self._wireframe_on or self._scene_kind == "fill":
             self._apply_wireframe()  # fill planes may be kept from another scene
         self._apply_opacity()
@@ -858,6 +883,7 @@ class Preview3D(QWidget):
         self._dims = (layout.width, layout.height, layout.depth)
         self._fill.set_limits(self._current_max_tex, self._texture_limit())
         self._fill.set_layout(layout)
+        self.scan.set_fill(layout, self._dims)
         if old is not None and old[2] != layout.depth:
             # The same view of a volume whose centre has moved.
             self.camera.set_dims(self._dims)
@@ -926,6 +952,8 @@ class Preview3D(QWidget):
         camera.SetParallelScale(pose.parallel_scale)
         self.plotter.renderer.camera_set = True
         self.plotter.reset_camera_clipping_range()
+        if self.scan.has_crossed():
+            self._apply_opacity(render=False)
         self._update_fill_plane_order(render=False)
         self._views_panel.show_parallel(pose.parallel)
 
@@ -1011,11 +1039,28 @@ class Preview3D(QWidget):
         if before == on:
             self._draw_clipped()
 
+    def set_scanning(self, on):
+        """Let one frame travel through the volume, or stop, with its panel."""
+        on = on and self.scan.is_available() and self._dims is not None
+        if on != self.scan.on:
+            self.scan.start() if on else self.scan.stop()
+            if self._scene_kind is not None or self._mesh_actors:
+                self._draw_scan()
+        self.scan_panel.setVisible(on)
+        self.frame_strip.setVisible(self._scene_kind == "orthogonal" and not on)
+        self._toolbar.show_scan(on)
+
+    def _draw_scan(self):
+        """The travelling frame is somewhere else or looks different."""
+        self.plotter.reset_camera_clipping_range()
+        # A moving camera draws by itself; twice would halve the speed.
+        self._apply_opacity(render=not self.camera.is_moving())
+
     def _apply_clipping(self):
         self._clipping.apply(
             self._mesh_actors + self._fill.actors(hidden=True)
-            + list(self._frames.actors().values()),
-            self._dims)
+            + list(self._frames.actors().values()) + self.scan.extra_actors(),
+            self._dims, self.scan.halved())
 
     def _draw_clipped(self):
         self._apply_clipping()
@@ -1117,6 +1162,17 @@ class Preview3D(QWidget):
         except Exception:
             pass
 
+    def _set_fine_colors(self, fine):
+        """Mix colours in 16 bits instead of 8, for very many very faint planes.
+
+        A plane of 1% changes a colour by about one step of 256, and by none if
+        it is fainter: a hundred of them would be lost or tint the picture.
+        """
+        ssaa = self.plotter.renderer._render_passes._ssaa_pass
+        wanted = vtkTextureObject.Float16 if fine else vtkTextureObject.Fixed8
+        if ssaa is not None and ssaa.GetColorFormat() != wanted:
+            ssaa.SetColorFormat(wanted)
+
     def _blend_style(self):
         """The active blend; only the fill view offers a choice."""
         if self._scene_kind != "fill":
@@ -1149,9 +1205,9 @@ class Preview3D(QWidget):
             opacities.append(max(0.02, opacity))
         return opacities
 
-    def _apply_opacity(self):
+    def _apply_opacity(self, render=True):
         """Apply current slider opacity to all mesh actors, respecting blend mode."""
-        opacities = self._plane_opacities()
+        opacities = self.scan.opacities(self._plane_opacities())
         if self._scene_kind == "fill":
             self._fill.set_opacities(opacities)
         for actor, opacity in zip(self._mesh_actors, opacities):
@@ -1169,14 +1225,18 @@ class Preview3D(QWidget):
         # the *other* 3D modes (cylinder, slice/orthogonal, slit-scan, slit-
         # tear) — which always use "Standard" — composite correctly once the
         # opacity slider is lowered, while opaque scenes keep crisp SSAA.
-        translucent_standard = (style == "Standard" and min_opacity < 0.999)
+        # Peeling shows only a few layers, so a scan sorts the planes instead.
+        translucent_standard = (style == "Standard" and min_opacity < 0.999
+                                and not self.scan.sorts_planes())
         self._set_render_mode(translucent_standard)
+        self._set_fine_colors(self.scan.sorts_planes())
+        self.scan.marks.set_supersampling(1 if self._depth_peeling_active else _SSAA)
 
         # Keep the cuboid-fill planes correctly ordered for the current blend
         # and camera before presenting the frame.
         self._update_fill_plane_order(render=False)
-        self.plotter.render()
-
+        if render:
+            self.plotter.render()
 
     def _update_fill_plane_order(self, render=True):
         """Sort the cuboid-fill frame planes back-to-front for the camera.
@@ -1197,7 +1257,9 @@ class Preview3D(QWidget):
             return
 
         blend_now = self._blend_combo.currentText()
-        if blend_now == "Standard":
+        if self.scan.sorts_planes():
+            desired = self.scan.order()
+        elif blend_now == "Standard":
             # Depth peeling (see _set_render_mode) already composites Standard
             # correctly regardless of actor order.  This camera-aware back-to-
             # front sort is a harmless fallback for the rare case where depth
@@ -1790,6 +1852,7 @@ class Preview3D(QWidget):
         self._place_home()
         self.navigation.enabled = False  # the spheres need VTK's own handling
         self._toolbar.set_clip_enabled(False)
+        self._toolbar.set_scan_enabled(False)
         self.plotter.render()
 
     def _on_mask_sphere_moved(self, point_idx, new_center):
@@ -2064,6 +2127,7 @@ class Preview3D(QWidget):
 
     def close(self):
         self.camera.stop()
+        self.scan.close()
         self._fill.close()
         self.plotter.close()
         super().close()

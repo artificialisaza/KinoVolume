@@ -17,6 +17,8 @@ import pyvista as pv
 from PIL import Image
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from ui.preview.scan_model import HIDDEN
+
 logger = logging.getLogger(__name__)
 
 _BYTES_PER_PIXEL = 4      # on the graphics card, with or without transparency
@@ -122,6 +124,7 @@ class FillVolume(QObject):
         self._planes = {}
         self._opacities = {}
         self._z = {}
+        self._moved = {}         # frame -> (x, z) while a scan rearranges them
         self._queue = []
         self._reading = {}       # frame -> bytes it will need
         self._stopped = False
@@ -201,21 +204,36 @@ class FillVolume(QObject):
         for index, opacity in self._opacities.items():
             if index in self._planes:
                 self._planes[index].actor.GetProperty().SetOpacity(opacity)
+                self._show(index)
+
+    def rearrange(self, x=None, z=None):
+        """Move the planes of the layout, front to back; without values, back again."""
+        moved = {} if z is None else dict(zip(self.layout.frame_indices, zip(x, z)))
+        if moved != self._moved:
+            self._moved = moved
+            for index, plane in self._planes.items():
+                self._place(index, plane)
 
     def set_order(self, direction):
         """Draw by ascending or descending z.  Returns whether that changed.
 
-        Goes through the list of props itself: ``RemoveActor`` would throw the
-        pictures off the graphics card and send them again.
+        A frame number draws the planes towards that frame from both sides,
+        which is right for an eye among them.  Goes through the list of props
+        itself: ``RemoveActor`` would throw the pictures off the graphics card
+        and send them again.
         """
         if direction == self._direction and not self._order_dirty:
             return False
         renderer = self._plotter.renderer
         props = renderer.GetViewProps()
-        planes = [self._planes[i].actor for i in sorted(self._planes)]
+        order = sorted(self._planes, reverse=direction == "desc")
+        if not isinstance(direction, str):
+            order = ([i for i in order if i < direction]
+                     + [i for i in reversed(order) if i >= direction])
+        planes = [self._planes[i].actor for i in order]
         for actor in planes:
             props.RemoveItem(actor)
-        for actor in planes if direction == "asc" else reversed(planes):
+        for actor in planes:
             props.AddItem(actor)
         renderer.Modified()
         self._direction = direction
@@ -229,6 +247,10 @@ class FillVolume(QObject):
         """Actors of the shown planes, front to back; *hidden* adds the others."""
         return [self._planes[i].actor for i in sorted(self._planes)
                 if hidden or i in self._z]
+
+    def actors_of(self, frames):
+        """Actors of those *frames* that are loaded."""
+        return [self._planes[i].actor for i in frames if i in self._planes]
 
     # --- loading -------------------------------------------------------------
 
@@ -378,10 +400,15 @@ class FillVolume(QObject):
 
     def _place(self, index, plane):
         z = self._z.get(index)
-        plane.actor.SetVisibility(z is not None)
+        self._show(index)
         if z is not None:
-            plane.actor.SetPosition(0.0, 0.0, z)
+            x, z = self._moved.get(index, (0.0, z))
+            plane.actor.SetPosition(x, 0.0, z)
             plane.last_shown = self._clock
+
+    def _show(self, index):
+        self._planes[index].actor.SetVisibility(
+            index in self._z and self._opacities.get(index, 1.0) >= HIDDEN)
 
     def _remove(self, plane):
         self._plotter.remove_actor(plane.actor, reset_camera=False, render=False)

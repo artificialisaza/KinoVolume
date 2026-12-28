@@ -107,6 +107,9 @@ class CuboidVoidProcessor(BaseProcessor):
                     "depth": count,
                 },
                 "frames_processed": count,
+                "initial_frame": initial,
+                "sampling_rate": sampling,
+                "crop": {"x": l, "y": t, "width": mask_w, "height": mask_h},
             })
 
         except Exception as e:

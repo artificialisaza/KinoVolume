@@ -568,6 +568,26 @@ Three toolbar buttons open small panels:
 - **Spin**: speed and direction (−180 to 180 degrees per second), axis, and Swing for turning back and forth. It shows how long one turn takes, which helps when planning a video. Holding the volume with the mouse pauses the spin.
 - **Cut open**: hides part of the volume along time, width, height, or the direction you look in. Slab keeps only a slice. It changes the view only: **exported files stay whole**.
 
+### Scanning through a volume
+
+The scan button in the 3D toolbar sends one frame through the volume, a little like an MRI. Play it, or move it by hand: drag the frame, or the round handle beside the volume.
+
+| Look | What you see |
+| --- | --- |
+| Whole | Every frame, with an outline around the moving one |
+| Single | Only the moving frame |
+| Spotlight | The moving frame, with all others equally faint |
+| Falloff | Frames fade with distance |
+| Build, Peel | The volume grows, or its outside comes off |
+| Trail | The last few frames fade behind the moving one |
+
+- **In front** decides what happens to frames between you and the moving one: faint, hidden, or cut in half.
+- **Fan** makes room around the moving frame, **Lift** pulls it out sideways, **Pulse** sends a wave of opacity along.
+- `Space` plays, `←` and `→` go one frame, with `Shift` ten, `Home` and `End` go to the ends.
+- A Void cuboid, a cylinder and orthogonal planes have no frames inside, so the moving frame is read from the original video. The app asks for it if it has moved.
+
+Scans change the view only. Exported files stay whole.
+
 ## Output folder structure
 
 By default, the app saves into a timestamped subfolder inside your selected output directory:

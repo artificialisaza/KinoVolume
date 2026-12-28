@@ -77,7 +77,8 @@ class TransportBar(QWidget):
         ("mark_out", "Mark Out here", "O"),
     ]
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, buttons=None, speeds=True):
+        """*buttons* replaces the usual list; without *speeds* there is no speed box."""
         super().__init__(parent)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -91,7 +92,7 @@ class TransportBar(QWidget):
         # The theme's padding would leave a few pixels for the icon
         self.setStyleSheet("QToolButton { padding: 0px; }")
         self.buttons = {}
-        for name, text, key in self._BUTTONS:
+        for name, text, key in buttons or self._BUTTONS:
             button = QToolButton()
             button.setIcon(transport_icon(name))
             button.setIconSize(QSize(16, 16))
@@ -110,6 +111,8 @@ class TransportBar(QWidget):
             row.addWidget(button)
             self.buttons[name] = button
 
+        if not speeds:
+            return
         row.addSpacing(8)
         self.speed_box = QComboBox()
         for speed in SPEEDS:

@@ -58,6 +58,7 @@ from models.result import (
     result_kind, result_mode, result_views, scene_id, tag_result,
 )
 from models.time_map import TimeMap
+from ui.locate_video import ask_for_video
 from ui.sidebar.video_panel import VideoPanel
 from ui.sidebar.mode_selector import ModeSelector
 from ui.sidebar.slice_controls import SliceControls
@@ -557,6 +558,7 @@ class MainWindow(QMainWindow):
         if view == "3d":
             preview = self._ensure_preview_3d()
             preview.begin_scene(scene_id(result))
+            preview.scan.set_result(result)
             preview.set_quality(self.state.preview_quality)
             {
                 "cuboid_void": self._show_3d_preview,
@@ -603,6 +605,7 @@ class MainWindow(QMainWindow):
             self._preview_3d.fill_settings_changed.connect(
                 self.cuboid_controls.show_fill_settings)
             self._preview_3d.export_view_clicked.connect(self._export_view)
+            self._preview_3d.film_wanted.connect(self._locate_scan_film)
             self.preview_stack.addWidget(self._preview_3d)
         return self._preview_3d
 
@@ -895,7 +898,9 @@ class MainWindow(QMainWindow):
         found in the selected folder.  Raises on any unrecoverable error so the
         caller can fall back to the heuristic approach.
         """
-        from utils.export_metadata import load_export_metadata, resolve_preview_result_paths
+        from utils.export_metadata import (
+            load_export_metadata, resolve_preview_result_paths, restore_crop,
+        )
 
         meta = load_export_metadata(folder_path)
         mode = meta.get("mode", "")
@@ -917,6 +922,7 @@ class MainWindow(QMainWindow):
             result.setdefault("frame_range", f"{sampling['start']}-{sampling['end']}")
 
         settings = meta.get("state_snapshot", {}).get("mode_settings", {})
+        restore_crop(result, sampling, settings)
         if result_kind(result) == "cuboid_fill" and "fill_count" in settings:
             self.cuboid_controls.show_fill_settings(
                 int(settings["fill_count"]), float(settings["fill_spacing"]),
@@ -1081,6 +1087,18 @@ class MainWindow(QMainWindow):
         self._run_view_export(path, partial(
             save_orthogonal, dict(result), path, frames,
             self._orthogonal_frames.video_path(), self._pictures), saved)
+
+    def _locate_scan_film(self):
+        """Ask for the film that a scan needs, once for the whole result."""
+        scan = self._preview_3d.scan
+        path, note = ask_for_video(self, *scan.source())
+        if path is None:
+            return
+        scan.use_film(path, note)
+        if result_kind(self._last_result) == "orthogonal":
+            self._orthogonal_frames.use_located(path, note)
+        else:
+            self._on_video_located(path)
 
     def _on_video_located(self, path):
         """Remember where the film of the open result is, if that is allowed."""

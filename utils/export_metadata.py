@@ -256,3 +256,22 @@ def resolve_preview_result_paths(preview_result, folder_path):
         data["display_frames"] = resolved_frames
 
     return data
+
+
+def restore_crop(result, sampling, settings):
+    """Complete a Void cuboid or cylinder saved before results had their crop."""
+    if "crop" in result or "start" not in sampling:
+        return
+    size = result.get("dimensions") or {}
+    faces = result.get("face_paths") or {}
+    if "front" in faces and "border_left" in settings:
+        corner = settings["border_left"], settings["border_top"]
+    elif "surface" in faces and "center_x" in settings:
+        corner = (settings["center_x"] - settings["radius"],
+                  settings["center_y"] - settings["radius"])
+    else:
+        return
+    result["crop"] = {"x": int(corner[0]), "y": int(corner[1]),
+                      "width": int(size["width"]), "height": int(size["height"])}
+    result.setdefault("initial_frame", int(sampling["start"]))
+    result.setdefault("sampling_rate", int(sampling.get("skip", 1)))

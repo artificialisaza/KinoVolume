@@ -123,6 +123,10 @@ class CylinderProcessor(BaseProcessor):
                     "circumference": circumference,
                 },
                 "frames_processed": count,
+                "initial_frame": initial,
+                "sampling_rate": sampling,
+                "crop": {"x": cx - radius, "y": cy - radius,
+                         "width": diameter, "height": diameter},
             })
 
         except Exception as e:

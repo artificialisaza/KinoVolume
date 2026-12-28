@@ -50,7 +50,9 @@ class Navigation(QObject):
         self._widget, self._camera, self.settings = widget, camera, settings
         self._drag = None  # what the held button does
         self._at = None
+        self.grabber = None  # may take the left button: hover, grab, drag, release
         self.enabled = True  # off: VTK gets everything, as its own widgets need
+        widget.setMouseTracking(True)  # to hear of moves without a button too
         widget.installEventFilter(self)
 
     def _viewport(self):
@@ -69,6 +71,9 @@ class Navigation(QObject):
         elif kind == QEvent.MouseMove:
             self._move(event)
         elif kind == QEvent.MouseButtonRelease:
+            if self._drag == "grab":
+                self.grabber.release()
+                self._hover(event)
             self._drag = None
             self._camera.hold(False)
         elif kind == QEvent.MouseButtonDblClick:
@@ -89,11 +94,19 @@ class Navigation(QObject):
             Qt.ShiftModifier | Qt.ControlModifier)
         self._drag = _BUTTONS.get((event.button(), modifiers))
         self._at = event.position()
+        if self._drag == "orbit" and self.grabber is not None and self.grabber.grab(
+                self._at.x(), self._at.y(), self._viewport()):
+            self._drag = "grab"
+            self._widget.setCursor(Qt.ClosedHandCursor)
         if self._drag:
             self._camera.hold(True)
 
     def _move(self, event):
         if self._drag is None:
+            self._hover(event)
+            return
+        if self._drag == "grab":
+            self.grabber.drag(event.position().x(), event.position().y())
             return
         moved, self._at = event.position() - self._at, event.position()
         dx, dy = moved.x(), moved.y()
@@ -105,6 +118,16 @@ class Navigation(QObject):
             self._camera.roll(dx * DEGREES_PER_PIXEL)
         else:
             self._zoom(math.exp(-dy * _ZOOM_PER_PIXEL))
+
+    def _hover(self, event):
+        """Show what a press would do here."""
+        if self.grabber is not None:
+            at = event.position()
+            cursor = self.grabber.hover(at.x(), at.y(), self._viewport())
+            if cursor is None:
+                self._widget.unsetCursor()
+            else:
+                self._widget.setCursor(cursor)
 
     def _orbit(self, dx, dy):
         """The volume follows the hand, so the camera goes the other way."""

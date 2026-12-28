@@ -37,6 +37,9 @@ from PySide6.QtWidgets import (
 from ui.widgets.floating_panel import FloatingPanel
 
 
+SCAN_TIP = "Scan: one frame travels through the volume"
+
+
 def _icon(name: str) -> QIcon:
     base = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
     path = os.path.join(base, "resources", "icons", f"{name}.png")
@@ -184,6 +187,7 @@ class PreviewToolbar(FloatingPanel):
     views_toggled = Signal(bool)
     spin_toggled = Signal(bool)
     clip_toggled = Signal(bool)
+    scan_toggled = Signal(bool)
 
     PAN_STEP = 30  # pixels per arrow click
 
@@ -349,10 +353,13 @@ class PreviewToolbar(FloatingPanel):
         self._wireframe_btn = _IconBtn("wireframe", "Toggle wireframe / solid view")
         self._auto_rotate_btn = _IconBtn("auto-rotate", "Spin the volume")
         self._clip_plane_btn = _IconBtn("clip-plane", "Cut the volume open")
+        self._scan_btn = _IconBtn("scan", SCAN_TIP)
         extras_row.addWidget(self._wireframe_btn)
         extras_row.addWidget(self._auto_rotate_btn)
         extras_row.addWidget(self._clip_plane_btn)
-        for button in (self._views_btn, self._auto_rotate_btn, self._clip_plane_btn):
+        extras_row.addWidget(self._scan_btn)
+        for button in (self._views_btn, self._auto_rotate_btn, self._clip_plane_btn,
+                       self._scan_btn):
             button.setCheckable(True)
         self._view3d_extras.setVisible(False)
         body_layout.addWidget(self._view3d_extras)
@@ -380,6 +387,7 @@ class PreviewToolbar(FloatingPanel):
         self._views_btn.clicked.connect(self.views_toggled)
         self._auto_rotate_btn.clicked.connect(self.spin_toggled)
         self._clip_plane_btn.clicked.connect(self.clip_toggled)
+        self._scan_btn.clicked.connect(self.scan_toggled)
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -439,6 +447,14 @@ class PreviewToolbar(FloatingPanel):
 
     def set_clip_enabled(self, enabled):
         self._clip_plane_btn.setEnabled(enabled)
+
+    def show_scan(self, on):
+        self._scan_btn.setChecked(on)
+
+    def set_scan_enabled(self, enabled):
+        self._scan_btn.setEnabled(enabled)
+        self._scan_btn.setToolTip(
+            SCAN_TIP if enabled else "This result has no frames to scan through")
 
     def reposition(self):
         """Anchor top-right of parent with 10 px margin."""

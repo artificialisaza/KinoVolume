@@ -10,12 +10,12 @@ import os
 import numpy as np
 from PIL import Image
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from models.frame_cache import FrameCache
 from models.frame_service import FrameService
 from models.time_map import TimeMap
-from utils.find_video import differences, find_video
+from ui.locate_video import ask_for_video
+from utils.find_video import find_video
 
 logger = logging.getLogger(__name__)
 
@@ -150,34 +150,13 @@ class OrthogonalFrames(QObject):
     def locate(self):
         """Ask the user where the film is."""
         info = self._result.get("source_video") or {}
-        path, _ = QFileDialog.getOpenFileName(
-            self._strip, f"Locate {info.get('filename') or 'the video'}",
-            self._result.get("output_dir") or "")
-        if not path:
-            return
-        try:
-            serious, other = differences(info, path)
-        except ValueError:
-            QMessageBox.warning(self._strip, "Video not opened",
-                                f"{os.path.basename(path)} can't be opened as a video.")
-            return
-        if serious and not self._confirm_other_film(path, serious):
-            return
-        note = ", ".join(serious + other)
+        path, note = ask_for_video(self._strip, info, self._result.get("output_dir") or "")
+        if path is not None:
+            self.use_located(path, note)
+
+    def use_located(self, path, note=""):
+        """Read the frames from this file, which the user pointed out."""
         self._use_video(path)
-        self._strip.set_available(None, f"{os.path.basename(path)}: {note}" if note else "")
+        self._strip.set_available(None, note)
         self._show()
         self.video_located.emit(path)
-
-    def _confirm_other_film(self, path, reasons):
-        box = QMessageBox(self._strip)
-        box.setIcon(QMessageBox.Warning)
-        box.setText(f"{os.path.basename(path)} isn't the same film.")
-        box.setInformativeText(
-            f"Compared with the film of this result, {' and '.join(reasons)}. "
-            "The frames may not belong to the places where they are shown.")
-        cancel = box.addButton(QMessageBox.Cancel)
-        use = box.addButton("Use Anyway", QMessageBox.AcceptRole)
-        box.setDefaultButton(cancel)
-        box.exec()
-        return box.clickedButton() is use

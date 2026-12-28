@@ -26,6 +26,13 @@ _ARROW_WIDGETS = (QAbstractSlider, QAbstractItemView)
 _ARROW_KEYS = (Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End)
 
 
+def key_is_free(key, focused):
+    """Whether the widget with the focus leaves *key* to the view."""
+    if isinstance(focused, TYPING_WIDGETS):
+        return False
+    return key not in _ARROW_KEYS or not isinstance(focused, _ARROW_WIDGETS)
+
+
 class _CutSearch(QThread):
     """Looks for the nearest cut without holding up the picture."""
 
@@ -131,12 +138,9 @@ class Playback(QObject):
     def update_shortcuts(self, *_):
         """Leave the keys to boxes and menus while one of them has the focus."""
         focused = QApplication.focusWidget()
-        usable = (self._active and self._path is not None and self._scrubber.isEnabled()
-                  and not isinstance(focused, TYPING_WIDGETS))
-        arrows = usable and not isinstance(focused, _ARROW_WIDGETS)
+        usable = self._active and self._path is not None and self._scrubber.isEnabled()
         for shortcut in self._shortcuts:
-            key = shortcut.key()[0].key()
-            shortcut.setEnabled(arrows if key in _ARROW_KEYS else usable)
+            shortcut.setEnabled(usable and key_is_free(shortcut.key()[0].key(), focused))
 
     def close(self):
         """End both threads.  Returns whether they ended in time."""

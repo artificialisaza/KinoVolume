@@ -1,0 +1,245 @@
+"""The controls of a scan, below the 3D view."""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QSlider,
+    QVBoxLayout, QWidget,
+)
+
+from ui.preview.scan_model import DEFAULT_POLICY, MODES, POLICIES, REPEATS
+from ui.widgets.transport_bar import TransportBar
+
+_STEPS = 10  # of the position slider, between two planes
+_BUTTONS = [
+    ("go_in", "Go to the first frame", "Home"),
+    ("previous", "One frame back", "Left"),
+    ("reverse", "Play backwards", ""),
+    ("play", "Play or pause", "Space"),
+    ("next", "One frame on", "Right"),
+    ("go_out", "Go to the last frame", "End"),
+]
+
+
+class ScanPanel(QWidget):
+    """Shows and changes one :class:`~ui.preview.volume_scan.VolumeScan`."""
+
+    locate_clicked = Signal()
+
+    def __init__(self, scan, parent=None):
+        super().__init__(parent)
+        self._scan, self._player = scan, scan.player
+        self._updating = False
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 4, 10, 6)
+        layout.setSpacing(4)
+
+        self.position = self._slider(0, 1, "Position of the travelling frame",
+                                     "Where the frame is; it can also be dragged in the volume")
+        layout.addWidget(self.position)
+
+        row = self._row(layout)
+        self.transport = TransportBar(buttons=_BUTTONS, speeds=False)
+        row.addWidget(self.transport, 1)
+        self.repeat = self._combo(REPEATS, "Repeat", "What happens at the end")
+        self.repeat.setCurrentText(self._player.repeat)
+        row.addWidget(self.repeat)
+        row.addSpacing(8)
+        self.speed = QDoubleSpinBox()
+        self.speed.setRange(0.1, 9999.0)
+        self.speed.setDecimals(1)
+        self.speed.setSuffix(" frames/s")
+        self.speed.setStepType(QDoubleSpinBox.AdaptiveDecimalStepType)
+        self.speed.setKeyboardTracking(False)
+        self.speed.setAccessibleName("Speed of the scan")
+        row.addWidget(self.speed)
+        self.duration = QLabel()
+        self.duration.setMinimumWidth(110)
+        row.addWidget(self.duration)
+
+        self.loading = QLabel()
+        self.loading.setObjectName("infoLabel")
+        self.loading.setToolTip("Until all are read, playing shows fewer of them")
+        self.loading.setVisible(False)
+        row.addWidget(self.loading)
+
+        row = self._row(layout)
+        self.mode = self._combo(MODES, "Look of the scan")
+        for index, text in enumerate(MODES.values()):
+            self.mode.setItemData(index, text, Qt.ToolTipRole)
+        self.mode_box = self._labelled(row, "Look:", self.mode)
+        self.front = self._combo([], "Frames in front", "Frames between you and the moving one")
+        for name, text in POLICIES.items():
+            self.front.addItem(text, name)
+        self.front_box = self._labelled(row, "In front:", self.front)
+        self.ghost = self._slider(0, 100, "Strength of the faint frames",
+                                  "How much all faint frames on one side cover together")
+        self.ghost_box = self._labelled(row, "Faint:", self.ghost)
+        self.surfaces = self._slider(0, 100, "Opacity of the volume around the frame")
+        self.surfaces_box = self._labelled(row, "Volume:", self.surfaces)
+        self.radius = self._slider(1, 2, "Reach in frames", "How many frames the fading takes")
+        self.radius_box = self._labelled(row, "Reach:", self.radius)
+        self.radius_note = QLabel()
+        self.radius_note.setFixedWidth(34)
+        self.radius_box.layout().addWidget(self.radius_note)
+
+        row = self._row(layout)
+        self.fan = self._slider(0, 100, "Fan", "Spread the frames apart around the moving one")
+        self.fan_box = self._labelled(row, "Fan:", self.fan)
+        self.lift = self._slider(0, 100, "Lift", "Pull the moving frame out sideways")
+        self._labelled(row, "Lift:", self.lift)
+        self.pulse = self._slider(0, 100, "Pulse", "A soft wave of opacity that goes along")
+        self.pulse_box = self._labelled(row, "Pulse:", self.pulse)
+        self.outline = QCheckBox("Outline")
+        self.number = QCheckBox("Number")
+        for box in (self.outline, self.number):
+            box.setFocusPolicy(Qt.TabFocus)
+            row.addWidget(box)
+        row.addStretch(1)
+        self.note = QLabel()
+        self.note.setObjectName("infoLabel")
+        self.note.setWordWrap(True)
+        layout.addWidget(self.note)
+        self.locate_button = QPushButton("Locate video…")
+        self.locate_button.clicked.connect(self.locate_clicked)
+        layout.addWidget(self.locate_button, alignment=Qt.AlignLeft)
+        self._show_note("", False)
+
+        self.position.valueChanged.connect(self._on_position)
+        self.transport.pressed.connect(self._on_button)
+        self.repeat.currentTextChanged.connect(self._set(self._player.set_repeat))
+        self.speed.valueChanged.connect(self._set(self._on_speed))
+        self.mode.currentTextChanged.connect(
+            self._set(lambda mode: self._change(mode=mode, front=None)))
+        self.front.currentIndexChanged.connect(
+            self._set(lambda _: self._change(front=self.front.currentData())))
+        for name in ("ghost", "surfaces", "fan", "lift", "pulse"):
+            getattr(self, name).valueChanged.connect(
+                self._set(lambda value, n=name: self._change(**{n: value / 100})))
+        self.radius.valueChanged.connect(self._set(lambda value: self._change(radius=value)))
+        for name in ("outline", "number"):
+            getattr(self, name).toggled.connect(
+                self._set(lambda on, n=name: self._change(**{n: on})))
+        scan.shown.connect(self.refresh)
+        scan.note_changed.connect(self._show_note)
+
+    # --- building ---
+
+    @staticmethod
+    def _row(layout):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        layout.addLayout(row)
+        return row
+
+    @staticmethod
+    def _slider(low, high, name, tip=""):
+        slider = QSlider(Qt.Horizontal)
+        slider.setRange(low, high)
+        slider.setMinimumWidth(50)
+        slider.setAccessibleName(name)
+        slider.setToolTip(tip or name)
+        slider.setFocusPolicy(Qt.TabFocus)  # arrow keys move the frame
+        return slider
+
+    @staticmethod
+    def _combo(items, name, tip=""):
+        combo = QComboBox()
+        combo.addItems(list(items))
+        combo.setAccessibleName(name)
+        combo.setToolTip(tip or name)
+        combo.setFocusPolicy(Qt.NoFocus)  # Space plays
+        return combo
+
+    @staticmethod
+    def _labelled(row, text, widget):
+        """Both in one box, which can be hidden."""
+        box = QWidget()
+        inner = QHBoxLayout(box)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(4)
+        inner.addWidget(QLabel(text))
+        inner.addWidget(widget, 1)
+        row.addWidget(box, 1 if isinstance(widget, QSlider) else 0)
+        return box
+
+    def _set(self, action):
+        """Do *action* only when the user changed something."""
+        def act(value):
+            if not self._updating:
+                action(value)
+        return act
+
+    # --- the scan changed ---
+
+    def refresh(self):
+        """Show everything as it is now."""
+        scan, player, look = self._scan, self._player, self._scan.look
+        film = scan.is_film()
+        self._updating = True
+        steps = _STEPS if not film else 1  # only whole film frames can be shown
+        self.position.setRange(0, (player.n - 1) * steps)
+        self.position.setPageStep(10 * steps)
+        self.position.setValue(round(player.position * steps))
+        self.transport.readout.setText(scan.label())
+        self.transport.set_playing(
+            (-1 if player.backwards else 1) if player.is_playing() else 0)
+        self.repeat.setCurrentText(player.repeat)
+        if not self.speed.hasFocus():
+            self.speed.setValue(player.speed())
+        self.duration.setText(f"crosses in {player.seconds:.1f} s")
+        loading = scan.loading()
+        self.loading.setVisible(loading is not None)
+        if loading is not None:
+            self.loading.setText("Loading {}/{}".format(*loading))
+        self.mode.setCurrentText(look.mode)
+        self.front.setCurrentIndex(self.front.findData(look.policy()))
+        self.front_box.setEnabled(look.mode in DEFAULT_POLICY)
+        self.ghost_box.setEnabled(look.mode in DEFAULT_POLICY)
+        self.radius_box.setEnabled(look.mode in ("Falloff", "Trail"))
+        self.radius.setRange(1, max(1, player.n - 1))
+        self.radius.setValue(round(look.radius))
+        self.radius_note.setText(str(round(look.radius)))
+        for name in ("ghost", "surfaces", "fan", "lift", "pulse"):
+            getattr(self, name).setValue(round(getattr(look, name) * 100))
+        self.outline.setChecked(look.outline)
+        self.number.setChecked(look.number)
+        for box in (self.mode_box, self.front_box, self.ghost_box, self.radius_box,
+                    self.fan_box, self.pulse_box):
+            if box.isHidden() != film:
+                box.setHidden(film)
+        if self.surfaces_box.isHidden() == film:
+            self.surfaces_box.setHidden(not film)
+        self._updating = False
+
+    def _show_note(self, text, can_locate):
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
+        self.locate_button.setVisible(can_locate)
+
+    # --- the user changed something ---
+
+    def _on_position(self, value):
+        if not self._updating:
+            self._player.go_to(value / (1 if self._scan.is_film() else _STEPS))
+
+    def _on_button(self, name):
+        player = self._player
+        if name == "play":
+            player.toggle()
+        elif name == "reverse":
+            if player.is_playing() and player.backwards:
+                player.pause()
+            else:
+                player.play(backwards=True)
+        elif name in ("previous", "next"):
+            player.step(1 if name == "next" else -1)
+        else:
+            player.go_to(0 if name == "go_in" else player.n - 1)
+
+    def _on_speed(self, speed):
+        self._player.set_speed(speed)
+        self.duration.setText(f"crosses in {self._player.seconds:.1f} s")
+
+    def _change(self, **changes):
+        self._scan.update_look(**changes)
+        self.refresh()

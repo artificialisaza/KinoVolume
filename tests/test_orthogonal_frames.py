@@ -329,7 +329,7 @@ def test_without_the_film_saved_frames_still_work(window, numbered_video, monkey
     assert not strip.locate_button.isHidden()
     strip.count_slider.setValue(9)
     assert strip.track.frames() == [55]  # nothing else can be shown
-    monkeypatch.setattr("ui.preview.orthogonal_frames.QFileDialog.getOpenFileName",
+    monkeypatch.setattr("ui.locate_video.QFileDialog.getOpenFileName",
                         lambda *args: (hidden, ""))
     strip.locate_button.click()
     assert strip.locate_button.isHidden()

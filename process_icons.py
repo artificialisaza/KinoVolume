@@ -69,3 +69,15 @@ for line in ([*top, top[0]], [(20, 38), (20, 88), (64, 114), (108, 88), (108, 38
     pen.line(line, fill=(224, 224, 224, 255), width=8, joint="curve")
 big.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "views.png"))
 print("  saved resources/icons/views.png")
+
+# Scan icon: a stack of planes with one of them solid
+S = 8  # drawn larger, for smooth edges
+scan = Image.new("RGBA", (32 * S, 32 * S), (0, 0, 0, 0))
+draw = ImageDraw.Draw(scan)
+for x, alpha in (3, 0), (11, 255), (19, 0):
+    corners = [(x * S, 9 * S), ((x + 9) * S, 3 * S), ((x + 9) * S, 23 * S), (x * S, 29 * S)]
+    if alpha:
+        draw.polygon(corners, fill=(224, 224, 224, alpha))
+    draw.line(corners + corners[:2], fill=(224, 224, 224, 255), width=2 * S, joint="curve")
+scan.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "scan.png"))
+print("  saved resources/icons/scan.png")

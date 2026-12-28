@@ -155,6 +155,32 @@ def point_under(pose, x, y, viewport):
         (x - width / 2) * right + (height / 2 - y) * up) * size
 
 
+def project(pose, points, viewport):
+    """Pixel of each point, and how far it is in front of the camera.
+
+    Points with a distance of 0 or less can't be seen; their pixels mean nothing.
+    """
+    right, up, back = pose.axes()
+    width, height = viewport
+    offset = np.atleast_2d(np.asarray(points, float)) - np.asarray(pose.focal)
+    away = pose.distance - offset @ back
+    scale = np.full(len(offset), pose.distance) if pose.parallel else np.where(
+        np.abs(away) < 1e-9, 1e-9, away)
+    pixels = height / 2 / np.tan(np.radians(pose.view_angle) / 2) / scale
+    return np.column_stack([width / 2 + offset @ right * pixels,
+                            height / 2 - offset @ up * pixels]), away
+
+
+def ray(pose, x, y, viewport):
+    """A start and direction of the line of sight through pixel (x, y)."""
+    under = point_under(pose, x, y, viewport)
+    if pose.parallel:
+        back = pose.axes()[2]
+        return under + back * pose.distance, -back
+    start = np.asarray(pose.position)
+    return start, under - start
+
+
 def straighten(pose):
     """The nearest view along an axis, level, from the same distance."""
     yaw, pitch, _ = angles(pose)

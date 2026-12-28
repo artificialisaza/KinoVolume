@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 011.
+> Read this first. Last checked against the code: 2026-12-28, plan 012.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
@@ -54,6 +54,10 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/camera_controller.py` | the only thing that moves the 3D camera: smoothing, views, spin |
 | `ui/preview/navigation.py` | mouse, wheel and trackpad over the 3D view; nothing reaches VTK |
 | `ui/preview/clipping.py` | cutting the 3D view open with planes on the mappers |
+| `ui/preview/scan_model.py` | what a scan shows at a position, and where it is at a time; no Qt or VTK |
+| `ui/preview/volume_scan.py` | joins a scan's player, marks, film, dragging and keys; the 3D view asks it |
+| `ui/preview/scan_player.py`, `scan_film.py`, `scan_marks.py`, `scan_drag.py`, `scan_panel.py` | its clock; film frames; outline, number and handle; dragging; controls |
+| `ui/locate_video.py` | asks for a missing film |
 | `ui/widgets/view_panels.py` | the Views, Spin and Cut open panels |
 | `ui/preview/frame_strip.py` | the strip that chooses whole frames for the orthogonal view |
 | `ui/preview/frame_planes.py` | those frames as planes; outline and number until the picture is there |
@@ -121,6 +125,17 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   late. A new actor that skips this stays whole.
 - `begin_scene` clears spin, clip, wireframe and inverted time; `_redraw` keeps the pose.
 
+## Scan
+
+- `scan_opacities` is the only place for new looks. Everything follows from a position,
+  and the position from a time (`ScanPlayer.set_time`), so a moment always looks the same.
+- "Faint" is what a whole group of planes covers together, not each plane.
+- A scan sorts the planes and uses SSAA in 16-bit colours: peeling has too few layers, and
+  8 bits lose planes under about 1%. Without a scan, nothing about rendering changes.
+- Void, cylinder and orthogonal results have no frames inside. Theirs comes from the film,
+  cut to `result["crop"]`; `FilmPart` says how. The label names the picture on screen.
+- Scans end with `begin_scene` and never reach an export.
+
 ## Threads and the interface
 
 A worker that often calls something that briefly releases Python's lock (a Qt signal is
@@ -169,6 +184,7 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 | Draw them at 1600x1000 and read the picture back | 13 / 37 / 62 ms |
 | Whole benchmark film (600 frames 1080p): most modes / Fill / oblique | about 2 / 7 / 3 s; peak 345-541 MB |
 | PNG of a 1080p frame, level 6 / 3 / 1 | 152 ms, 2.85 MB / 101 ms, 2.91 MB / 77 ms, 4.43 MB |
+| One scan tick, 120 planes from 1080p, view 1920x1064 | median 4-22 ms, by look; the slowest 5% of the heaviest looks 26-44 ms |
 | Largest texture | 16384 px |
 | `cv2.VideoWriter` with `avc1` | works; no ffmpeg on this Mac |
 

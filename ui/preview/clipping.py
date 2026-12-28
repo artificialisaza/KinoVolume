@@ -19,6 +19,9 @@ class Clipping:
 
     def __init__(self):
         self._planes = vtkPlane(), vtkPlane()
+        self._half = vtkPlane()  # of the planes that a scan cuts in half
+        # Opens the side that the three-quarter view looks at
+        self._half.SetNormal(-1.0, 0.0, 0.0)
         self.reset()
 
     def reset(self):
@@ -46,18 +49,27 @@ class Clipping:
                     (point(self.position + half), tuple(-normal))]
         return [(point(self.position), tuple(-normal if self.flip else normal))]
 
-    def apply(self, actors, dims):
-        """Cut exactly *actors*; calling it again changes nothing."""
+    def apply(self, actors, dims, halved=()):
+        """Cut exactly *actors*; calling it again changes nothing.
+
+        Those in the set *halved* also lose half of their width, whether the
+        volume is cut open or not.
+        """
         cuts = self.cuts(dims) if self.on and dims is not None else []
         for plane, (origin, normal) in zip(self._planes, cuts):
             plane.SetOrigin(origin)
             plane.SetNormal(normal)
+        if halved:
+            self._half.SetOrigin(dims[0] / 2, 0.0, 0.0)
+        plain = list(self._planes[:len(cuts)])
         for actor in actors:
             if not isinstance(actor, vtkActor):
                 continue  # labels stay whole
+            wanted = plain + [self._half] if actor in halved else plain
             mapper = actor.GetMapper()
             planes = mapper.GetClippingPlanes()
-            if (planes.GetNumberOfItems() if planes else 0) != len(cuts):
+            now = [planes.GetItem(i) for i in range(planes.GetNumberOfItems())] if planes else []
+            if now != wanted:
                 mapper.RemoveAllClippingPlanes()
-                for plane in self._planes[:len(cuts)]:
+                for plane in wanted:
                     mapper.AddClippingPlane(plane)
