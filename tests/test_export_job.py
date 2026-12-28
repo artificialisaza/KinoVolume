@@ -55,17 +55,18 @@ def _slow(progress, seconds=1.0):
 
 # --- the queue ---------------------------------------------------------------
 
-def test_the_interface_keeps_running(qapp):
+@pytest.mark.parametrize("seconds", [0.3, 1.0])  # reports every 3 and 10 ms
+def test_the_interface_keeps_running(qapp, seconds):
     queue, moments, saved = ExportQueue(), [], []
     timer = QTimer()
     timer.setInterval(20)
     timer.timeout.connect(lambda: moments.append(time.monotonic()))
     timer.start()
-    queue.add("GLB", _slow, saved=saved.append)
+    queue.add("GLB", lambda progress: _slow(progress, seconds), saved=saved.append)
     wait(lambda: not queue.is_busy())
     timer.stop()
     assert saved == ["path"]
-    assert len(moments) > 10
+    assert len(moments) > 20 * seconds
     assert max(np.diff(moments)) < 0.2
 
 

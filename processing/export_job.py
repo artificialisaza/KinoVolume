@@ -1,12 +1,16 @@
 """Runs exports one after another in the background."""
 
 import logging
+import time
 
 from PySide6.QtCore import QObject, QThread, Signal
 
 from export.export_result import Cancelled
 
 logger = logging.getLogger(__name__)
+
+_REPORT_EVERY = 0.05  # seconds
+_REST = 0.001
 
 
 class ExportJob(QThread):
@@ -27,6 +31,7 @@ class ExportJob(QThread):
         self._work = work
         self._stop = False
         self._percent = -1
+        self._reported = -_REPORT_EVERY
 
     def cancel(self):
         """Stop at the next step; nothing half-written stays behind."""
@@ -36,9 +41,16 @@ class ExportJob(QThread):
         if self._stop:
             raise Cancelled
         percent = 100 * done // max(1, total)
+        now = time.monotonic()
+        if now - self._reported < _REPORT_EVERY and percent < 100:
+            return
+        self._reported = now
         if percent != self._percent:
             self._percent = percent
             self.progress.emit(percent)
+        # Emitting lets go of Python's lock and takes it back at once, which
+        # can leave the interface waiting for seconds.  Really step aside.
+        time.sleep(_REST)
 
     def run(self):
         try:
