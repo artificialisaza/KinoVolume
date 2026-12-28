@@ -89,7 +89,7 @@ def angles(pose):
     return float(yaw), float(pitch), float(roll)
 
 
-def _shortest(degrees):
+def shortest(degrees):
     """The same turn, between -180 and 180."""
     return (degrees + 180.0) % 360.0 - 180.0
 
@@ -137,6 +137,14 @@ def pan(pose, dx, dy, viewport):
     right, up, _ = pose.axes()
     size = 2 * pose.parallel_scale / max(1, viewport[1])
     return move_focal(pose, np.asarray(pose.focal) + (dy * up - dx * right) * size)
+
+
+def widen(pose, factor):
+    """See *factor* times as much from the same place, through another lens."""
+    if factor == 1:
+        return pose
+    half = np.tan(np.radians(pose.view_angle) / 2) * factor
+    return replace(pose, view_angle=float(np.degrees(2 * np.arctan(half))))
 
 
 def move_focal(pose, focal):
@@ -228,16 +236,19 @@ def linear(t):
 
 
 def _between(a, b, t, axes):
-    """Distance in equal steps of size, and the focal point along with it.
+    """Size of the picture in equal steps, and the focal point along with it.
 
-    Tying the two together keeps the point still that a zoom goes towards.
+    Tying the two together keeps the point still that a zoom goes towards.  The
+    size counts, not the distance: when the lens changes too, what is at the
+    focal point then changes evenly, or not at all.
     """
-    near, far = a.distance, b.distance
-    distance = near * (far / near) ** t
-    share = (distance - near) / (far - near) if abs(far / near - 1) > 1e-6 else t
+    near, far = a.parallel_scale, b.parallel_scale
+    size = near * (far / near) ** t
+    share = (size - near) / (far - near) if abs(far / near - 1) > 1e-6 else t
     focal = np.asarray(a.focal) + np.subtract(b.focal, a.focal) * share
-    like = replace(b if t > 0.5 else a, view_angle=a.view_angle + (b.view_angle - a.view_angle) * t)
-    return _pose(like, focal, axes, distance)
+    angle = a.view_angle + (b.view_angle - a.view_angle) * t
+    like = replace(b if t > 0.5 else a, view_angle=angle)
+    return _pose(like, focal, axes, size / np.tan(np.radians(angle) / 2))
 
 
 def interpolate(a, b, t, easing=ease):
@@ -248,7 +259,7 @@ def interpolate(a, b, t, easing=ease):
         return b
     t = easing(t)
     first, last = angles(a), angles(b)
-    now = [f + _shortest(l - f) * t for f, l in zip(first, last)]
+    now = [f + shortest(l - f) * t for f, l in zip(first, last)]
     return _between(a, b, t, from_angles((0, 0, 0), 1, *now).axes())
 
 
