@@ -31,6 +31,10 @@ class TestWindow:
         order = Window.of(0, count).order()
         assert sorted(order) == list(range(count))
 
+    def test_long_stretch_begins_with_an_overview(self):
+        order = Window.of(0, 100_000).order()
+        assert order[:3] == [0, 16, 32] and sorted(order) == list(range(1000))
+
     def test_empty(self):
         with pytest.raises(LabError):
             Window.of(5, 5)

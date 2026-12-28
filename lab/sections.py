@@ -16,6 +16,7 @@ from lab import LabError
 MAX_LAYERS = 1000           # about as many as a slice has pixels on screen
 WIDTH = 240                 # of the small pictures
 _COARSE = 16                # the first round takes every so many layers
+_JUMP_FROM = 4              # frames per layer
 
 
 @dataclass(frozen=True)
@@ -49,14 +50,14 @@ class Window:
         return min(max((frame - self.start) // self.step, 0), self.layers - 1)
 
     def order(self):
-        """Every layer once: first an even selection, then the rest in order.
+        """Every layer once: in a long stretch first an even selection, then the rest.
 
-        The selection gives an overview of the whole at once; reading on in order is
-        much faster than jumping.
+        The selection gives an overview of the whole at once.  Reading on in order is
+        much faster than jumping, so a short stretch is simply read through.
         """
-        first = range(0, self.layers, _COARSE)
-        if self.layers <= 2 * _COARSE:
+        if self.step < _JUMP_FROM or self.layers <= 2 * _COARSE:
             return list(range(self.layers))
+        first = range(0, self.layers, _COARSE)
         return [*first, *(layer for layer in range(self.layers) if layer % _COARSE)]
 
 

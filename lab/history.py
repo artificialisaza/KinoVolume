@@ -103,6 +103,16 @@ class History:
             self._do(Edit(before, before.changed(**values)))
         return self.project.find(item_id)
 
+    def complete(self, item_id, **values):
+        """Fill in what follows from an item, such as the value of a measurement.
+
+        That isn't a change of the user's, so there is no step to undo; undoing the
+        change that made it necessary brings the old value back.
+        """
+        item = self._item(item_id)
+        self.project.collection(item)[item_id] = item.changed(modified=item.modified, **values)
+        self._tell()
+
     def delete(self, *item_ids, text="Delete"):
         """Take items out, with everything that can't be without them.
 
@@ -219,6 +229,10 @@ class History:
     def mark_saved(self):
         self._saved = self._done[-1] if self._done else None
         self._lost_saved = False
+
+    def lose_saved(self):
+        """What the project holds now is in no file, for example after a recovery."""
+        self._lost_saved = True
 
     def has_changes(self):
         """Whether the project differs from the file."""
