@@ -123,6 +123,25 @@ class TestFinding:
         assert any(abs(frame - flash) <= 1 for frame in with_flash)
         assert not any(abs(cut.frame - flash) <= 1 for cut in find_cuts(features))
 
+    def test_a_cut_with_one_frame_that_mixes_both_shots(self, tmp_path):
+        pictures, cuts = [], []
+        for number, length in enumerate((30, 26, 34, 22)):
+            shot = list(scene(number, length, speed=3.0))
+            if pictures:
+                cuts.append(len(pictures))
+                shot[0] = cv2.addWeighted(pictures[-1], 0.5, shot[0], 0.5, 0)
+            pictures += shot
+        path = write_film(tmp_path / "blended.mp4", pictures)
+        found = [cut.frame for cut in find_cuts(
+            analyse(path, describe_film(path), FeatureCache()))]
+        assert len(found) == len(cuts) and matches(found, cuts) == len(cuts)
+
+    @pytest.mark.parametrize("across, found", [(0.2, 1), (0.15, 0)])
+    def test_two_changes_are_one_cut_only_if_they_add_up(self, across, found):
+        features = made({500: 0.1, 501: 0.1}, base=0.02)        # some movement around it
+        features.values["change_2"][501] = across
+        assert len(find_cuts(features)) == found
+
     def test_an_old_print_that_flickers(self, tmp_path):
         rng = np.random.default_rng(5)
         pictures, cuts = [], []
@@ -195,7 +214,7 @@ class TestDetecting:
         history = film_history()
         detect(history, "A", made(CUTS), Detection(sensitivity=60))
         record = detection_record(history.project, "A")
-        assert record["method"] == "shots/1"
+        assert record["method"] == "shots/2"
         assert record["settings"]["sensitivity"] == 60
         assert record["features"]["version"] == 1
 

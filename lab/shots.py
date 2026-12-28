@@ -13,9 +13,10 @@ import numpy as np
 from lab import LabError
 from lab.model import Shot
 
-METHOD = "shots/1"              # raise the number when the method or a default changes
+METHOD = "shots/2"              # raise the number when the method or a default changes
 _SETTING = "detection"          # in the project's analysis settings: film -> record
 _NEAR = {"cut": 2, "fade": 12}  # frames within which two finds are the same one
+_STRAIGHT = 0.95                # see _join_blends
 _NEW_SHOT = {"label": "", "note": "", "tags": ()}
 
 
@@ -75,6 +76,7 @@ def _hard_cuts(change, values, start, end, settings):
     scores[0] = 0.0             # compares with a frame that wasn't analysed
     if settings.ignore_flashes:
         _calm_flashes(scores, values, start, settings)
+    _join_blends(scores, values, start, settings)
     ratio = scores / np.maximum(_neighbours(scores, settings.window), 1e-3)
     found = []
     for index in np.flatnonzero((ratio >= settings.ratio) & (scores >= settings.least)):
@@ -111,6 +113,29 @@ def _calm_flashes(scores, values, start, settings):
         flash = (peaks >= settings.least) & (across[back - 1:] < peaks / settings.ratio)
         for first in np.flatnonzero(flash):
             scores[first:first + back] = across[first + back - 1]
+
+
+def _join_blends(scores, values, start, settings):
+    """Give a cut that is spread over two frames to one of them.
+
+    Films that were converted to another frame rate often have a frame at a cut that
+    mixes both shots.  It lies on the straight way from one picture to the other, so its
+    two changes add up to the change across both.  Movement takes detours, and a flash
+    comes back.  Each of the two also has to stand out as a cut does.
+    """
+    across = np.nan_to_num(values["change_2"][start:start + len(scores)])
+    padded = np.pad(scores, settings.window)
+    for index in range(1, len(scores) - 1):
+        first, second = scores[index], scores[index + 1]
+        if (min(first, second) < settings.least
+                or across[index + 1] < _STRAIGHT * (first + second)):
+            continue
+        near = np.concatenate((padded[index:index + settings.window],
+                               padded[index + settings.window + 2:][:settings.window]))
+        if min(first, second) < settings.ratio * near.mean():
+            continue
+        peak, other = (index, index + 1) if first >= second else (index + 1, index)
+        scores[peak], scores[other] = across[index + 1], near.mean()
 
 
 def _fades(values, cuts, start, end, settings):

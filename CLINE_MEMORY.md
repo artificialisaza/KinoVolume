@@ -179,6 +179,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - A cut belongs to the shot that begins with it. What the researcher made, moved or
   confirmed (`origin="manual"`), and shots with a note, tag or theme, survive a new
   detection. Dissolves, wipes and fades to white aren't found.
+- `_join_blends` counts a cut with one mixed frame as one. Its limit 0.95 is tight on
+  purpose: with 0.8 a five-minute stretch of a real film got 163 extra cuts from movement.
+  Try a new rule on real films, not only on the made ones of the tests.
 - Close the generator of `VideoSource.get_frame_range`: an open one keeps the film locked.
 - Paths of films stay in the settings of this computer (`lab_films`), never in the file.
 

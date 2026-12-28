@@ -618,7 +618,7 @@ The Lab is a third tab beside Mask Selection and the previews. It is for studyin
 
 **Look.** One stretch of film is shown as a frame, two slices through time and a 3D volume. All share one crosshair: click anywhere and the others follow. The timeline below holds shots, your tracks and your groups.
 
-**Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: on a five-minute stretch of *Night of the Living Dead* about 97 of 100 found cuts were right and about 95 of 100 real ones were found, but that is one film. Cuts you correct or confirm survive a new analysis.
+**Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: judged by eye, about 97 of 100 found cuts were right and about 95 of 100 real ones were found on a five-minute stretch of *Night of the Living Dead*, and about 93 and 95 of 100 on *Design for Dreaming*, both films the method was adjusted on. Very fast montage is much harder: in one of the quickest passages of *Man with a Movie Camera* only 20 of 34 cuts were found. Dissolves, wipes, fades to white and shots under four frames have to be added by hand. Cuts you correct or confirm survive a new analysis.
 
 **Label and measure.** Make tracks with your own words and give each a colour and a key. Measure points, lines, angles, regions, time spans and the speed of a movement. A group collects similar sections of several films, highlights them everywhere and shows them side by side at the same time scale.
 
