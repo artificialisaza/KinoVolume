@@ -423,126 +423,49 @@ class SlitscanProcessor(BaseProcessor):
         Y = np.clip(Y, 0, fh - 1).astype(np.float32)
         T = np.clip(T, initial, last).astype(np.float64)
 
-        # Process row-by-row in batches, grouping pixels by frame index
-        # for efficient frame caching and vectorised spatial sampling.
-        batch_rows = max(1, min(64, out_h))
-        frame_cache = {}
-        max_cache = 60
+        # One pass through the film, in its own order.  Every pixel mixes two
+        # neighbouring frames, so sorting the pixels by the first of them puts
+        # everything that a frame contributes to in two runs of that order.
+        X, Y, T = X.ravel(), Y.ravel(), T.ravel()
+        first = np.floor(T).astype(np.int32)
+        share = (T - first).astype(np.float32)
+        del T
+        share[(share < 0.001) | (first >= last)] = 0  # needs one frame only
+        order = np.argsort(first, kind="stable")
+        begin, end = int(first[order[0]]), int(first[order[-1]])
+        starts = np.searchsorted(first[order], np.arange(begin, end + 3))
+        colours = np.zeros((first.size, 3), dtype=np.float32)
+        del first
 
-        for row_start in range(0, out_h, batch_rows):
+        def add(frame, pixels, weight):
+            """Add what *frame* shows at *pixels*, interpolated between its own."""
+            x, y = X[pixels], Y[pixels]
+            x0, y0 = np.floor(x).astype(np.intp), np.floor(y).astype(np.intp)
+            x1, y1 = np.minimum(x0 + 1, fw - 1), np.minimum(y0 + 1, fh - 1)
+            dx, dy = (x - x0).astype(np.float32)[:, None], (y - y0).astype(np.float32)[:, None]
+            colours[pixels] += (
+                frame[y0, x0].astype(np.float32) * (1 - dx) * (1 - dy)
+                + frame[y0, x1].astype(np.float32) * dx * (1 - dy)
+                + frame[y1, x0].astype(np.float32) * (1 - dx) * dy
+                + frame[y1, x1].astype(np.float32) * dx * dy) * weight[:, None]
+
+        steps = min(end + 1, last) - begin + 1
+        for index, frame in video_src.get_frame_range(begin, min(end + 1, last)):
             if self.is_cancelled():
                 self.cancelled.emit()
                 return
-            row_end = min(row_start + batch_rows, out_h)
+            at = index - begin
+            own = order[starts[at]:starts[at + 1]]
+            before = order[starts[at - 1]:starts[at]] if at else own[:0]
+            before = before[share[before] > 0]
+            for pixels, weight in ((own, 1 - share[own]), (before, share[before])):
+                for part in range(0, len(pixels), 1 << 18):  # little memory at a time
+                    chosen = slice(part, part + (1 << 18))
+                    add(frame, pixels[chosen], weight[chosen])
+            self.progress.emit(at + 1, steps)
 
-            batch_X = X[row_start:row_end, :].ravel()
-            batch_Y = Y[row_start:row_end, :].ravel()
-            batch_T = T[row_start:row_end, :].ravel()
-
-            # Floor and ceil frame indices
-            t_floor = np.floor(batch_T).astype(np.int64)
-            t_ceil = np.minimum(t_floor + 1, last)
-            t_frac = (batch_T - t_floor).astype(np.float32)
-
-            # Get unique frame indices needed for this batch
-            unique_frames = np.unique(np.concatenate([t_floor, t_ceil]))
-
-            # Load needed frames into cache
-            for fi in unique_frames:
-                fi_int = int(fi)
-                if fi_int not in frame_cache:
-                    fd = video_src.get_frame(fi_int)
-                    if fd is not None:
-                        frame_cache[fi_int] = fd
-                    # Evict oldest if cache too large
-                    if len(frame_cache) > max_cache:
-                        oldest = min(frame_cache.keys())
-                        del frame_cache[oldest]
-
-            # Vectorised bilinear spatial sampling
-            n_pixels = len(batch_X)
-            result_pixels = np.zeros((n_pixels, 3), dtype=np.float32)
-
-            # Spatial interpolation coordinates
-            x0 = np.floor(batch_X).astype(np.intp)
-            y0 = np.floor(batch_Y).astype(np.intp)
-            x1 = np.minimum(x0 + 1, fw - 1)
-            y1 = np.minimum(y0 + 1, fh - 1)
-            dx = (batch_X - x0).astype(np.float32)
-            dy = (batch_Y - y0).astype(np.float32)
-
-            # Sample from floor frames
-            for fi in np.unique(t_floor):
-                fi_int = int(fi)
-                frame = frame_cache.get(fi_int)
-                if frame is None:
-                    continue
-                mask = t_floor == fi
-                idx = np.where(mask)[0]
-                if len(idx) == 0:
-                    continue
-
-                lx0 = x0[idx]
-                ly0 = y0[idx]
-                lx1 = x1[idx]
-                ly1 = y1[idx]
-                ldx = dx[idx, None]
-                ldy = dy[idx, None]
-
-                val = (
-                    frame[ly0, lx0].astype(np.float32) * (1 - ldx) * (1 - ldy)
-                    + frame[ly0, lx1].astype(np.float32) * ldx * (1 - ldy)
-                    + frame[ly1, lx0].astype(np.float32) * (1 - ldx) * ldy
-                    + frame[ly1, lx1].astype(np.float32) * ldx * ldy
-                )
-
-                frac = t_frac[idx]
-                # Where frac is ~0 or floor==ceil, just use this frame
-                no_interp = (frac < 0.001) | (t_floor[idx] == t_ceil[idx])
-                result_pixels[idx[no_interp]] = val[no_interp]
-
-                # Where temporal interpolation is needed, store floor contribution
-                interp_mask = ~no_interp
-                if np.any(interp_mask):
-                    interp_idx = idx[interp_mask]
-                    result_pixels[interp_idx] = val[interp_mask] * (1 - frac[interp_mask, None])
-
-            # Sample from ceil frames (only where temporal interpolation needed)
-            needs_interp = (t_frac >= 0.001) & (t_floor != t_ceil)
-            for fi in np.unique(t_ceil[needs_interp]):
-                fi_int = int(fi)
-                frame = frame_cache.get(fi_int)
-                if frame is None:
-                    continue
-                mask = (t_ceil == fi) & needs_interp
-                idx = np.where(mask)[0]
-                if len(idx) == 0:
-                    continue
-
-                lx0 = x0[idx]
-                ly0 = y0[idx]
-                lx1 = x1[idx]
-                ly1 = y1[idx]
-                ldx = dx[idx, None]
-                ldy = dy[idx, None]
-
-                val = (
-                    frame[ly0, lx0].astype(np.float32) * (1 - ldx) * (1 - ldy)
-                    + frame[ly0, lx1].astype(np.float32) * ldx * (1 - ldy)
-                    + frame[ly1, lx0].astype(np.float32) * (1 - ldx) * ldy
-                    + frame[ly1, lx1].astype(np.float32) * ldx * ldy
-                )
-
-                frac = t_frac[idx]
-                result_pixels[idx] += val * frac[:, None]
-
-            # Write batch to output
-            batch_h = row_end - row_start
-            output[row_start:row_end, :, :] = np.clip(
-                result_pixels.reshape(batch_h, out_w, 3), 0, 255
-            ).astype(np.uint8)
-
-            self.progress.emit(row_end, out_h)
+        for row in range(out_h):
+            output[row] = np.clip(colours[row * out_w:(row + 1) * out_w], 0, 255)
 
         # Save output image
         fmt = s.image_format

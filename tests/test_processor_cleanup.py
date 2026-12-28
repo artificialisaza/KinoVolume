@@ -199,3 +199,51 @@ def test_the_disk_estimate_is_close(window, settings):
     folder = os.path.join(window.state.output_dir, "frames")
     real = sum(entry.stat().st_size for entry in os.scandir(folder))
     assert estimate == pytest.approx(real, rel=0.15)
+
+
+# --- oblique cuts ------------------------------------------------------------
+
+def _oblique(tmp_path, video, points, size, last=119):
+    from models.project_state import ProjectState
+    state = ProjectState()
+    state.video_source = VideoSource(str(video))
+    state.initial_frame, state.last_frame, state.sampling_rate = 0, last, 1
+    state.current_mode = "Slit-scan"
+    state.slitscan_mask_type = "Oblique"
+    state.slitscan_oblique_points = points
+    state.slitscan_oblique_output_w, state.slitscan_oblique_output_h = size
+    from PySide6.QtCore import Qt
+    results, errors = [], []
+    processor = processor_for(state)(state, str(tmp_path))
+    processor.finished.connect(results.append, Qt.DirectConnection)
+    processor.error.connect(errors.append, Qt.DirectConnection)
+    processor.run()
+    assert errors == []
+    return cv2.imread(results[0]["image_path"])
+
+
+@pytest.mark.parametrize("across", [True, False])
+def test_an_oblique_cut_through_all_frames_has_no_holes(
+        numbered_video, tmp_path, monkeypatch, across):
+    """Time runs through 120 frames within every row, or down the picture."""
+    def grey(self, start, end, step=1):
+        for index in range(start, end + 1, step):
+            yield index, np.full((180, 320, 3), 40 + index, np.uint8)
+    monkeypatch.setattr(VideoSource, "get_frame_range", grey)
+    x, y = 300, 170
+    points = ([(0, y, 0), (x, y, 119), (x, 60, 119), (0, 60, 0)] if across
+              else [(0, y, 0), (x, y, 0), (x, 60, 119), (0, 60, 119)])
+    picture = _oblique(tmp_path, numbered_video, points, (240, 200))
+    assert picture.min() >= 39
+
+
+def test_an_oblique_cut_mixes_neighbouring_frames(tmp_path, monkeypatch, numbered_video):
+    """Halfway between two frames, a pixel is halfway between their colours."""
+    def grey(self, start, end, step=1):
+        for index in range(start, end + 1, step):
+            yield index, np.full((180, 320, 3), index * 2, np.uint8)
+    monkeypatch.setattr(VideoSource, "get_frame_range", grey)
+    points = [(0, 0, 0), (100, 0, 100), (100, 100, 100), (0, 100, 0)]
+    picture = _oblique(tmp_path, numbered_video, points, (201, 4))
+    wanted = np.linspace(0, 200, 201)
+    assert np.abs(picture[0, :, 0] - wanted).max() <= 1
