@@ -9,7 +9,7 @@ from PySide6.QtGui import QMouseEvent
 from models.result import (
     result_kind, result_mode, result_views, scene_id, tag_result,
 )
-from tests.conftest import show_fill
+from tests.conftest import finish_exports, show_fill
 
 MODES = ["Cuboid", "Cylinder", "Rings", "Slice", "Slit-scan", "Slit-tear"]
 
@@ -112,7 +112,7 @@ def test_buttons_follow_the_result_not_the_sidebar(window, shown):
 
 
 def test_generation_is_tagged_with_the_mode_that_started_it(window, shown, monkeypatch):
-    monkeypatch.setattr(window, "_export_cylinder_mesh", lambda result: None)
+    monkeypatch.setattr(window, "_export_mesh", lambda result: None)
     window._generating_mode = "Cylinder"
     window.state.current_mode = "Cuboid"
     window._on_generation_finished(RESULTS["cylinder"][1])
@@ -128,7 +128,7 @@ def test_pdf_uses_the_result(window, monkeypatch, tmp_path, kind, exporter):
     for name in ("export_cuboid_pdf", "export_cylinder_pdf"):
         monkeypatch.setattr(f"export.unfold_exporter.{name}",
                             lambda *a, _n=name, **k: calls.append(_n))
-    monkeypatch.setattr("PySide6.QtWidgets.QMessageBox.information", lambda *a: None)
+    monkeypatch.setattr(window, "_report_export_done", lambda path: None)
     face = tmp_path / "face.png"
     Image.fromarray(np.zeros((4, 4, 3), np.uint8)).save(face)
     mode, result = RESULTS[kind]
@@ -137,6 +137,7 @@ def test_pdf_uses_the_result(window, monkeypatch, tmp_path, kind, exporter):
     window._last_result = tag_result(result, mode)
     window.state.current_mode = "Cylinder" if mode == "Cuboid" else "Cuboid"
     window._on_export_pdf()
+    finish_exports(window)
     assert calls == [exporter]
 
 

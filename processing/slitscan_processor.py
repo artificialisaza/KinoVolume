@@ -143,68 +143,11 @@ class SlitscanProcessor(BaseProcessor):
             pos = start_pos + t_frac * (end_pos - start_pos)
             positions.append(int(round(pos)))
 
-        # Pre-allocate output
-        total_pixels = out_w * out_h
-        use_memmap = total_pixels > 200_000_000
-        out_path_tmp = None
-        if use_memmap:
-            import tempfile
-            tmp = tempfile.NamedTemporaryFile(suffix=".dat", delete=False)
-            out_path_tmp = tmp.name
-            tmp.close()
-            output = np.memmap(out_path_tmp, dtype=np.uint8, mode="w+",
-                               shape=(out_h, out_w, 3))
-        else:
-            output = np.zeros((out_h, out_w, 3), dtype=np.uint8)
-
-        # Read frames sequentially using the sampling step — much faster
-        # than seeking per frame for compressed codecs (H.264/H.265).
-        # We read all sampled frames into a cache, then write columns.
-        needed_indices = set(frame_indices)
-        frame_cache = {}
-        read_count = 0
-        total_to_read = len(needed_indices)
-        for f_idx, frame_data in video_src.get_frame_range(
-            initial, last, sampling
-        ):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-            if f_idx in needed_indices:
-                frame_cache[f_idx] = frame_data
-                read_count += 1
-                # Emit progress during the reading phase so the user
-                # sees activity instead of a frozen 0% bar.
-                self.progress.emit(read_count, total_to_read + num_cols)
-
-        count = 0
-        for col, f_idx in enumerate(frame_indices):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-
-            fd = frame_cache.get(f_idx)
-            if fd is None:
-                continue
-            pos = positions[col]
-
-            if is_vertical:
-                strip = fd[mask_y1:mask_y2, pos:pos + slit_w, :]
-                if strip.size > 0:
-                    output[:, col * slit_w:(col + 1) * slit_w, :] = strip
-            else:
-                strip = fd[pos:pos + slit_w, mask_x1:mask_x2, :]
-                if strip.size > 0:
-                    output[col * slit_w:(col + 1) * slit_w, :, :] = strip
-
-            count += 1
-            self.progress.emit(total_to_read + count, total_to_read + num_cols)
-
-        if count == 0:
-            self.error.emit("No frames were processed.")
-            self._cleanup(output, use_memmap, out_path_tmp)
+        output = self._output_array(out_h, out_w)
+        count = self._read_strips(output, frame_indices, positions, slit_w, is_vertical,
+                                  slice(mask_y1, mask_y2) if is_vertical
+                                  else slice(mask_x1, mask_x2))
+        if count is None:
             return
 
         # Save
@@ -217,8 +160,6 @@ class SlitscanProcessor(BaseProcessor):
             img.save(out_path, compression="tiff_lzw")
         else:
             img.save(out_path)
-
-        self._cleanup(output, use_memmap, out_path_tmp)
 
         self.finished.emit({
             "output_dir": self._output_dir,
@@ -326,65 +267,11 @@ class SlitscanProcessor(BaseProcessor):
             pos = pos_start + t_frac * (pos_end - pos_start)
             positions.append(int(round(pos)))
 
-        # Pre-allocate output
-        total_pixels = out_w * out_h
-        use_memmap = total_pixels > 200_000_000
-        out_path_tmp = None
-        if use_memmap:
-            import tempfile
-            tmp = tempfile.NamedTemporaryFile(suffix=".dat", delete=False)
-            out_path_tmp = tmp.name
-            tmp.close()
-            output = np.memmap(out_path_tmp, dtype=np.uint8, mode="w+",
-                               shape=(out_h, out_w, 3))
-        else:
-            output = np.zeros((out_h, out_w, 3), dtype=np.uint8)
-
-        # Read frames sequentially using the sampling step — much faster
-        # than seeking per frame for compressed codecs (H.264/H.265).
-        needed_indices = set(frame_indices)
-        frame_cache = {}
-        read_count = 0
-        total_to_read = len(needed_indices)
-        for f_idx, frame_data in video_src.get_frame_range(
-            initial, last, sampling
-        ):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-            if f_idx in needed_indices:
-                frame_cache[f_idx] = frame_data
-                read_count += 1
-                self.progress.emit(read_count, total_to_read + num_cols)
-
-        count = 0
-        for col, f_idx in enumerate(frame_indices):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-
-            fd = frame_cache.get(f_idx)
-            if fd is None:
-                continue
-            pos = positions[col]
-
-            if is_vertical:
-                strip = fd[mask_y1:mask_y2, pos:pos + slit_w, :]
-                if strip.size > 0:
-                    output[:, col * slit_w:(col + 1) * slit_w, :] = strip
-            else:
-                strip = fd[pos:pos + slit_w, mask_x1:mask_x2, :]
-                if strip.size > 0:
-                    output[col * slit_w:(col + 1) * slit_w, :, :] = strip
-
-            count += 1
-            self.progress.emit(total_to_read + count, total_to_read + num_cols)
-
-        if count == 0:
-            self.error.emit("No frames were processed.")
-            self._cleanup(output, use_memmap, out_path_tmp)
+        output = self._output_array(out_h, out_w)
+        count = self._read_strips(output, frame_indices, positions, slit_w, is_vertical,
+                                  slice(mask_y1, mask_y2) if is_vertical
+                                  else slice(mask_x1, mask_x2))
+        if count is None:
             return
 
         # Anti-alias edge blend at seams when slit_w > 1
@@ -423,8 +310,6 @@ class SlitscanProcessor(BaseProcessor):
         else:
             img.save(out_path)
 
-        self._cleanup(output, use_memmap, out_path_tmp)
-
         self.finished.emit({
             "output_dir": self._output_dir,
             "image_path": out_path,
@@ -439,16 +324,44 @@ class SlitscanProcessor(BaseProcessor):
             "mask_top": t, "mask_bottom": b,
         })
 
-    def _cleanup(self, output, use_memmap, out_path_tmp):
-        if use_memmap and out_path_tmp:
-            try:
-                del output
-            except Exception:
-                pass
-            try:
-                os.unlink(out_path_tmp)
-            except OSError:
-                pass
+    def _output_array(self, height, width):
+        """The picture to fill; very large ones are kept on disk."""
+        if height * width > 200_000_000:
+            return self.temporary_array((height, width, 3))
+        return np.zeros((height, width, 3), dtype=np.uint8)
+
+    def _read_strips(self, output, frame_indices, positions, slit_w, is_vertical, across):
+        """Fill *output* in one pass through the film, one frame in memory at a time.
+
+        Strip ``i`` comes from ``frame_indices[i]``, at ``positions[i]``.
+        Returns how many strips were filled, or None if there is nothing to save.
+        """
+        s = self._state
+        strips = {}
+        for i, frame_index in enumerate(frame_indices):
+            strips.setdefault(frame_index, []).append(i)
+        count = 0
+        for frame_index, frame in self._video.get_frame_range(
+                s.initial_frame, s.last_frame, s.sampling_rate):
+            if self.is_cancelled():
+                self.cancelled.emit()
+                return None
+            for i in strips.get(frame_index, ()):
+                place = slice(i * slit_w, (i + 1) * slit_w)
+                taken = slice(positions[i], positions[i] + slit_w)
+                strip = frame[across, taken] if is_vertical else frame[taken, across]
+                if strip.size == 0:
+                    pass
+                elif is_vertical:
+                    output[:, place] = strip
+                else:
+                    output[place] = strip
+                count += 1
+                self.progress.emit(count, len(frame_indices))
+        if count == 0:
+            self.error.emit("No frames were processed.")
+            return None
+        return count
 
     # ── Oblique plane cut scan ─────────────────────────────────────
 

@@ -2,16 +2,11 @@
 
 For each sampled frame the processor extracts the pixels that lie under
 the rasterised drawn paths, assembles them into a vertical strip, and
-writes the strip to disk.  After all frames are processed the strips
-are assembled into a single 2D image (height = total sampled pixels,
-width = number of frames).
-
-Disk-based pipeline — individual strips are saved as .npy files so that
-memory usage stays bounded regardless of frame count.
+writes the strip into an array on disk (height = total sampled pixels, width =
+number of frames), so that memory use stays bounded regardless of frame count.
 """
 
 import os
-import shutil
 
 import numpy as np
 from PIL import Image
@@ -93,26 +88,16 @@ class SlitTearProcessor(BaseProcessor):
             sampling = s.sampling_rate
             total_frames = max(1, (last - initial) // sampling + 1)
 
-            # Disk-based strip storage
-            strips_dir = os.path.join(self._output_dir, "_strips_tmp")
-            os.makedirs(strips_dir, exist_ok=True)
-
+            # On disk, so that long films don't fill the memory
+            result = self.temporary_array((total_height, total_frames, 3))
+            result[sep_rows_arr] = 128  # separator gray
             count = 0
             for frame_idx, frame in vs.get_frame_range(initial, last, sampling):
                 if self.is_cancelled():
                     self.cancelled.emit()
                     return
-
                 # Vectorised extraction — no Python per-pixel loop
-                strip = np.zeros((total_height, 3), dtype=np.uint8)
-                strip[pixel_rows] = frame[pixel_ys, pixel_xs]
-                if len(sep_rows_arr):
-                    strip[sep_rows_arr] = 128  # separator gray
-
-                np.save(
-                    os.path.join(strips_dir, f"s_{count:06d}.npy"),
-                    strip,
-                )
+                result[pixel_rows, count] = frame[pixel_ys, pixel_xs]
                 count += 1
                 self.progress.emit(count, total_frames)
 
@@ -120,38 +105,15 @@ class SlitTearProcessor(BaseProcessor):
                 self.error.emit("No frames were processed.")
                 return
 
-            # Assemble final image from saved strips using a memory-mapped
-            # array so that very large frame counts don't require holding
-            # the entire output in RAM simultaneously.
-            import tempfile
-            tmp_fd, tmp_result_path = tempfile.mkstemp(
-                dir=self._output_dir, suffix=".dat"
-            )
-            os.close(tmp_fd)
-            try:
-                result = np.memmap(
-                    tmp_result_path, dtype=np.uint8, mode="w+",
-                    shape=(total_height, count, 3),
-                )
-                for i in range(count):
-                    result[:, i] = np.load(
-                        os.path.join(strips_dir, f"s_{i:06d}.npy")
-                    )
-
-                # Save 2D image
-                fmt = s.image_format
-                ext = "tiff" if fmt == "tiff" else "png"
-                out_path = os.path.join(self._output_dir, f"slittear.{ext}")
-                img = Image.fromarray(result)
-                if fmt == "tiff":
-                    img.save(out_path, compression="tiff_lzw")
-                else:
-                    img.save(out_path)
-
-                del result
-            finally:
-                if os.path.exists(tmp_result_path):
-                    os.remove(tmp_result_path)
+            # Save 2D image
+            fmt = s.image_format
+            ext = "tiff" if fmt == "tiff" else "png"
+            out_path = os.path.join(self._output_dir, f"slittear.{ext}")
+            img = Image.fromarray(result[:, :count])
+            if fmt == "tiff":
+                img.save(out_path, compression="tiff_lzw")
+            else:
+                img.save(out_path)
 
             self.finished.emit({
                 "output_dir": self._output_dir,
@@ -168,9 +130,6 @@ class SlitTearProcessor(BaseProcessor):
         except Exception as e:
             self.error.emit(str(e))
         finally:
-            # Clean up temp strips on all paths (success, error, cancel)
-            if 'strips_dir' in dir() and os.path.exists(strips_dir):
-                shutil.rmtree(strips_dir, ignore_errors=True)
             self.cleanup()
 
     # ── helpers ───────────────────────────────────────────────────

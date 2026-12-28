@@ -24,7 +24,7 @@ handed to an agent that has never seen this project.
 | [007](007-playhead-and-playback.md) | Add a playhead, playback and I/O marking | P1 | L | MED | 001, 003 | DONE, screen check pending |
 | [008](008-live-fill-sliders.md) | Live sliders for Fill frame count and spacing | P1 | L | MED | 005, 006 | DONE, screen check pending |
 | [009](009-orthogonal-live-frames.md) | Choose orthogonal display frames inside the 3D view | P1 | L | MED | 002, 007 | DONE, screen check pending |
-| [010](010-background-export-and-efficiency.md) | Move exports off the interface and finish useful efficiency work | P2 | L | MED | 006, 008 | TODO |
+| [010](010-background-export-and-efficiency.md) | Move exports off the interface and finish useful efficiency work | P2 | L | MED | 006, 008 | DONE, screen check pending |
 | [011](011-camera-navigation.md) | Smooth navigation, spin controls and working clip plane | P1 | L | MED | 002 | TODO |
 | [012](012-mri-scan-animation.md) | MRI-style scanning through the Fill volume | P1 | L | MED | 008, 011 | TODO |
 | [013](013-recording-and-camera-moves.md) | Record video from the 3D view and design camera moves | P1 | L | MED | 011, 012 | TODO |

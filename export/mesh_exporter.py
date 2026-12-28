@@ -1,10 +1,13 @@
 """Exports cuboid face textures as OBJ+MTL or glTF/GLB 3D models."""
 
+import io
 import os
+import tempfile
 
 import numpy as np
 from PIL import Image
 
+from export.glb_file import GlbFile
 from models.time_map import TimeMap
 
 
@@ -13,6 +16,21 @@ def _material(picture):
     from trimesh.visual.material import PBRMaterial
     return PBRMaterial(baseColorTexture=picture, metallicFactor=0.0,
                        roughnessFactor=1.0, doubleSided=True)
+
+
+def _png(picture):
+    """The PNG bytes of an array or a picture file, without alpha."""
+    if isinstance(picture, (str, os.PathLike)):
+        with Image.open(picture) as image:
+            if image.format == "PNG" and image.mode == "RGB":
+                with open(picture, "rb") as file:
+                    return file.read()
+            picture = image.convert("RGB")
+    else:
+        picture = Image.fromarray(np.asarray(picture, np.uint8))
+    buffer = io.BytesIO()
+    picture.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 class MeshExporter:
@@ -520,7 +538,8 @@ class MeshExporter:
 
     def export_orthogonal_obj(self, v_image, h_image, slit_pos, ortho_pos,
                               frame_width, frame_height, depth, output_path,
-                              display_frames=None, time_map=None, frame_files=None):
+                              display_frames=None, time_map=None, frame_files=None,
+                              progress=lambda done, total: None):
         """Write crossing planes (and optional whole frames) as OBJ + MTL.
 
         display_frames: mapping of source frame to picture, read one at a time
@@ -547,7 +566,8 @@ class MeshExporter:
 
         display_items = []
         if display_frames:
-            for idx in sorted(display_frames):
+            for done, idx in enumerate(sorted(display_frames)):
+                progress(done, len(display_frames))
                 tex_name = (frame_files or {}).get(idx)
                 if tex_name is None:
                     tex_name = f"display_frame_{idx:06d}.png"
@@ -635,10 +655,13 @@ class MeshExporter:
 
     def export_orthogonal_gltf(self, v_image, h_image, slit_pos, ortho_pos,
                                frame_width, frame_height, depth, output_path,
-                               display_frames=None, time_map=None):
-        """Write crossing planes (and optional whole frames) as glTF/GLB."""
-        import trimesh
+                               display_frames=None, time_map=None,
+                               progress=lambda done, total: None):
+        """Write crossing planes (and optional whole frames) as glTF/GLB.
 
+        display_frames: mapping of source frame to picture (array or file),
+                        written one at a time
+        """
         W = float(frame_width)
         H = float(frame_height)
         D = float(depth)
@@ -653,53 +676,36 @@ class MeshExporter:
         hy = (H - float(ortho_pos)) * sc
         Ws, Hs, Ds = W * sc, H * sc, D * sc
 
-        meshes = []
-        base_defs = [
-            (
-                v_image,
-                [[vx, 0, 0], [vx, 0, Ds], [vx, Hs, Ds], [vx, Hs, 0]],
-                [[0, 0], [1, 0], [1, 1], [0, 1]],
-            ),
-            (
-                h_image,
-                [[0, hy, 0], [Ws, hy, 0], [Ws, hy, Ds], [0, hy, Ds]],
-                # mirrored on X, like the display frames and Preview3D
-                [[1, 1], [0, 1], [0, 0], [1, 0]],
-            ),
+        # Texture v is measured from the top of the picture here
+        planes = [
+            ("vertical", v_image,
+             [[vx, 0, 0], [vx, 0, Ds], [vx, Hs, Ds], [vx, Hs, 0]],
+             [[0, 1], [1, 1], [1, 0], [0, 0]]),
+            ("horizontal", h_image,
+             [[0, hy, 0], [Ws, hy, 0], [Ws, hy, Ds], [0, hy, Ds]],
+             # mirrored on X, like the display frames and Preview3D
+             [[1, 0], [0, 0], [0, 1], [1, 1]]),
         ]
+        for idx in sorted(display_frames or {}):
+            z = time_map.position_of(idx, Ds)
+            planes.append((f"frame_{idx:06d}", display_frames[idx],
+                           [[0, 0, z], [Ws, 0, z], [Ws, Hs, z], [0, Hs, z]],
+                           [[1, 1], [0, 1], [0, 0], [1, 0]]))
 
-        for img, verts, uvs in base_defs:
-            v = np.array(verts, dtype=np.float64)
-            u = np.array(uvs, dtype=np.float64)
-            faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
-            pil_img = Image.fromarray(img.astype(np.uint8))
-            mat = _material(pil_img)
-            vis = trimesh.visual.TextureVisuals(uv=u, material=mat)
-            meshes.append(
-                trimesh.Trimesh(vertices=v, faces=faces, visual=vis, process=False)
-            )
-
-        if display_frames:
-            for idx in sorted(display_frames):
-                z = time_map.position_of(idx, Ds)
-                verts = np.array(
-                    [[0, 0, z], [Ws, 0, z], [Ws, Hs, z], [0, Hs, z]],
-                    dtype=np.float64,
-                )
-                # Mirrored on X, like Preview3D
-                uvs = np.array([[1, 0], [0, 0], [0, 1], [1, 1]], dtype=np.float64)
-                faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
-                pil_img = Image.fromarray(np.asarray(display_frames[idx], np.uint8))
-                mat = _material(pil_img)
-                vis = trimesh.visual.TextureVisuals(uv=uvs, material=mat)
-                meshes.append(
-                    trimesh.Trimesh(
-                        vertices=verts, faces=faces, visual=vis, process=False,
-                    )
-                )
-
-        scene = trimesh.Scene(meshes)
-        scene.export(output_path, file_type="glb")
+        folder = os.path.dirname(os.path.abspath(output_path))
+        with tempfile.TemporaryDirectory(prefix=".kinovolume_", dir=folder) as partial, \
+                GlbFile(partial) as glb:
+            for done, (name, picture, corners, coordinates) in enumerate(planes):
+                progress(done, len(planes))
+                texture = glb.add_picture(name, _png(picture))
+                shape = glb.add_shape(corners, coordinates, [0, 1, 2, 0, 2, 3])
+                glb.add_node(name, shape, {
+                    "name": name, "doubleSided": True, "alphaMode": "OPAQUE",
+                    "pbrMetallicRoughness": {
+                        "baseColorTexture": {"index": texture},
+                        "metallicFactor": 0.0, "roughnessFactor": 1.0}})
+            progress(len(planes), len(planes))
+            glb.save(output_path)
 
     # ------------------------------------------------------------------
     # Slit-tear export (textured curtain meshes)

@@ -1,0 +1,31 @@
+"""The running export in the status bar, with its cancel button."""
+
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+
+
+class ExportStatus(QWidget):
+    """Shown while the queue has work, for example "Exporting GLB 40%"."""
+
+    def __init__(self, queue, parent=None):
+        super().__init__(parent)
+        self._queue = queue
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 2, 8, 2)
+        self.label = QLabel()
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setToolTip("Stop this export; existing files stay as they are")
+        self.cancel_btn.clicked.connect(queue.cancel_current)
+        layout.addWidget(self.label)
+        layout.addWidget(self.cancel_btn)
+        queue.changed.connect(self._refresh)
+        self._refresh()
+
+    def _refresh(self):
+        job = self._queue.current
+        self.setVisible(job is not None)
+        if job is None:
+            return
+        text = f"Exporting {job.label} {self._queue.percent}%"
+        if self._queue.waiting():
+            text += f" ({self._queue.waiting()} more waiting)"
+        self.label.setText(text)

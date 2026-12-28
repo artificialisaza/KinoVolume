@@ -13,7 +13,7 @@ from PIL import Image
 
 from export.fill_mesh import HARD_EDGES, export_fill
 from export.fill_scene import build_layout, list_frames
-from tests.conftest import finish_loading, show_fill, wait
+from tests.conftest import finish_exports, finish_loading, show_fill, wait
 
 
 def _layout(frames_dir, dims, count=None, **options):
@@ -173,7 +173,7 @@ def test_a_failed_export_leaves_the_old_file(tmp_path, make_frames, extension):
 
 
 def test_glb_size_limit_is_explained(tmp_path, make_frames, monkeypatch):
-    monkeypatch.setattr("export.fill_mesh._MAX_GLB_BYTES", 500)
+    monkeypatch.setattr("export.glb_file._MAX_BYTES", 500)
     paths, layout = _layout(*make_frames(count=3))
     with pytest.raises(ValueError, match="4 GB"):
         export_fill(str(tmp_path / "a.glb"), paths, layout)
@@ -231,7 +231,7 @@ def window(fake_interactor, monkeypatch, tmp_path, make_frames):
     window = MainWindow()
     window.said = []
     monkeypatch.setattr(window, "_report_export_failure",
-                        lambda error, folder: window.said.append(str(error)))
+                        lambda error, folder, what="": window.said.append(str(error)))
     monkeypatch.setattr(window, "_report_export_done", window.said.append)
     frames_dir, dims = make_frames(count=60, alpha=True)
     window._last_result = {
@@ -255,6 +255,7 @@ def _export_view(window, monkeypatch, path, **choices):
     monkeypatch.setattr("PySide6.QtWidgets.QFileDialog.getSaveFileName",
                         lambda *args: (str(path), ""))
     window._preview_3d._export_btn.click()
+    finish_exports(window)
 
 
 def test_exports_what_the_sliders_show(window, monkeypatch, tmp_path):
@@ -317,9 +318,11 @@ def test_plane_order_is_ready_before_the_page_is_shown(window):
 def test_automatic_export_uses_the_sidebar_and_reports_problems(window, tmp_path):
     window.state.fill_count = 3
     window._export_mesh(window._last_result)
+    finish_exports(window)
     assert len(pygltflib.GLTF2().load(str(tmp_path / "cuboid_fill.glb")).nodes) == 3
     window._last_result["frames_dir"] = str(tmp_path / "gone")
     window._export_mesh(window._last_result)
+    finish_exports(window)
     assert window.said == ["There are no frame images to export."]
 
 

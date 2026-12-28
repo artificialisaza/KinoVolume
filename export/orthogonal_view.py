@@ -34,7 +34,7 @@ def _read(path):
         return np.array(image.convert("RGB"))
 
 
-def save_frames(result, frames, video_path):
+def save_frames(result, frames, video_path, progress=lambda done, total: None):
     """Make sure that every one of *frames* is on disk, at full size.
 
     Returns their files.  Other files in the folder are left alone.
@@ -45,7 +45,8 @@ def save_frames(result, frames, video_path):
     files = {}
     video = None
     try:
-        for frame in sorted(frames):
+        for done, frame in enumerate(sorted(frames)):
+            progress(done, len(frames))
             if os.path.exists(known.get(frame, "")):
                 files[frame] = known[frame]
                 continue
@@ -69,19 +70,25 @@ def save_frames(result, frames, video_path):
     return files
 
 
-def export_orthogonal(path, result, files):
-    """Write a .glb or .obj with the two slices and the frames in *files*."""
-    folder = os.path.dirname(path)
-    args = (_read(result["vertical_path"]), _read(result["horizontal_path"]),
+def export_orthogonal(path, result, files, read=_read, target=None,
+                      progress=lambda done, total: None):
+    """Write a .glb or .obj with the two slices and the frames in *files*.
+
+    read:   how to load the two slices, so that they can come from memory
+    target: folder that the .obj ends up in, if that isn't the one of *path*
+    """
+    folder = target or os.path.dirname(path)
+    args = (read(result["vertical_path"]), read(result["horizontal_path"]),
             result["slit_position"], result["ortho_position"],
             result["frame_width"], result["frame_height"], result["frames_processed"], path)
-    options = {"display_frames": _Pictures(files), "time_map": TimeMap.from_result(result)}
+    options = {"time_map": TimeMap.from_result(result), "progress": progress}
     if not path.lower().endswith(".obj"):
-        MeshExporter().export_orthogonal_gltf(*args, **options)
+        MeshExporter().export_orthogonal_gltf(*args, display_frames=files, **options)
         return
     # Few programs read TIFF pictures of an .obj; those are written again as PNG
     names = {frame: os.path.relpath(file, folder).replace(os.sep, "/")
              for frame, file in files.items()
              if file.lower().endswith(".png")
              and os.path.dirname(os.path.dirname(file)) == folder}
-    MeshExporter().export_orthogonal_obj(*args, frame_files=names, **options)
+    MeshExporter().export_orthogonal_obj(
+        *args, display_frames=_Pictures(files), frame_files=names, **options)

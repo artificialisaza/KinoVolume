@@ -1,11 +1,11 @@
 import logging
 import os
+from functools import partial
 
 from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
-    QApplication,
     QButtonGroup,
     QHBoxLayout,
     QLabel,
@@ -51,6 +51,8 @@ class _AdaptiveStack(QStackedWidget):
         self.adjustSize()
 
 from config import APP_NAME, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, SIDEBAR_WIDTH
+from export.export_result import export_result, has_mesh, save_fill, save_orthogonal
+from export.loaded_pictures import LoadedPictures
 from models.project_state import ProjectState
 from models.result import (
     result_kind, result_mode, result_views, scene_id, tag_result,
@@ -70,15 +72,11 @@ from ui.preview.frame_viewer import FrameViewer
 from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
+from ui.widgets.export_status import ExportStatus
 from utils.crash_log import log_dir
 from utils.find_video import describe_video
-from processing.slice_processor import SliceProcessor
-from processing.cuboid_void_processor import CuboidVoidProcessor
-from processing.cuboid_fill_processor import CuboidFillProcessor
-from processing.cylinder_processor import CylinderProcessor
-from processing.rings_processor import RingsProcessor
-from processing.slittear_processor import SlitTearProcessor
-from processing.slitscan_processor import SlitscanProcessor
+from processing import processor_for
+from processing.export_job import ExportQueue
 
 logger = logging.getLogger(__name__)
 
@@ -96,10 +94,23 @@ class MainWindow(QMainWindow):
         # Drawing canvas model for Slit-Tear mode
         self._drawing_canvas = DrawingCanvas(self)
 
+        self.exports = ExportQueue(self)
+        self._closing_after_exports = False
+
         self._load_stylesheet()
         self._build_ui()
         self._build_menus()
         self._connect_signals()
+
+    @property
+    def _last_result(self):
+        """The open result: what the previews and exports work on."""
+        return self._open_result_data
+
+    @_last_result.setter
+    def _last_result(self, result):
+        self._open_result_data = result
+        self._pictures = LoadedPictures()  # those of the last one can go
 
     def _load_stylesheet(self):
         base_dir = os.path.dirname(os.path.dirname(__file__))
@@ -260,6 +271,11 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self._splitter)
 
     def _connect_signals(self):
+        self.statusBar().addPermanentWidget(ExportStatus(self.exports, self))
+        self.statusBar().setVisible(False)
+        self.exports.changed.connect(self._on_exports_changed)
+        self.statusBar().messageChanged.connect(lambda _: self._on_exports_changed())
+
         # Video loaded → update state, configure scrubber, show first frame
         self.video_panel.video_loaded.connect(self._on_video_loaded)
 
@@ -427,21 +443,20 @@ class MainWindow(QMainWindow):
         output_dir = self.export_controls.get_output_dir()
         if not output_dir:
             return
-        os.makedirs(output_dir, exist_ok=True)
+        if self.exports.is_busy() and self._last_result and os.path.abspath(
+                output_dir) == os.path.abspath(self._last_result.get("output_dir", "")):
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.information(
+                self, "Export Running",
+                "The last result is still being exported from this folder. "
+                "Wait for it, cancel it, or choose another folder.")
+            return
+
+        if not self.generate_panel.warn_disk_space(output_dir):
+            return
 
         mode = self.state.current_mode
-        if mode == "Slice":
-            processor = SliceProcessor(self.state, output_dir, parent=self)
-        elif mode == "Cuboid":
-            if self.state.cuboid_fill_mode == "Fill":
-                processor = CuboidFillProcessor(self.state, output_dir, parent=self)
-            else:
-                processor = CuboidVoidProcessor(self.state, output_dir, parent=self)
-        elif mode == "Cylinder":
-            processor = CylinderProcessor(self.state, output_dir, parent=self)
-        elif mode == "Rings":
-            processor = RingsProcessor(self.state, output_dir, parent=self)
-        elif mode == "Slit-tear":
+        if mode == "Slit-tear":
             # Sync drawn lines to state before processing
             self.state.slittear_lines = self._drawing_canvas.lines
             if not self.state.slittear_lines:
@@ -451,11 +466,13 @@ class MainWindow(QMainWindow):
                     "Draw at least one line on the frame before generating.",
                 )
                 return
-            processor = SlitTearProcessor(self.state, output_dir, parent=self)
-        elif mode == "Slit-scan":
-            processor = SlitscanProcessor(self.state, output_dir, parent=self)
-        else:
+        make = processor_for(self.state)
+        if make is None:
             return
+        made_folder = not os.path.isdir(output_dir)
+        os.makedirs(output_dir, exist_ok=True)
+        processor = make(self.state, output_dir, parent=self)
+        processor.remove_empty_folder = made_folder
 
         # Disable controls during generation
         self._generating_mode = mode
@@ -595,22 +612,32 @@ class MainWindow(QMainWindow):
         self.cylinder_controls.show_preview_quality(quality)
 
     def _export_mesh(self, result):
-        """Write the 3D file that belongs to *result*, if it has one."""
-        export = {
-            "cuboid_void": self._export_cuboid_mesh,
-            "cuboid_fill": self._export_cuboid_fill_mesh,
-            "cylinder": self._export_cylinder_mesh,
-            "orthogonal": self._export_orthogonal_mesh,
-            "slittear": self._export_slittear_mesh,
-            "slitscan_planar": self._export_slitscan_planar_mesh,
-        }.get(result_kind(result))
-        if export is None:
+        """Start writing the 3D file that belongs to *result*, if it has one."""
+        if not has_mesh(result):
             return
-        try:
-            export(result)
-        except Exception as error:
-            logger.exception("3D export failed")
-            self._report_export_failure(error, result.get("output_dir", ""))
+        state = self.state
+        extension = self._mesh_extension()
+        work = partial(
+            export_result, dict(result), extension, self._pictures,
+            fill_count=state.fill_count, fill_spacing=state.fill_spacing,
+            fill_lock_length=state.fill_lock_length)
+        self.exports.add(
+            extension.upper(), work,
+            saved=lambda path: self.statusBar().showMessage(
+                f"Saved {os.path.basename(path)}", 5000),
+            failed=lambda error: self._report_export_failure(
+                error, result.get("output_dir", "")))
+
+    def _mesh_extension(self):
+        return "obj" if "OBJ" in self.state.mesh_format else "glb"
+
+    def _on_exports_changed(self):
+        """The status bar only takes room while there is something in it."""
+        self.statusBar().setVisible(
+            self.exports.is_busy() or bool(self.statusBar().currentMessage()))
+        if self._closing_after_exports and not self.exports.is_busy():
+            self._closing_after_exports = False
+            self.close()
 
     def _report_export_done(self, path):
         from PySide6.QtWidgets import QMessageBox
@@ -623,76 +650,44 @@ class MainWindow(QMainWindow):
         if box.clickedButton() is show:
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
 
-    def _report_export_failure(self, error, folder):
+    def _report_export_failure(self, error, folder, what="3D file"):
         from PySide6.QtWidgets import QMessageBox
         QMessageBox.warning(
-            self, "3D file not saved",
-            f"The 3D file couldn't be saved.\n\n{error}\n\n"
+            self, f"{what} not saved",
+            f"The {what} couldn't be saved.\n\n{error}\n\n"
             f"Folder: {folder}\n\nThe generated images aren't affected.")
 
     def closeEvent(self, event):
+        if self.exports.is_busy():
+            answer = self._ask_about_exports()
+            if answer == "stop":
+                self.exports.stop_and_wait()
+            else:
+                self._closing_after_exports = answer == "finish"
+                event.ignore()
+                return
         self.playback.close()
         if self._orthogonal_frames is not None:
             self._orthogonal_frames.close()
         self.generate_panel.stop_and_wait()
         super().closeEvent(event)
 
+    def _ask_about_exports(self):
+        """The window closes during an export: ``finish``, ``stop`` or ``stay``."""
+        from PySide6.QtWidgets import QMessageBox
+        box = QMessageBox(self)
+        box.setText("A file is still being exported.")
+        box.setInformativeText("Stopping it leaves no half-written file behind.")
+        finish = box.addButton("Finish, Then Close", QMessageBox.AcceptRole)
+        stop = box.addButton("Stop and Close", QMessageBox.DestructiveRole)
+        box.addButton(QMessageBox.Cancel)
+        box.exec()
+        return {finish: "finish", stop: "stop"}.get(box.clickedButton(), "stay")
+
     def _on_generation_stopped(self):
         """Generation was cancelled or failed: give the controls back."""
         self._generating_mode = None
         self._set_controls_enabled(True)
-
-    def _export_cuboid_mesh(self, result):
-        import numpy as np
-        from PIL import Image as PILImage
-        from export.mesh_exporter import MeshExporter
-
-        face_images = {}
-        for name, path in result["face_paths"].items():
-            face_images[name] = np.array(PILImage.open(path))
-
-        exporter = MeshExporter()
-        out_dir = result["output_dir"]
-        dims = result["dimensions"]
-
-        mesh_fmt = self.state.mesh_format
-        if "OBJ" in mesh_fmt:
-            exporter.export_obj(face_images, dims, os.path.join(out_dir, "cuboid.obj"),
-                                face_paths=result["face_paths"])
-        else:
-            exporter.export_gltf(face_images, dims, os.path.join(out_dir, "cuboid.glb"))
-
-    def _export_cylinder_mesh(self, result):
-        import numpy as np
-        from PIL import Image as PILImage
-        from export.mesh_exporter import MeshExporter
-
-        face_images = {}
-        for name, path in result["face_paths"].items():
-            face_images[name] = np.array(PILImage.open(path))
-
-        exporter = MeshExporter()
-        out_dir = result["output_dir"]
-        dims = result["dimensions"]
-
-        mesh_fmt = self.state.mesh_format
-        if "OBJ" in mesh_fmt:
-            exporter.export_cylinder_obj(face_images, dims, os.path.join(out_dir, "cylinder.obj"))
-        else:
-            exporter.export_cylinder_gltf(face_images, dims, os.path.join(out_dir, "cylinder.glb"))
-
-    def _export_cuboid_fill_mesh(self, result):
-        """Save the fill volume with the count and spacing of the sidebar."""
-        from export.fill_scene import layout_from_settings, list_frames
-
-        state = self.state
-        paths = list_frames(result["frames_dir"], result["dimensions"]["depth"])
-        layout = layout_from_settings(
-            result["dimensions"], len(paths),
-            state.fill_count, state.fill_spacing, state.fill_lock_length)
-        extension = "obj" if "OBJ" in state.mesh_format else "glb"
-        path = os.path.join(result["output_dir"], f"cuboid_fill.{extension}")
-        self._save_fill(result, path, paths, layout)
 
     def _export_view(self):
         """Save the volume as it is on screen."""
@@ -717,18 +712,16 @@ class MainWindow(QMainWindow):
             path += f".{extension}"
         return path or None
 
-    def _run_view_export(self, path, save):
-        """Save with a waiting cursor and say how it went."""
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            save()
-        except Exception as error:
-            logger.exception("3D export failed")
-            QApplication.restoreOverrideCursor()
-            self._report_export_failure(error, os.path.dirname(path))
-        else:
-            QApplication.restoreOverrideCursor()
+    def _run_view_export(self, path, work, saved=None):
+        """Save in the background and say how it went."""
+        def done(value):
+            if saved is not None:
+                saved(value)
             self._report_export_done(path)
+
+        self.exports.add(
+            os.path.splitext(path)[1][1:].upper(), work, saved=done,
+            failed=lambda error: self._report_export_failure(error, os.path.dirname(path)))
 
     def _export_fill_view(self):
         """Save the fill volume as it is on screen, after asking how."""
@@ -741,131 +734,23 @@ class MainWindow(QMainWindow):
             return
         path = self._ask_view_path("fill_view", dialog.extension())
         if path:
-            self._run_view_export(path, lambda: self._save_fill(
-                result, path, paths, dialog.layout_to_export(),
+            self._run_view_export(path, partial(
+                save_fill, dict(result), path, paths, dialog.layout_to_export(),
                 edges=dialog.edges(), max_texture=dialog.max_texture(),
                 opacities=dialog.opacities()))
 
-    def _save_fill(self, result, path, paths, layout, edges=None, max_texture=0,
-                   opacities=None):
-        """Write a fill file and note in the metadata how it was made."""
-        from export.fill_mesh import SMOOTH_EDGES, export_fill
-        from utils.export_metadata import METADATA_FILENAME, record_mesh_export
-
-        edges = edges or SMOOTH_EDGES
-        start, step = result.get("source_start"), result.get("source_step", 1)
-        export_fill(path, paths, layout, edges=edges, max_texture=max_texture,
-                    opacities=opacities, source_start=start, source_step=step)
-        folder = result["output_dir"]
-        if not os.path.exists(os.path.join(folder, METADATA_FILENAME)):
-            return
-        try:
-            record_mesh_export(folder, {
-                "file": os.path.basename(path), "planes": len(layout.frame_indices),
-                "layers": list(layout.frame_indices),
-                "source_start": start, "source_step": step,
-                "depth_to_longest_side": layout.depth / max(layout.width, layout.height, 1),
-                "picture_flipped": layout.picture_flipped, "edges": edges,
-                "max_texture": max_texture,
-                "opacity": sorted(set(opacities)) if opacities else [1.0],
-            })
-        except (OSError, ValueError):
-            # The 3D file itself is complete; only the note is missing.
-            logger.exception("Could not note the 3D export in the metadata")
-
-    def _export_slittear_mesh(self, result):
-        """Export slit-tear curtain meshes as 3D mesh."""
-        import numpy as np
-        from PIL import Image as PILImage
-        from export.mesh_exporter import MeshExporter
-
-        out_dir = result["output_dir"]
-        img_path = result["image_path"]
-        full_image = np.array(PILImage.open(img_path))
-
-        lines = result.get("rasterized_lines", [])
-        counts = result.get("line_pixel_counts", [])
-
-        exporter = MeshExporter()
-        mesh_fmt = self.state.mesh_format
-        if "OBJ" in mesh_fmt:
-            exporter.export_slittear_obj(
-                full_image, lines, counts,
-                result.get("frames_processed", 1),
-                result.get("frame_width", 1920),
-                result.get("frame_height", 1080),
-                os.path.join(out_dir, "slittear.obj"),
-            )
-        else:
-            exporter.export_slittear_gltf(
-                full_image, lines, counts,
-                result.get("frames_processed", 1),
-                result.get("frame_width", 1920),
-                result.get("frame_height", 1080),
-                os.path.join(out_dir, "slittear.glb"),
-            )
-
-    def _export_slitscan_planar_mesh(self, result):
-        """Export slitscan planar cut as 3D mesh (textured diagonal plane)."""
-        import numpy as np
-        from PIL import Image as PILImage
-        from export.mesh_exporter import MeshExporter
-
-        out_dir = result["output_dir"]
-        img_path = result["image_path"]
-        texture_image = np.array(PILImage.open(img_path))
-
-        exporter = MeshExporter()
-        mesh_fmt = self.state.mesh_format
-        if "OBJ" in mesh_fmt:
-            exporter.export_slitscan_planar_obj(
-                texture_image,
-                result.get("scan_direction", "L→R"),
-                result.get("mask_type", "Vertical"),
-                result.get("frame_width", 1920),
-                result.get("frame_height", 1080),
-                result.get("frames_processed", 1),
-                os.path.join(out_dir, "slitscan_planar.obj"),
-                mask_left=result.get("mask_left", 0),
-                mask_right=result.get("mask_right", 0),
-                mask_top=result.get("mask_top", 0),
-                mask_bottom=result.get("mask_bottom", 0),
-            )
-        else:
-            exporter.export_slitscan_planar_gltf(
-                texture_image,
-                result.get("scan_direction", "L→R"),
-                result.get("mask_type", "Vertical"),
-                result.get("frame_width", 1920),
-                result.get("frame_height", 1080),
-                result.get("frames_processed", 1),
-                os.path.join(out_dir, "slitscan_planar.glb"),
-                mask_left=result.get("mask_left", 0),
-                mask_right=result.get("mask_right", 0),
-                mask_top=result.get("mask_top", 0),
-                mask_bottom=result.get("mask_bottom", 0),
-            )
-
     def _show_cylinder_3d_preview(self, result):
-        import numpy as np
-        from PIL import Image as PILImage
-
         self._ensure_preview_3d()
 
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
 
-        face_images = {}
-        for name, path in result["face_paths"].items():
-            face_images[name] = np.array(PILImage.open(path))
+        face_images = self._pictures.read_faces(result)
 
         self._preview_3d.display_cylinder(face_images, result["dimensions"])
         self.preview_stack.setCurrentWidget(self._preview_3d)
 
     def _show_3d_preview(self, result):
-        import numpy as np
-        from PIL import Image as PILImage
-
         self._ensure_preview_3d()
 
         captures_base = self.state.output_dir or os.path.join(
@@ -873,9 +758,7 @@ class MainWindow(QMainWindow):
         )
         self._preview_3d.set_output_dir(captures_base)
 
-        face_images = {}
-        for name, path in result["face_paths"].items():
-            face_images[name] = np.array(PILImage.open(path))
+        face_images = self._pictures.read_faces(result)
 
         self._preview_3d.display_cuboid(face_images, result["dimensions"])
         self.preview_stack.setCurrentWidget(self._preview_3d)
@@ -911,12 +794,7 @@ class MainWindow(QMainWindow):
 
     def _show_unfolded_preview(self, result):
         """Show unfolded cuboid faces in the SlicePreview widget."""
-        import numpy as np
-        from PIL import Image as PILImage
-
-        face_images = {}
-        for name, path in result["face_paths"].items():
-            face_images[name] = np.array(PILImage.open(path))
+        face_images = self._pictures.read_faces(result)
 
         if self._slice_preview is None:
             from ui.preview.slice_preview import SlicePreview
@@ -960,9 +838,6 @@ class MainWindow(QMainWindow):
 
     def _on_preview_loaded(self, folder_path):
         """Load a previously generated preview from a folder."""
-        import numpy as np
-        from PIL import Image as PILImage
-
         # --- Try metadata.json first (full, mode-aware reconstruction) ---
         meta_path = os.path.join(folder_path, "metadata.json")
         if os.path.exists(meta_path):
@@ -986,8 +861,8 @@ class MainWindow(QMainWindow):
 
         if len(face_paths) == 6:
             # Cuboid output — determine dimensions from face images
-            front_img = np.array(PILImage.open(face_paths["front"]))
-            top_img = np.array(PILImage.open(face_paths["top"]))
+            front_img = self._pictures.read(face_paths["front"])
+            top_img = self._pictures.read(face_paths["top"])
             dims = {
                 "width": front_img.shape[1],
                 "height": front_img.shape[0],
@@ -1191,41 +1066,21 @@ class MainWindow(QMainWindow):
             self._refresh_result_buttons()
             self.export_controls.mesh_row.setVisible(checked)
 
-    def _export_orthogonal_mesh(self, result):
-        from export.orthogonal_view import export_orthogonal
-
-        extension = "obj" if "OBJ" in self.state.mesh_format else "glb"
-        export_orthogonal(os.path.join(result["output_dir"], f"orthogonal.{extension}"),
-                          result, result.get("display_frames") or {})
-
     def _export_orthogonal_view(self):
         """Save the frames shown now, and a 3D file with them."""
-        extension = "obj" if "OBJ" in self.state.mesh_format else "glb"
-        path = self._ask_view_path("orthogonal_view", extension)
-        if path:
-            result, frames = self._last_result, self._preview_3d.display_frames()
-            self._run_view_export(
-                path, lambda: self._save_orthogonal(result, path, frames))
+        path = self._ask_view_path("orthogonal_view", self._mesh_extension())
+        if not path:
+            return
+        result, frames = self._last_result, self._preview_3d.display_frames()
 
-    def _save_orthogonal(self, result, path, frames):
-        from export.orthogonal_view import export_orthogonal, save_frames
-        from utils.export_metadata import (
-            METADATA_FILENAME, record_display_frames, record_mesh_export,
-        )
+        def saved(files):
+            result["display_frames"] = {**(result.get("display_frames") or {}), **files}
+            if result is self._last_result:
+                self._orthogonal_frames.saved(files)
 
-        files = save_frames(result, frames, self._orthogonal_frames.video_path())
-        self._orthogonal_frames.saved(files)
-        result["display_frames"] = {**(result.get("display_frames") or {}), **files}
-        export_orthogonal(path, result, files)
-        folder = result["output_dir"]
-        if os.path.exists(os.path.join(folder, METADATA_FILENAME)):
-            try:
-                record_display_frames(folder, frames, files)
-                record_mesh_export(folder, {
-                    "file": os.path.basename(path), "frames": sorted(frames)})
-            except (OSError, ValueError):
-                # The 3D file itself is complete; only the note is missing.
-                logger.exception("Could not note the 3D export in the metadata")
+        self._run_view_export(path, partial(
+            save_orthogonal, dict(result), path, frames,
+            self._orthogonal_frames.video_path(), self._pictures), saved)
 
     def _on_video_located(self, path):
         """Remember where the film of the open result is, if that is allowed."""
@@ -1240,17 +1095,14 @@ class MainWindow(QMainWindow):
                 logger.exception("Could not note the video in the metadata")
 
     def _show_orthogonal_3d_preview(self, result):
-        import numpy as np
-        from PIL import Image as PILImage
-
         preview = self._ensure_preview_3d()
         if self._orthogonal_frames is None:
             from ui.preview.orthogonal_frames import OrthogonalFrames
             self._orthogonal_frames = OrthogonalFrames(preview, preview.frame_strip, self)
             self._orthogonal_frames.video_located.connect(self._on_video_located)
         preview.display_orthogonal(
-            np.array(PILImage.open(result["vertical_path"])),
-            np.array(PILImage.open(result["horizontal_path"])),
+            self._pictures.read_rgb(result["vertical_path"]),
+            self._pictures.read_rgb(result["horizontal_path"]),
             result["slit_position"], result["ortho_position"],
             result["frame_width"], result["frame_height"],
             result["frames_processed"], time_map=TimeMap.from_result(result),
@@ -1263,8 +1115,8 @@ class MainWindow(QMainWindow):
         import numpy as np
         from PIL import Image as PILImage
 
-        v_img = np.array(PILImage.open(result["vertical_path"]))
-        h_img = np.array(PILImage.open(result["horizontal_path"]))
+        v_img = self._pictures.read_rgb(result["vertical_path"])
+        h_img = self._pictures.read_rgb(result["horizontal_path"])
 
         # The two slices are stored with different time axes: the vertical slice
         # has time on its horizontal axis (columns = time), while the horizontal
@@ -1304,56 +1156,14 @@ class MainWindow(QMainWindow):
             )
             return
 
-        import numpy as np
-        from PIL import Image as PILImage
-
-        face_images = {}
-        for name, path in result["face_paths"].items():
-            face_images[name] = np.array(PILImage.open(path))
-
-        paper = self.export_controls.paper_combo.currentText()
-        scale_mode = self.export_controls.scale_combo.currentText().lower()
-        out_dir = result.get("output_dir", "")
-        video_name = result.get("video_name", "")
-        frame_range = result.get("frame_range", "")
-
-        if result_kind(result) == "cuboid_void":
-            from export.unfold_exporter import export_cuboid_pdf
-            pdf_path = self._unique_pdf_path(
-                os.path.join(out_dir, "cuboid_unfold.pdf")
-            )
-            export_cuboid_pdf(
-                face_images, result["dimensions"], pdf_path,
-                paper_size=paper, video_name=video_name,
-                frame_range=frame_range, scale_mode=scale_mode,
-            )
-        else:
-            from export.unfold_exporter import export_cylinder_pdf
-            pdf_path = self._unique_pdf_path(
-                os.path.join(out_dir, "cylinder_unfold.pdf")
-            )
-            export_cylinder_pdf(
-                face_images, result["dimensions"], pdf_path,
-                paper_size=paper, video_name=video_name,
-                frame_range=frame_range, scale_mode=scale_mode,
-            )
-
-        from PySide6.QtWidgets import QMessageBox
-        QMessageBox.information(
-            self, "PDF Exported",
-            f"Printable unfold saved to:\n{pdf_path}",
-        )
-
-    @staticmethod
-    def _unique_pdf_path(path):
-        """Return *path* if it doesn't exist, otherwise append _1, _2, … ."""
-        if not os.path.exists(path):
-            return path
-        base, ext = os.path.splitext(path)
-        i = 1
-        while os.path.exists(f"{base}_{i}{ext}"):
-            i += 1
-        return f"{base}_{i}{ext}"
+        controls = self.export_controls
+        self.exports.add(
+            "PDF", partial(export_result, dict(result), "pdf", self._pictures,
+                           paper_size=controls.paper_combo.currentText(),
+                           scale_mode=controls.scale_combo.currentText().lower()),
+            saved=self._report_export_done,
+            failed=lambda error: self._report_export_failure(
+                error, result.get("output_dir", ""), "PDF"))
 
     # --- Slit-Tear helpers ---
 
@@ -1370,9 +1180,6 @@ class MainWindow(QMainWindow):
 
     def _show_slittear_3d_preview(self, result):
         """Show slit-tear curtain meshes in the 3D viewer."""
-        import numpy as np
-        from PIL import Image as PILImage
-
         self._ensure_preview_3d()
 
         vs = self.state.video_source
@@ -1391,7 +1198,7 @@ class MainWindow(QMainWindow):
         if not image_path or not rasterized:
             return
 
-        full_img = np.array(PILImage.open(image_path).convert("RGB"))
+        full_img = self._pictures.read_rgb(image_path)
 
         self._preview_3d.display_slittear(
             full_img, rasterized, pixel_counts, depth,
@@ -1402,9 +1209,6 @@ class MainWindow(QMainWindow):
 
     def _show_slitscan_3d_from_result(self, result):
         """Show slitscan 3D preview with textured plane after generation."""
-        import numpy as np
-        from PIL import Image as PILImage
-
         self._ensure_preview_3d()
 
         vs = self.state.video_source
@@ -1421,7 +1225,7 @@ class MainWindow(QMainWindow):
         image_path = result.get("image_path")
         if not image_path:
             return
-        tex_img = np.array(PILImage.open(image_path).convert("RGB"))
+        tex_img = self._pictures.read_rgb(image_path)
 
         sampling_mode = result.get("sampling_mode", "")
         mask_type = result.get("mask_type", "")

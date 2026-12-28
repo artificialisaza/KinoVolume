@@ -1,3 +1,5 @@
+> Superseded by [plans/010-background-export-and-efficiency.md](plans/010-background-export-and-efficiency.md); see the verdict table there.
+
 # KinoVolume — Efficiency & Reliability Plan
 
 > **Author**: Engineering analysis  

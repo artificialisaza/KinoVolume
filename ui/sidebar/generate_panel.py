@@ -1,4 +1,5 @@
 import os
+import shutil
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from config import MEMORY_WARN_THRESHOLD_MB
+from processing.cuboid_fill_processor import estimate_disk_bytes
 
 
 class GeneratePanel(QGroupBox):
@@ -121,6 +123,39 @@ class GeneratePanel(QGroupBox):
             return reply == QMessageBox.Yes
         return True
 
+    def warn_disk_space(self, folder):
+        """Ask before a Fill volume that may not fit on the disk of *folder*.
+
+        Returns False to abort.
+        """
+        state = self._state
+        if state.current_mode != "Cuboid" or state.cuboid_fill_mode != "Fill":
+            return True
+        while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+            folder = os.path.dirname(folder)  # it is made later
+        room = 0.8 * shutil.disk_usage(folder).free
+
+        video = state.video_source
+        width = video.width - state.cuboid_border_left - state.cuboid_border_right
+        height = video.height - state.cuboid_border_top - state.cuboid_border_bottom
+        frames = (state.last_frame - state.initial_frame) // state.sampling_rate + 1
+        if width < 2 or height < 2 or width * height * 4 * frames < room:
+            return True  # fits even without any compression; or fails by itself
+
+        self.status_label.setText("Checking the disk space…")
+        self.status_label.repaint()
+        needed = estimate_disk_bytes(state, video.get_frame)
+        self.status_label.setText("Ready")
+        if needed <= room:
+            return True
+        reply = QMessageBox.warning(
+            self, "Little Disk Space",
+            f"The {frames} pictures of this volume need about {needed / 1e9:.1f} GB, "
+            f"and {room / 0.8 / 1e9:.1f} GB are free.\n\n"
+            "A higher skip value or a smaller area needs less. Continue anyway?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return reply == QMessageBox.Yes
+
     def start_with_processor(self, processor):
         """Attach a processor, connect signals, and start it."""
         self._processor = processor
@@ -185,7 +220,10 @@ class GeneratePanel(QGroupBox):
         QMessageBox.critical(self, "Generation Error", message)
 
     def _reset_ui(self):
-        self._processor = None
+        processor, self._processor = self._processor, None
+        if processor is not None:
+            processor.wait()  # it only has to close its decoder and files
+            processor.deleteLater()
         self.generate_btn.setVisible(True)
         self.cancel_btn.setVisible(False)
         self.cancel_btn.setEnabled(True)

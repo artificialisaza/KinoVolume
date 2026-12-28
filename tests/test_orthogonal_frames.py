@@ -15,7 +15,7 @@ from models.project_state import ProjectState
 from models.time_map import TimeMap
 from models.video_source import VideoSource
 from processing.slice_processor import SliceProcessor
-from tests.conftest import decode_index, run_interface, wait
+from tests.conftest import decode_index, finish_exports, run_interface, wait
 from ui.preview.frame_planes import MAX_SHOWN
 from ui.preview.frame_strip import FrameStrip
 from utils.export_metadata import load_export_metadata
@@ -49,13 +49,14 @@ def window(fake_interactor, monkeypatch, tmp_path, numbered_video):
     window = MainWindow()
     window.said = []
     monkeypatch.setattr(window, "_report_export_failure",
-                        lambda error, folder: window.said.append(str(error)))
+                        lambda error, folder, what="": window.said.append(str(error)))
     monkeypatch.setattr(window, "_report_export_done", window.said.append)
     state, result = generate(numbered_video, str(tmp_path / "out"))
     for name in ("video_source", "initial_frame", "last_frame", "sampling_rate",
                  "orthogonal_enabled", "current_mode"):
         setattr(window.state, name, getattr(state, name))
     window._on_generation_finished(result)
+    finish_exports(window)
     yield window
     window.close()
 
@@ -364,6 +365,7 @@ def test_the_export_has_exactly_the_shown_frames(window, monkeypatch, extension)
                         lambda parent, title, path, kind: (path, ""))
     choose(window, [0, 37, 110])
     window._preview_3d._export_btn.click()
+    finish_exports(window)
     path = os.path.join(folder, f"orthogonal_view_01.{extension}")
     assert window.said == [path]
 

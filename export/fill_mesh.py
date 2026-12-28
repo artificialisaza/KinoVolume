@@ -11,28 +11,22 @@ Format: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
 """
 
 import io
-import json
 import os
 import re
-import shutil
-import struct
 import tempfile
 
-import numpy as np
 from PIL import Image
+
+from export.glb_file import GlbFile
 
 SMOOTH_EDGES = "Smooth edges"
 HARD_EDGES = "Hard edges"
 _ALPHA_CUTOFF = 0.5
 
-_MAX_GLB_BYTES = 2**32 - 1  # sizes are 32-bit in the GLB container
-_FLOAT, _USHORT = 5126, 5123
-_VERTEX_BUFFER, _INDEX_BUFFER = 34962, 34963
-_LINEAR, _LINEAR_MIPMAP_LINEAR, _CLAMP = 9729, 9987, 33071
-
 
 def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
-                max_texture=0, opacities=None, source_start=None, source_step=1):
+                max_texture=0, opacities=None, source_start=None, source_step=1,
+                progress=lambda done, total: None):
     """Write *layout* to *output_path* (``.glb`` or ``.obj``).
 
     frame_paths: every frame file, in order; the layout picks from them.
@@ -40,6 +34,8 @@ def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
     opacities:   one value per plane, 0..1; ``None`` means solid.
     source_start, source_step: film frame of the first layer and the skip, so
         that planes are named after the film's own frame numbers.
+    progress:    called with (planes done, planes); an exception raised in it
+        stops the export and leaves nothing behind.
     Returns the path written.  An existing file is replaced only on success.
     """
     if not layout.frame_indices:
@@ -61,7 +57,7 @@ def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
     folder = os.path.dirname(os.path.abspath(output_path))
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".kinovolume_", dir=folder) as partial:
-        return write(partial, output_path, planes, layout, edges, max_texture)
+        return write(partial, output_path, planes, layout, edges, max_texture, progress)
 
 
 def estimate_bytes(frame_paths, layout, max_texture=0):
@@ -104,95 +100,28 @@ def _png_texture(path, max_texture):
 
 # --- GLB ---------------------------------------------------------------------
 
-class _Buffer:
-    """The binary part of a GLB, streamed to disk."""
-
-    def __init__(self, file):
-        self._file = file
-        self.size = 0
-        self.views = []
-
-    def add(self, data, target=None):
-        view = {"buffer": 0, "byteOffset": self.size, "byteLength": len(data)}
-        if target:
-            view["target"] = target
-        padding = -len(data) % 4
-        self._file.write(data)
-        self._file.write(b"\0" * padding)
-        self.size += len(data) + padding
-        if self.size > _MAX_GLB_BYTES:
-            raise ValueError(
-                "The file would exceed the 4 GB limit of GLB. "
-                "Export fewer planes, smaller textures, or OBJ.")
-        self.views.append(view)
-        return len(self.views) - 1
-
-
-def _write_glb(partial, output_path, planes, layout, edges, max_texture):
+def _write_glb(partial, output_path, planes, layout, edges, max_texture, progress):
     scale = _scale(layout)
     width, height = layout.width * scale, layout.height * scale
     left, right = _texture_u(layout)
-    # One quad, shared by all planes; each node only moves it along z.
-    positions = np.array([[0, 0, 0], [width, 0, 0], [width, height, 0],
-                          [0, height, 0]], "<f4")
-    normals = np.array([[0, 0, 1]] * 4, "<f4")
-    # glTF measures v from the top of the picture.
-    coordinates = np.array([[left, 1], [right, 1], [right, 0], [left, 0]], "<f4")
-    indices = np.array([0, 1, 2, 0, 2, 3], "<u2")
-
-    body_path = os.path.join(partial, "body")
-    with open(body_path, "wb") as file:
-        body = _Buffer(file)
-        for data, target in ((positions, _VERTEX_BUFFER), (normals, _VERTEX_BUFFER),
-                             (coordinates, _VERTEX_BUFFER), (indices, _INDEX_BUFFER)):
-            body.add(data.tobytes(), target)
-        images, materials, meshes, nodes = [], [], [], []
+    with GlbFile(partial) as glb:
+        # One quad, shared by all planes; each node only moves it along z.
+        quad = glb.add_shape(
+            [[0, 0, 0], [width, 0, 0], [width, height, 0], [0, height, 0]],
+            # glTF measures v from the top of the picture.
+            [[left, 1], [right, 1], [right, 0], [left, 0]],
+            [0, 1, 2, 0, 2, 3], normals=[[0, 0, 1]] * 4)
         for i, plane in enumerate(planes):
+            progress(i, len(planes))
             png, has_alpha = _png_texture(plane["path"], max_texture)
-            images.append({"name": plane["name"], "mimeType": "image/png",
-                           "bufferView": body.add(png)})
-            materials.append(_gltf_material(plane, i, has_alpha, edges))
-            meshes.append({"name": plane["name"], "primitives": [{
-                "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2},
-                "indices": 3, "material": i}]})
+            picture = glb.add_picture(plane["name"], png)
             extras = {"layer": plane["layer"]}
             if plane["film_frame"] is not None:
                 extras["film_frame"] = plane["film_frame"]
-            nodes.append({"name": plane["name"], "mesh": i, "extras": extras,
-                          "translation": [0.0, 0.0, plane["z"] * scale]})
-
-    document = {
-        "asset": {"version": "2.0", "generator": "KinoVolume"},
-        "scene": 0,
-        "scenes": [{"nodes": list(range(len(nodes)))}],
-        "nodes": nodes, "meshes": meshes, "materials": materials,
-        "textures": [{"source": i, "sampler": 0} for i in range(len(images))],
-        "images": images,
-        "samplers": [{"magFilter": _LINEAR, "minFilter": _LINEAR_MIPMAP_LINEAR,
-                      "wrapS": _CLAMP, "wrapT": _CLAMP}],
-        "accessors": [
-            {"bufferView": 0, "componentType": _FLOAT, "count": 4, "type": "VEC3",
-             "min": positions.min(0).tolist(), "max": positions.max(0).tolist()},
-            {"bufferView": 1, "componentType": _FLOAT, "count": 4, "type": "VEC3"},
-            {"bufferView": 2, "componentType": _FLOAT, "count": 4, "type": "VEC2"},
-            {"bufferView": 3, "componentType": _USHORT, "count": 6, "type": "SCALAR"},
-        ],
-        "bufferViews": body.views,
-        "buffers": [{"byteLength": body.size}],
-    }
-    text = json.dumps(document, separators=(",", ":")).encode()
-    text += b" " * (-len(text) % 4)
-    total = 12 + 8 + len(text) + 8 + body.size
-    if total > _MAX_GLB_BYTES:
-        raise ValueError("The file would exceed the 4 GB limit of GLB.")
-    finished = os.path.join(partial, "scene.glb")
-    with open(finished, "wb") as file, open(body_path, "rb") as source:
-        file.write(struct.pack("<4sII", b"glTF", 2, total))
-        file.write(struct.pack("<I4s", len(text), b"JSON") + text)
-        file.write(struct.pack("<I4s", body.size, b"BIN\0"))
-        shutil.copyfileobj(source, file, 1024 * 1024)
-    os.replace(finished, output_path)
-    return output_path
+            glb.add_node(plane["name"], quad, _gltf_material(plane, picture, has_alpha, edges),
+                         translation=[0.0, 0.0, plane["z"] * scale], extras=extras)
+        progress(len(planes), len(planes))
+        return glb.save(output_path)
 
 
 def _gltf_material(plane, texture, has_alpha, edges):
@@ -220,7 +149,7 @@ def _gltf_material(plane, texture, has_alpha, edges):
 
 # --- OBJ ---------------------------------------------------------------------
 
-def _write_obj(partial, output_path, planes, layout, edges, max_texture):
+def _write_obj(partial, output_path, planes, layout, edges, max_texture, progress):
     folder, filename = os.path.split(os.path.abspath(output_path))
     # Many programs can't read spaces or accents in the names inside OBJ files.
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.splitext(filename)[0]) or "fill"
@@ -235,6 +164,7 @@ def _write_obj(partial, output_path, planes, layout, edges, max_texture):
              f"vt {right:g} 1", f"vt {left:g} 1", "vn 0 0 1", "vn 0 0 -1", ""]
     written = set()
     for i, plane in enumerate(planes):
+        progress(i, len(planes))
         png, has_alpha = _png_texture(plane["path"], max_texture)
         picture = f"{textures}/{plane['name']}.png"
         with open(os.path.join(partial, picture), "wb") as file:
@@ -267,6 +197,7 @@ def _write_obj(partial, output_path, planes, layout, edges, max_texture):
     for extension, lines in (("mtl", materials), ("obj", shape)):
         with open(os.path.join(partial, f"{name}.{extension}"), "w") as file:
             file.write("\n".join(lines))
+    progress(len(planes), len(planes))
 
     target = os.path.join(folder, textures)
     os.makedirs(target, exist_ok=True)

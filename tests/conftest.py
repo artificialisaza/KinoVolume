@@ -38,6 +38,17 @@ def isolated_user_files(tmp_path, monkeypatch):
     return home
 
 
+@pytest.fixture(autouse=True)
+def close_without_asking(monkeypatch):
+    """Windows closed at the end of a test stop their exports."""
+    monkeypatch.setattr("ui.main_window.MainWindow._ask_about_exports", lambda self: "stop")
+
+
+def finish_exports(window, timeout=20.0):
+    """Let the background exports of *window* end."""
+    wait(lambda: not window.exports.is_busy(), timeout)
+
+
 def wait(condition, timeout=5.0):
     """Let the interface run until *condition* holds; fail after *timeout* s."""
     end = time.monotonic() + timeout

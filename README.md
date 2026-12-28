@@ -521,6 +521,8 @@ Current mesh-export coverage in the main workflow:
 - Slit-tear: yes
 - Rings: -
 
+Mesh and PDF exports run in the background, one after another. The status bar shows how far they are and has a Cancel button; you can keep working meanwhile. Files appear in the folder only when they are complete.
+
 ### Printable PDF export
 
 Printable unfold export is available for face-based outputs:

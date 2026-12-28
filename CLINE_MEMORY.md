@@ -1,9 +1,9 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 009.
+> Read this first. Last checked against the code: 2026-12-28, plan 010.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
-> are older and partly out of date; plan 010 has a verdict on each efficiency idea.
+> are older and partly out of date; plan 010 has the verdict on each efficiency idea.
 
 ## What it is
 
@@ -19,12 +19,13 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 2. Generate: `MainWindow._on_generate` starts the mode's processor
    (`processing/*_processor.py`), which opens its own decoder with `VideoSource.clone()`.
 3. The processor writes images to an output folder and emits `finished(result: dict)`.
-4. `MainWindow._on_generation_finished` saves metadata, shows a preview and exports a
-   mesh **once**, on the interface thread, using sidebar values.
+4. `MainWindow._on_generation_finished` saves metadata, shows a preview and adds **one**
+   mesh export to `self.exports`, using sidebar values. Exports run one at a time in the
+   background, write to a hidden folder and move their files when complete.
 5. `_on_preview_toggle` redraws `_last_result` for Mask (0), 2D (1) or 3D (2).
    Every result is tagged with the mode that made it (`models/result.py`).
    `_present_result(result, view)` is the only place that picks a preview, and
-   `_export_mesh` the only one that picks a 3D exporter. Never use
+   `export/export_result.py` the only one that picks a 3D exporter. Never use
    `state.current_mode` for an existing result.
 6. "Load Preview" rebuilds a result from `metadata.json`, or guesses from file names.
 
@@ -38,6 +39,12 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `processing/` | one processor per mode, plus chroma, object and cut detection |
 | `export/fill_scene.py` | which Fill frames are shown, where; used by the preview **and** the export |
 | `export/fill_mesh.py` | writes the Fill volume as GLB or OBJ |
+| `export/export_result.py` | result -> files, whole or not at all; no Qt |
+| `export/glb_file.py` | writes a GLB with one picture in memory at a time |
+| `export/loaded_pictures.py` | a result's pictures, shared read-only by preview and exports |
+| `processing/export_job.py`, `ui/widgets/export_status.py` | the export queue; its text and cancel button |
+| `processing/picture_writer.py` | saves PNGs on several threads, in a limited queue |
+| `scripts/benchmark.py` | time, memory and output hash of every mode; compare before and after |
 | `export/mesh_exporter.py` | OBJ and GLB for the other 3D modes |
 | `export/unfold_exporter.py` | printable PDF for cuboid and cylinder |
 | `ui/main_window.py` | connects everything; most branching by mode |
@@ -104,7 +111,6 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 
 | Fault | Plan |
 |---|---|
-| Mesh and PDF exports block the window | 010 |
 | Clip plane calls a PyVista method that doesn't exist; the error is hidden | 011 |
 | Zoom changes the lens angle; Reset doesn't restore it | 011 |
 
@@ -116,7 +122,8 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 ## Already solved (older notes said otherwise)
 
 - Each processor has its own decoder, and `VideoSource` has a lock.
-- Slit-scan planar and sweep read in sequence. Oblique still seeks per frame.
+- Slit-scan, oblique too, reads in sequence and keeps no frames. Until plan 010 oblique
+  left black pixels where one batch of rows needed more than 60 frames.
 - Slit-tear and Slice build large images on disk (`np.memmap`).
 - The 3D view can use the GPU, and logs a warning if it falls back to software.
 - `onnxruntime` already includes CoreML. Don't add `onnxruntime-silicon`.
@@ -141,6 +148,8 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 | Load Fill, 30 / 120 / 300 planes, 1080p noise PNGs | 0.7 / 2.2 / 7.0 s; first 24 planes in 0.6 s |
 | Move the loaded planes | 0.2 / 0.4 / 0.8 ms |
 | Draw them at 1600x1000 and read the picture back | 13 / 37 / 62 ms |
+| Whole benchmark film (600 frames 1080p): most modes / Fill / oblique | about 2 / 7 / 3 s; peak 345-541 MB |
+| PNG of a 1080p frame, level 6 / 3 / 1 | 152 ms, 2.85 MB / 101 ms, 2.91 MB / 77 ms, 4.43 MB |
 | Largest texture | 16384 px |
 | `cv2.VideoWriter` with `avc1` | works; no ffmpeg on this Mac |
 
@@ -164,6 +173,13 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - When comparing renders, use a new `pv.Plotter` for each scene. A bare plotter reused
   after `clear()` drew with an old camera; the app's own preview doesn't.
 - `Preview3D` is one shared widget: inversion, wireframe and clip flags outlive a scene.
+- Processors replace QThread's `finished` with their own `Signal(dict)`. Before deleting
+  one, `wait()` for it. `ExportJob` keeps QThread's signal and reports with `saved`.
+- An export works on what it was given when it was added. Nothing in it may read
+  `ProjectState` or a widget. Trimesh exports can be cancelled only between steps.
+- Don't generate into the folder of a running export; `MainWindow` refuses it.
+- Tests: call `finish_exports(window)` before looking for exported files.
+- After changing a processor or exporter, run `scripts/benchmark.py`; hashes must match.
 - Many `except Exception` blocks and `print` warnings hide failures. Log and show instead.
 - `ProjectState` checks nothing: borders can exceed the frame.
 - Unused: `_show_slitscan_3d_preview`, `_show_slitscan_void_3d_preview`,
