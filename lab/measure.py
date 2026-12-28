@@ -16,7 +16,7 @@ import numpy as np
 from lab import LabError
 from lab.units import frame_rate, percent, seconds, span_uncertainty
 
-_LUMA = np.array([0.2126, 0.7152, 0.0722])     # ITU-R BT.709
+LUMA = np.array([0.2126, 0.7152, 0.0722])     # ITU-R BT.709
 READING = 0.5                                  # pixels: a point lies within its pixel
 
 
@@ -38,7 +38,7 @@ class Result:
 
 def brightness_of(pictures):
     """Brightness of each pixel, from 0 for black to 1 for white (BT.709 luma)."""
-    return np.asarray(pictures)[..., :3] @ _LUMA / 255.0
+    return np.asarray(pictures)[..., :3] @ LUMA / 255.0
 
 
 # -- time ---------------------------------------------------------------------------
