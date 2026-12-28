@@ -1,0 +1,317 @@
+{
+ "format": "kinovolume-lab",
+ "version": 1,
+ "from_the_future": {
+  "a": 1
+ },
+ "id": "P",
+ "title": "Rivers",
+ "researcher": "Ä. Name",
+ "created": "2026-01-01T00:00:00+00:00",
+ "modified": "2026-01-01T00:00:00+00:00",
+ "analysis_settings": {
+  "sensitivity": 3.0
+ },
+ "view_state": {
+  "tab": "matrix"
+ },
+ "sources": [
+  {
+   "id": "A",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "title": "Film Ä",
+   "notes": "",
+   "tags": [],
+   "name": "a.mp4",
+   "fingerprint": "f1",
+   "size_bytes": 10,
+   "fps": [
+    25,
+    1
+   ],
+   "frame_count": 1000,
+   "width": 640,
+   "height": 360,
+   "pixel_aspect": [
+    1,
+    1
+   ],
+   "variable_rate": false,
+   "accepted": [],
+   "director": "Somebody",
+   "year": 1902,
+   "archive": ""
+  },
+  {
+   "id": "B",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "title": "Film B",
+   "notes": "",
+   "tags": [],
+   "name": "b.mp4",
+   "fingerprint": "f2",
+   "size_bytes": 20,
+   "fps": [
+    24000,
+    1001
+   ],
+   "frame_count": 4800,
+   "width": 1920,
+   "height": 1080,
+   "pixel_aspect": [
+    1,
+    1
+   ],
+   "variable_rate": false,
+   "accepted": [],
+   "director": "",
+   "year": null,
+   "archive": ""
+  }
+ ],
+ "volumes": [
+  {
+   "id": "V",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "source": "A",
+   "mode": "Cuboid",
+   "start": 100,
+   "end": 700,
+   "skip": 2,
+   "reversed": true,
+   "crop": [
+    10,
+    20,
+    300,
+    200
+   ],
+   "result_folder": ""
+  }
+ ],
+ "categories": [
+  {
+   "id": "close",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "description": "A face",
+   "tags": [],
+   "name": "Close",
+   "color": "#e06040",
+   "key": "1"
+  },
+  {
+   "id": "long",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "description": "",
+   "tags": [],
+   "name": "Long",
+   "color": "#4080e0",
+   "key": "2"
+  }
+ ],
+ "tracks": [
+  {
+   "id": "scale",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "name": "scale",
+   "kind": "category",
+   "categories": [
+    "close",
+    "long"
+   ]
+  },
+  {
+   "id": "notes",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "name": "Remarks",
+   "kind": "text",
+   "categories": []
+  }
+ ],
+ "annotations": [
+  {
+   "id": "a1",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "=SUM(A1)",
+   "note": "Größe, “x”",
+   "tags": [
+    "one",
+    "two"
+   ],
+   "source": "A",
+   "track": "scale",
+   "category": "long",
+   "start": 0,
+   "end": 310
+  },
+  {
+   "id": "a2",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "source": "A",
+   "track": "scale",
+   "category": "close",
+   "start": 310,
+   "end": 350
+  },
+  {
+   "id": "a3",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "-later",
+   "note": "",
+   "tags": [],
+   "source": "B",
+   "track": "notes",
+   "category": "",
+   "start": 24,
+   "end": 48
+  }
+ ],
+ "measurements": [
+  {
+   "id": "m1",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "source": "A",
+   "kind": "motion_slope",
+   "geometry": {
+    "axis": "x",
+    "at": 100,
+    "points": [
+     [
+      10,
+      30
+     ],
+     [
+      110,
+      330
+     ]
+    ]
+   },
+   "value": 75.0,
+   "unit": "px/s",
+   "uncertainty": 1.5,
+   "method": "motion_slope/1",
+   "more": {
+    "per_frame": [
+     3.0,
+     "px/frame",
+     0.06
+    ]
+   }
+  }
+ ],
+ "shots": [
+  {
+   "id": "s1",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "source": "A",
+   "start": 0,
+   "end": 310,
+   "transition": "cut",
+   "origin": "auto",
+   "confidence": 0.9
+  },
+  {
+   "id": "s2",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "source": "A",
+   "start": 310,
+   "end": 390,
+   "transition": "cut",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "id": "s3",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "source": "B",
+   "start": 0,
+   "end": 2400,
+   "transition": "fade",
+   "origin": "manual",
+   "confidence": 1.0
+  }
+ ],
+ "groups": [
+  {
+   "id": "river",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "name": "river",
+   "code": "R",
+   "color": "#30a080",
+   "key": "r",
+   "members": [
+    {
+     "type": "shot",
+     "source": "A",
+     "ref": "s1",
+     "start": 0,
+     "end": 310
+    },
+    {
+     "type": "span",
+     "source": "B",
+     "ref": "",
+     "start": 240,
+     "end": 480
+    }
+   ]
+  }
+ ],
+ "charts": [
+  {
+   "id": "c1",
+   "created": "2026-01-01T00:00:00+00:00",
+   "modified": "2026-01-01T00:00:00+00:00",
+   "label": "",
+   "note": "",
+   "tags": [],
+   "spec": {
+    "kind": "shot_lengths",
+    "trend": 3
+   }
+  }
+ ]
+}

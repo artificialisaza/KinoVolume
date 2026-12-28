@@ -1,0 +1,131 @@
+"""Frames to time, pixels to shares of the picture, and how exact a reading is.
+
+Source frame numbers are the truth.  Everything else is calculated from them, with
+exact fractions, because 23.976 fps is really 24000/1001: rounded, an hour would be
+off by some frames.
+"""
+
+import re
+from fractions import Fraction
+
+from lab import LabError
+
+_NTSC = (24, 30, 48, 60, 120)   # these times 1000/1001 are common speeds
+_DROP_FRAME = {30: 2, 60: 4}    # frame numbers left out per minute
+
+
+def frame_rate(fps):
+    """The exact speed behind a rounded one, such as 23.976."""
+    if isinstance(fps, (tuple, list)):
+        if len(fps) != 2:
+            raise LabError(f"{fps!r} isn't a frame rate")
+        fps = _fraction(*fps)
+    if isinstance(fps, Fraction):
+        exact = fps
+    else:
+        number = float(fps)
+        if not 0 < number < 1e6:
+            raise LabError(f"{fps} isn't a frame rate")
+        for nominal in _NTSC:
+            exact = Fraction(nominal * 1000, 1001)
+            if abs(number - exact) < 0.005:
+                return exact
+        exact = Fraction(number).limit_denominator(1001)
+    if exact <= 0:
+        raise LabError(f"{fps} isn't a frame rate")
+    return exact
+
+
+def _fraction(top, bottom):
+    try:
+        return Fraction(top, bottom)
+    except (TypeError, ValueError, ZeroDivisionError):
+        raise LabError(f"{top}/{bottom} isn't a frame rate") from None
+
+
+def seconds(frames, fps):
+    """The time that a number of frames takes, or at which a frame begins."""
+    return float(frames / frame_rate(fps))
+
+
+def frame_at(time, fps):
+    """The frame on screen *time* seconds after the start."""
+    # A time that was rounded for a table must find its own frame again
+    return int(Fraction(time).limit_denominator(10**9) * frame_rate(fps) + Fraction(1, 1000))
+
+
+def can_drop_frames(fps):
+    """Whether drop-frame timecode exists for this speed: 29.97 and 59.94 only."""
+    fps = frame_rate(fps)
+    return fps.denominator == 1001 and round(fps) in _DROP_FRAME
+
+
+def timecode(frame, fps, drop=False):
+    """``HH:MM:SS:FF`` as editing software counts it.
+
+    At 23.976 or 29.97 fps it runs a little slower than the clock.  With *drop*,
+    some numbers are left out so that it keeps up; that is written with a ``;``.
+    """
+    fps = frame_rate(fps)
+    count = max(1, round(fps))
+    if drop:
+        if not can_drop_frames(fps):
+            raise LabError("Drop-frame timecode exists only at 29.97 and 59.94 fps")
+        left_out = _DROP_FRAME[count]
+        per_minute = 60 * count - left_out
+        per_ten = 10 * per_minute + left_out  # every tenth minute is complete
+        tens, rest = divmod(frame, per_ten)
+        frame += 9 * left_out * tens
+        if rest >= 60 * count:
+            frame += left_out * (1 + (rest - 60 * count) // per_minute)
+    whole, part = divmod(frame, count)
+    return (f"{whole // 3600:02d}:{whole // 60 % 60:02d}:{whole % 60:02d}"
+            f"{';' if drop else ':'}{part:02d}")
+
+
+def parse_timecode(text, fps):
+    """The frame of a timecode; one with ``;`` or ``.`` before the frames drops some."""
+    match = re.fullmatch(r"\s*(\d+):([0-5]?\d):([0-5]?\d)([:;.])(\d+)\s*", str(text))
+    if not match:
+        raise LabError(f"“{text}” isn't a timecode such as 00:01:30:12")
+    hours, minutes, secs, part = (int(match[i]) for i in (1, 2, 3, 5))
+    fps = frame_rate(fps)
+    count = max(1, round(fps))
+    if part >= count:
+        raise LabError(f"“{text}” has a frame number of {part}, but a second has {count}")
+    minutes += 60 * hours
+    frame = (60 * minutes + secs) * count + part
+    if match[4] != ":":
+        if not can_drop_frames(fps):
+            raise LabError("Drop-frame timecode exists only at 29.97 and 59.94 fps")
+        left_out = _DROP_FRAME[count]
+        if secs == 0 and part < left_out and minutes % 10:
+            raise LabError(f"“{text}” is left out in drop-frame timecode")
+        frame -= left_out * (minutes - minutes // 10)
+    return frame
+
+
+def clock(frame, fps):
+    """``H:MM:SS.mmm``: real time, as a player shows it."""
+    thousandths = round(1000 * Fraction(frame) / frame_rate(fps))
+    whole, part = divmod(thousandths, 1000)
+    return f"{whole // 3600}:{whole // 60 % 60:02d}:{whole % 60:02d}.{part:03d}"
+
+
+def percent(part, whole):
+    """*part* as a percentage of the film's frames or the picture's pixels."""
+    if whole <= 0:
+        raise LabError("A share of nothing can't be calculated")
+    return 100.0 * part / whole
+
+
+def span_uncertainty(step_start=1, step_end=None):
+    """By how many frames a duration can be wrong, at most.
+
+    A boundary read from a volume that holds every k-th frame is known to within
+    k frames; one checked on the film itself to within 1.  A duration has two.
+    """
+    step_end = step_start if step_end is None else step_end
+    if min(step_start, step_end) < 1:
+        raise LabError("A step is at least one frame")
+    return step_start + step_end

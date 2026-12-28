@@ -21,7 +21,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["ui*", "models*", "processing*", "export*", "utils*", "tests*"]
+include = ["ui*", "models*", "processing*", "export*", "utils*", "lab*", "tests*"]
 exclude = ["packaging*", "resources*", "testing_vid*", "docs*"]
 
 [build-system]
