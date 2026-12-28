@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 014.
+> Read this first. Last checked against the code: 2026-12-28, plan 015.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
@@ -68,7 +68,10 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `lab/store.py` | `.kvlab` files: whole or not at all, backups, autosave, migrations |
 | `lab/units.py`, `lab/measure.py` | frames to time with exact fractions; the measurements |
 | `lab/tables.py`, `lab/films.py` | tables, matrix and CSV; recognising a film and finding its file |
+| `lab/features.py`, `processing/analysis_job.py` | numbers for every frame, kept on disk; the pass over the film |
+| `lab/shots.py`, `lab/shot_lists.py`, `lab/stats.py` | finding and correcting cuts; importing lists; ASL and the like |
 | `ui/locate_video.py` | asks for a missing film |
+| `ui/preview/known_cuts.py` | cuts of an analysed film for the timeline and the 3D strip |
 | `ui/widgets/view_panels.py` | the Views, Spin and Cut open panels |
 | `ui/preview/frame_strip.py` | the strip that chooses whole frames for the orthogonal view |
 | `ui/preview/frame_planes.py` | those frames as planes; outline and number until the picture is there |
@@ -171,6 +174,12 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - `lab.units.timecode` counts like editing software. The timeline's own `timecode` follows
   the clock, so at 23.976 and 29.97 fps the two differ by 3.6 s per hour.
 - Uneven frame rates show only when reading frames in a row, never after a jump.
+- Cuts are found in the cached features, never in the film. `METHOD` in `shots.py` and
+  `VERSION` in `features.py` go up when a formula or a default changes.
+- A cut belongs to the shot that begins with it. What the researcher made, moved or
+  confirmed (`origin="manual"`), and shots with a note, tag or theme, survive a new
+  detection. Dissolves, wipes and fades to white aren't found.
+- Close the generator of `VideoSource.get_frame_range`: an open one keeps the film locked.
 - Paths of films stay in the settings of this computer (`lab_films`), never in the file.
 
 ## Threads and the interface

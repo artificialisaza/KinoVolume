@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from models.frame_service import FORWARD, REVERSE, FrameService
+from ui.preview.known_cuts import CutLoader
 from ui.widgets.transport_bar import SPEEDS
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,9 @@ class Playback(QObject):
         self._last = 0
         self._direction = 0
         self._cut_search = None
+        self._cuts = None           # KnownCuts, if the film was analysed
+        self._cut_loader = CutLoader(self)
+        self._cut_loader.loaded.connect(self.set_cuts)
         self._closed = False
 
         self.service = FrameService(self)
@@ -126,7 +130,9 @@ class Playback(QObject):
         self._set_direction(0)
         self._path = path
         self._last = max(0, frame_count - 1)
+        self._cuts = None
         self.service.set_video(path)
+        self._cut_loader.load(path)
 
     def set_active(self, active):
         """Whether the Mask Selection view is on screen."""
@@ -148,6 +154,7 @@ class Playback(QObject):
             self._closed = True
             QApplication.instance().focusChanged.disconnect(self.update_shortcuts)
         self._stop_cut_search()
+        self._cut_loader.load(None)
         self._active = False
         return self.service.close()
 
@@ -233,6 +240,18 @@ class Playback(QObject):
 
     # --- cuts ---
 
+    def set_cuts(self, cuts):
+        """Show these :class:`~ui.preview.known_cuts.KnownCuts`; None if there are none."""
+        if cuts is None and self._cuts is None:
+            return      # nothing new; a search that began meanwhile goes on
+        self._stop_cut_search()
+        self._cuts = cuts
+        self._scrubber.set_cut_markers(cuts.frames if cuts is not None else [])
+
+    def reload_cuts(self):
+        """The open film was analysed: look again."""
+        self._cut_loader.load(self._path)
+
     def _find_cut(self, direction):
         if self._path is None:
             return
@@ -241,6 +260,11 @@ class Playback(QObject):
         start = self._scrubber.playhead()
         if direction < 0:
             start -= 1  # standing on a cut, look for the one before
+        if self._cuts is not None:
+            cut, start = self._cuts.nearest(start, direction)
+            if start is None:
+                self._go_to_cut(cut)
+                return
         self._scrubber.show_note("Looking for a cut…")
         search = _CutSearch(self._path, start, direction, self)
         search.found.connect(self._on_cut_found)
@@ -252,6 +276,9 @@ class Playback(QObject):
         if search is not self._cut_search:
             return
         self._cut_search = None
+        self._go_to_cut(cut)
+
+    def _go_to_cut(self, cut):
         if cut is None:
             self._scrubber.show_note("No cut found")
             return

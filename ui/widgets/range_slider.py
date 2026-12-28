@@ -1,5 +1,7 @@
 """Slider with In and Out marks and an independent playhead."""
 
+from bisect import bisect_right
+
 from PySide6.QtCore import QPointF, QRect, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
@@ -17,7 +19,7 @@ class RangeSlider(QWidget):
     range_changed = Signal(int, int)
     handle_dragged = Signal(int)  # emits the value of whichever handle is being dragged
     playhead_moved = Signal(int)  # by the mouse only
-    shot_selected = Signal(int, int)  # emits (start, end) of the clicked shot segment
+    shot_selected = Signal(int, int)  # first and last frame of a double-clicked shot
 
     MARGIN = 16  # room for the tabs beside the first and last frame
     TRACK_Y = 7
@@ -37,7 +39,7 @@ class RangeSlider(QWidget):
         self._playhead = 0
         self._dragging = None  # "low", "high", "playhead", or None
         self._grab_offset = 0
-        self._markers = []  # list of int frame indices for cut markers
+        self._markers = []  # list of int frame indices for cut markers: the first frame of a shot
         self.setFixedHeight(self.TAB_TOP + self.TAB_HEIGHT + 2)
         self.setCursor(Qt.PointingHandCursor)
         self.setAccessibleName("Timeline")
@@ -199,18 +201,14 @@ class RangeSlider(QWidget):
         self.update()
 
     def mouseDoubleClickEvent(self, event):
-        """Double-click between markers to select that shot segment."""
+        """Double-click between markers to select that shot, first to last frame."""
         if not self._markers or event.button() != Qt.LeftButton:
             return
         val = self._x_to_val(event.position().x())
-        # Build boundaries: [minimum, *markers, maximum]
-        bounds = [self._minimum] + self._markers + [self._maximum]
-        for i in range(len(bounds) - 1):
-            if bounds[i] <= val <= bounds[i + 1]:
-                start = bounds[i]
-                end = bounds[i + 1]
-                self.shot_selected.emit(start, end)
-                break
+        starts = sorted({self._minimum, *self._markers})
+        place = bisect_right(starts, val)
+        end = starts[place] - 1 if place < len(starts) else self._maximum
+        self.shot_selected.emit(starts[place - 1], end)
 
     def _move_handle(self, x):
         val = self._x_to_val(x)

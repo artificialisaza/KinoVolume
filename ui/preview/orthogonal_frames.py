@@ -15,6 +15,7 @@ from models.frame_cache import FrameCache
 from models.frame_service import FrameService
 from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
+from ui.preview.known_cuts import CutLoader
 from utils.find_video import find_video
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,9 @@ class OrthogonalFrames(QObject):
         self._file_timer = QTimer(self)
         self._file_timer.setInterval(0)
         self._file_timer.timeout.connect(self._read_file)
+
+        self._cut_loader = CutLoader(self)
+        self._cut_loader.loaded.connect(strip.set_cuts)
 
         strip.changed.connect(self._show)
         strip.locate_clicked.connect(self.locate)
@@ -79,11 +83,13 @@ class OrthogonalFrames(QObject):
     def close(self):
         """End the decoder.  Returns whether it ended in time."""
         self._file_timer.stop()
+        self._cut_loader.load(None)
         return self._service.close()
 
     def _use_video(self, path):
         self._path = path
         self._cache.set_video(path)
+        self._cut_loader.load(path)
 
     # --- showing ---
 

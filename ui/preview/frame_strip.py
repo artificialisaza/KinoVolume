@@ -318,6 +318,11 @@ class FrameStrip(QWidget):
         row.addWidget(self.every_button)
         row.addSpacing(10)
 
+        self.cuts_button = QPushButton("At cuts")
+        self.cuts_button.setAccessibleName("Place a frame at every cut")
+        row.addWidget(self.cuts_button)
+        row.addSpacing(10)
+
         self.follow_check = QCheckBox("Follow")
         self.follow_check.setToolTip(
             "Drag along the line to look through the film with one frame.\n"
@@ -345,6 +350,7 @@ class FrameStrip(QWidget):
         self.remove_button.clicked.connect(self.track.remove_selected)
         self.count_slider.valueChanged.connect(self._on_distribute)
         self.every_button.clicked.connect(self._on_every)
+        self.cuts_button.clicked.connect(self._on_cuts)
         self.follow_check.toggled.connect(self.track.set_follow)
         self.locate_button.clicked.connect(self.locate_clicked)
 
@@ -362,6 +368,7 @@ class FrameStrip(QWidget):
         self.follow_check.setChecked(False)
         self._updating = False
         self.set_available(None)
+        self.set_cuts(None)
 
     def set_available(self, frames, reason=""):
         """Offer only these frames, say why, and offer to find the video."""
@@ -369,6 +376,17 @@ class FrameStrip(QWidget):
         self._reason = reason
         self.note.setText(reason)
         self.locate_button.setVisible(frames is not None)
+
+    def set_cuts(self, cuts):
+        """The :class:`~ui.preview.known_cuts.KnownCuts` of the film, or None."""
+        span = self.track.time_map()
+        self._cuts = [] if cuts is None else [
+            frame for frame in cuts.frames if span.start <= frame <= span.last]
+        self.cuts_button.setEnabled(bool(self._cuts))
+        self.cuts_button.setToolTip(
+            "Replace the frames by the first frame of every shot" if self._cuts else
+            "There is no cut in this part of the film" if cuts is not None else
+            "The cuts of this film aren't known yet: find its shots in the Lab")
 
     def show_note(self, text):
         self.note.setText(text)
@@ -402,3 +420,12 @@ class FrameStrip(QWidget):
 
     def _on_every(self):
         self.track.set_frames(self.track.time_map().every(self.every_box.value()))
+
+    def _on_cuts(self):
+        frames = sorted({self.track.time_map().start, *self._cuts})
+        count = len(frames)
+        if count > MAX_SHOWN:       # spread over the film, not just its beginning
+            frames = [frames[i * (count - 1) // (MAX_SHOWN - 1)] for i in range(MAX_SHOWN)]
+        self.track.set_frames(frames)
+        if count > MAX_SHOWN:
+            self.show_note(f"{MAX_SHOWN} of {count} shots: more frames can't be shown")
