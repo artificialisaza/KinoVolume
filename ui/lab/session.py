@@ -511,6 +511,9 @@ class LabSession(QObject):
         self._ask_for_region(mark, item)
         return None
 
+    def could_not_measure(self, item):
+        return self._known.get(self._mark_of(item), ("", ""))[1] is None
+
     def _region_measured(self, mark, kind, curve):
         self._asked.pop(mark, None)
         self._known[mark] = summary(*curve, method=f"{kind}/1"), curve
