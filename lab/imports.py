@@ -25,6 +25,9 @@ KINDS = {"codebook": {"kind", "name", "description"},
          "observations": {"type", "source_id", "track"},
          "shots": {"shot_id", "source_id"},
          "themes": {"theme_id", "source_id", "member_type"}}
+# These are calculated from the others, so there is nothing to read in them
+_CALCULATED = {"matrix": {"unit_id"}, "timeseries": {"source_id", "frame"},
+               "films": {"source_id", "file_name", "frame_count"}}
 _NAMES = {"start": "beginning", "end": "end", "category": "word", "source": "film",
           "note": "note", "more": "other values", "found_at": "place where it was detected"}
 _SHOWN = 60                     # letters of a value in a list of differences
@@ -65,6 +68,12 @@ class Plan:
 def kind_of(table):
     """Which of the project's tables this is, or "" for one of another program."""
     return next((kind for kind, needs in KINDS.items() if needs <= set(table.columns)), "")
+
+
+def is_calculated(table):
+    """Whether it is a table of the Lab that has nothing to import."""
+    columns = set(table.columns)
+    return not kind_of(table) and any(needs <= columns for needs in _CALCULATED.values())
 
 
 def plan(project, tables, films=None):

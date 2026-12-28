@@ -16,11 +16,11 @@ class Notice(QWidget):
         self.buttons = []
         self.hide()
 
-    def offer(self, text, *choices):
+    def offer(self, text, *choices, close="Not now"):
         """Show *text* and a button for each ``(title, action)``; each closes the line."""
         self.clear()
         self.words.setText(text)
-        for title, action in (*choices, ("Not now", None)):
+        for title, action in (*choices, (close, None)):
             button = QPushButton(title)
             button.clicked.connect(lambda _=False, action=action: self._do(action))
             self._row.addWidget(button)

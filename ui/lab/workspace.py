@@ -11,16 +11,19 @@ from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter,
     QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from lab import store
+from lab import LabError, package, store
 from lab.features import FEATURES
 from lab.results import volume_values
 from lab.shots import Detection
 from ui.lab.charts_panel import ChartsPanel
 from ui.lab.choices import open_section
+from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES, ExportDialog
 from ui.lab.film_page import FilmPage
 from ui.lab.groups_panel import GroupsPanel
+from ui.lab.import_dialog import FILES, ImportDialog
 from ui.lab.inspector import Inspector
 from ui.lab.keys import HELP, Keys
+from ui.lab.methods_window import MethodsWindow
 from ui.lab.notice import Notice
 from ui.lab.sections_view import SectionsView
 from ui.lab.session import LabSession
@@ -30,11 +33,13 @@ from ui.lab.tables_panel import TablesPanel
 from ui.locate_video import ask_for_video
 from ui.widgets.export_status import ExportStatus
 from utils.find_video import find_video
+from utils.reveal import BUTTON_TEXT, reveal
 from utils.settings import load_setting, save_setting
 
 logger = logging.getLogger(__name__)
 
 PROJECTS = f"Lab projects (*{store.SUFFIX})"
+_LISTS = (".csv", ".tsv", ".json", ".edl")
 NARROW = 1200                   # below this one view shows, and the right panel is a drawer
 _DRAWER = 390
 _MESSAGE_MS = 7000
@@ -64,6 +69,8 @@ class LabWorkspace(QWidget):
         self._narrow = False
         self._right_wide = _DRAWER
         self._actions = {}
+        self._methods = None            # the window with what the numbers mean
+        self.dialog = None              # the one for import or export that is open
 
         self._make_actions()
         self._build()
@@ -79,6 +86,10 @@ class LabWorkspace(QWidget):
         self.strips.opened.connect(self.open_section)
         self.sections.opened.connect(self.open_section)
         self.charts.opened.connect(self.open_section)
+        self.charts.export_wanted.connect(lambda: self.export(CHARTS))
+        self.charts.method_wanted.connect(self.explain)
+        self.tables.export_wanted.connect(lambda: self.export(TABLES))
+        self.inspector.method_wanted.connect(self.explain)
         self.session.message.connect(self.tell)
         self.session.saved_changed.connect(self._show_title)
         self.session.shots_changed.connect(self.cuts_changed)
@@ -144,7 +155,8 @@ class LabWorkspace(QWidget):
         foot = QHBoxLayout()
         foot.setContentsMargins(8, 0, 4, 0)
         foot.addWidget(self._words, 1)
-        foot.addWidget(ExportStatus(self.session.jobs, self, verb=""))
+        for queue in (self.session.exports, self.session.jobs):
+            foot.addWidget(ExportStatus(queue, self, verb=""))
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -308,6 +320,67 @@ class LabWorkspace(QWidget):
         menu.addSeparator()
         for name in ("save", "save_as"):
             menu.addAction(self._actions[name])
+        menu.addSeparator()
+        menu.addAction("Import tables or shot lists…", self.ask_import)
+        menu.addAction("Export charts…", lambda: self.export(CHARTS))
+        menu.addAction("Export tables…", lambda: self.export(TABLES))
+        menu.addAction("Export a research package…", lambda: self.export(PACKAGE))
+        menu.addSeparator()
+        menu.addAction("What the numbers mean…", self.explain)
+
+    # -- files that go out and come in ---------------------------------------------------
+
+    def explain(self, name=""):
+        """Open the pages about the measures, at the one called *name*."""
+        if self._methods is None:
+            self._methods = MethodsWindow(self)
+        self._methods.show_page(name)
+        self._methods.show()
+        self._methods.raise_()
+        self._methods.activateWindow()
+
+    def export(self, kind):
+        if not self.session.project.sources:
+            self.tell("There is nothing to export yet. Add a film first")
+            return
+        dialog = ExportDialog(self.session, self.charts, self.tables, self)
+        dialog.show_kind(kind)
+        dialog.saved = self._on_saved
+        dialog.failed = lambda title, error: QMessageBox.warning(
+            self, f"{title} not saved", f"{title} couldn't be saved.\n\n{error}")
+        self._open_dialog(dialog)
+
+    def _open_dialog(self, dialog):
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        self.dialog = dialog
+        dialog.finished.connect(lambda _: setattr(self, "dialog", None))
+        dialog.open()
+
+    def _on_saved(self, title, paths):
+        """Say so, and warn of names of folders in what is meant to be published."""
+        text = f"Saved: {os.path.basename(paths[0])}" if len(paths) == 1 else (
+            f"Saved {len(paths)} files in “{os.path.basename(os.path.dirname(paths[0]))}”")
+        found = package.personal_paths(paths[0]) if os.path.isdir(paths[0]) else []
+        if found:
+            files = ", ".join(sorted({os.path.basename(name) for name, _ in found})[:3])
+            text += (f". Something you wrote names a folder of a computer ({found[0][1]}), in "
+                     f"{files}. Look at it before you publish the package")
+        self.notice.offer(text, (BUTTON_TEXT, lambda: reveal(paths[0])), close="Close")
+
+    def ask_import(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, "Import tables or shot lists",
+                                                self._folder(), FILES)
+        if paths:
+            self.import_files(paths)
+
+    def import_files(self, paths):
+        """Show what the files would bring; the dialog does it."""
+        try:
+            dialog = ImportDialog(self.session, paths, self)
+        except LabError as error:
+            QMessageBox.warning(self, "Can't be imported", f"{error}.".replace("..", "."))
+            return
+        self._open_dialog(dialog)
 
     def may_leave(self):
         """Ask about unsaved changes.  Returns whether the project can be closed."""
@@ -474,11 +547,17 @@ class LabWorkspace(QWidget):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
-        for path in [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]:
-            if path.endswith(store.SUFFIX):
-                self.open(path)
-                return
-            self.session.add_film(path)
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        project = next((path for path in paths if path.endswith(store.SUFFIX)), None)
+        if project is not None:
+            self.open(project)
+            return
+        listed = [path for path in paths if path.lower().endswith(_LISTS)]
+        for path in paths:
+            if path not in listed:
+                self.session.add_film(path)
+        if listed:                      # after the drop, which must end first
+            QTimer.singleShot(0, lambda: self.import_files(listed))
 
     # -- working ------------------------------------------------------------------------
 

@@ -26,6 +26,11 @@ QTreeView::indicator { width: 12px; height: 12px; border: 1px solid #808080;
                        border-radius: 2px; background: #333333 }
 QTreeView::indicator:checked { background: #c05050; border-color: #e0e0e0 }
 """                                 # boxes that can be seen on the dark lists
+DOTS = """
+QRadioButton::indicator { width: 11px; height: 11px; border: 1px solid #808080;
+                          border-radius: 6px; background: #333333 }
+QRadioButton::indicator:checked { background: #c05050; border-color: #e0e0e0 }
+"""
 _STEPS = (0.04, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600)
 
 

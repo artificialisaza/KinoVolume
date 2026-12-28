@@ -1,0 +1,331 @@
+"""Shows what tables and shot lists would bring into the project, before they do."""
+
+import os
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView,
+    QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QTreeWidget,
+    QTreeWidgetItem, QVBoxLayout, QWidget)
+
+from lab import LabError, imports, shot_lists, tables
+from lab.units import clock, seconds
+from lab.wording import with_unit
+from ui.lab import style
+
+FILES = "Tables and shot lists (*.csv *.tsv *.txt *.json *.edl);;All files (*)"
+_ID = Qt.UserRole
+_WORDS = {"Shot": ("shot", "shots"), "Annotation": ("section", "sections"),
+          "Measurement": ("measurement", "measurements"), "Track": ("track", "tracks"),
+          "Category": ("word", "words"), "Group": ("group", "groups")}
+_UNITS = (("Seconds", "seconds"), ("Frames", "frames"), ("Timecode", "timecode"),
+          ("Tenths of a second", "tenths"))
+_SHOWN = 100                    # rows of the preview, and sentences about problems
+
+
+def count(number, words):
+    return f"{number} {words[number != 1]}"
+
+
+def summary(plan):
+    """What would come into the project, in one sentence."""
+    parts = [count(plan.counts()[name], words) for name, words in _WORDS.items()
+             if plan.counts()[name]]
+    members = sum(len(entries) for entries in plan.members.values())
+    if members:
+        parts.append(count(members, ("place in a group", "places in groups")))
+    text = f"New: {', '.join(parts)}." if parts else "Nothing in it is new."
+    if plan.same:
+        text += f" {plan.same} are here already and the same."
+    if plan.conflicts:
+        text += f" {count(len(plan.conflicts), ('differs', 'differ'))}, see below."
+    return text
+
+
+class ImportDialog(QDialog):
+    """Tables of the Lab, or one shot list from another program."""
+
+    def __init__(self, session, paths, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Import")
+        self.resize(660, 560)
+        self.session = session
+        self.plan = None
+        self.is_list = False
+        self._taken = set()             # conflicts where the table is right
+        self._films = {}                # id in the table -> its box
+        self._tables, self._path, self._left_out = [], "", []
+        self._filling = True
+
+        self.head = QLabel()
+        self.head.setWordWrap(True)
+        self.head.setStyleSheet("font-weight: bold")
+        self.about = QWidget()          # of a list, or the films that aren't known
+        self.form = QFormLayout(self.about)
+        self.form.setContentsMargins(0, 0, 0, 0)
+        self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        self.preview = QTableWidget(0, 5)
+        self.preview.setHorizontalHeaderLabels(["", "Start", "Length", "Name", "Note"])
+        self.preview.setAccessibleName("Shots in the list")
+        self.preview.verticalHeader().hide()
+        self.preview.verticalHeader().setDefaultSectionSize(22)
+        self.preview.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.preview.horizontalHeader().setStretchLastSection(True)
+        self.preview.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.words = QLabel()
+        self.words.setWordWrap(True)
+        self.differ = QWidget()
+        self.differences = QTreeWidget()
+        self.differences.setColumnCount(3)
+        self.differences.setHeaderLabels(["Take from the table", "Here", "In the table"])
+        self.differences.setStyleSheet(style.TICKS)
+        self.differences.setAccessibleName("What differs")
+        self.differences.itemChanged.connect(self._on_tick)
+        every = QCheckBox("Take all")
+        every.clicked.connect(self._take_all)
+        self.every = every
+        below = QVBoxLayout(self.differ)
+        below.setContentsMargins(0, 0, 0, 0)
+        above = QHBoxLayout()
+        above.addWidget(QLabel("What isn't ticked stays as it is here."), 1)
+        above.addWidget(every)
+        below.addLayout(above)
+        below.addWidget(self.differences)
+        self.problems = QPlainTextEdit()
+        self.problems.setReadOnly(True)
+        self.problems.setMaximumHeight(110)
+        self.problems.setAccessibleName("Problems")
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Cancel)
+        self.take = QPushButton("Import")
+        self.buttons.addButton(self.take, QDialogButtonBox.AcceptRole)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        column = QVBoxLayout(self)
+        column.setSpacing(10)
+        for widget in (self.head, self.about):
+            column.addWidget(widget)
+        column.addWidget(self.preview, 2)
+        column.addWidget(self.words)
+        column.addWidget(self.differ, 3)
+        column.addWidget(self.problems)
+        column.addStretch(0)
+        column.addWidget(self.buttons)
+
+        self._read(paths)
+        self._filling = False
+        self.renew()
+        # An analysis that ends meanwhile can bring shots
+        session.changed.connect(self.renew)
+        session.replaced.connect(self.reject)
+
+    # -- reading ------------------------------------------------------------------------
+
+    def _read(self, paths):
+        """Look at the files.  Raises LabError if they don't go together."""
+        names = [os.path.basename(path) for path in paths]
+        lists = [path for path in paths if path.lower().endswith(".edl")]
+        found = [tables.read(path) for path in paths if path not in lists]
+        self._tables = [table for table in found if imports.kind_of(table)]
+        self._left_out = [table.name for table in found if imports.is_calculated(table)]
+        others = [table for table in found if not imports.kind_of(table)
+                  and table.name not in self._left_out]
+        self.head.setText(names[0] if len(names) == 1 else f"{len(names)} tables")
+        self.head.setToolTip("\n".join(names))
+        if not lists and not others:
+            if not self._tables:
+                raise LabError("This is calculated from the other tables, so there is nothing "
+                               "to import. Take observations, shots, groups or the codebook")
+            self._make_films()
+            return
+        if len(paths) > 1:
+            strange = os.path.basename(lists[0]) if lists else others[0].name
+            raise LabError(f"{strange} isn't a table of the Lab. Import lists of shots from "
+                           "other programs one at a time")
+        if not self.session.project.sources:
+            raise LabError("Add the film first, so that the shots have something to belong to")
+        self.is_list = True
+        self.resize(660, 760)
+        self._path = paths[0]
+        self._tables = others
+        self._make_list()
+
+    @staticmethod
+    def _box(name, entries, value=None):
+        box = QComboBox()
+        box.setAccessibleName(name)
+        for title, entry in entries:
+            box.addItem(title, entry)
+        box.setCurrentIndex(max(0, box.findData(value)))
+        return box
+
+    def _film_entries(self):
+        return [(source.title, source.id) for source in self.session.project.sources.values()]
+
+    def _make_films(self):
+        """A box for each film that the project doesn't know."""
+        plan = imports.plan(self.session.project, self._tables)
+        for name, (title, rows) in plan.films.items():
+            box = self._box(f"Film for {title}", [
+                (f"Leave out ({count(rows, ('row', 'rows'))})", ""), *self._film_entries()])
+            box.activated.connect(lambda _: self.renew())
+            self._films[name] = box
+        if self._films:
+            words = QLabel("These films aren't in the project. Which ones are they?")
+            words.setWordWrap(True)
+            self.form.addRow(words)
+        for name, box in self._films.items():
+            self.form.addRow(f"“{plan.films[name][0]}”:", box)
+
+    def _make_list(self):
+        self.film = self._box("Film", self._film_entries(), self.session.source_id)
+        self.form.addRow("Film:", self.film)
+        fields = [self.film]
+        self.first = QLineEdit()
+        self.first.setAccessibleName("The film begins at")
+        self.first.editingFinished.connect(self.renew)
+        if self._tables:
+            guess = shot_lists.guess_columns(self._tables[0])
+            columns = [("None", ""), *((name, name) for name in self._tables[0].columns)]
+            self.start = self._box("Column with the start", columns, guess.start)
+            self.end = self._box("Column with the end", columns, guess.end)
+            self.length = self._box("Column with the length", columns, guess.length)
+            self.unit = self._box("Unit", _UNITS, guess.unit)
+            self.included = QCheckBox("The end is the last frame of the shot, not the next one")
+            self.included.toggled.connect(self.renew)
+            self.form.addRow("Start of a shot:", self.start)
+            self.form.addRow("End:", self.end)
+            self.form.addRow("", self.included)
+            self.form.addRow("Or only its length:", self.length)
+            self.form.addRow("Times are in:", self.unit)
+            self.first.setPlaceholderText("0. Or 1, if frames are counted from 1")
+            fields += [self.start, self.end, self.length, self.unit]
+        else:
+            self.first.setPlaceholderText("Where the list begins. Or a timecode, 01:00:00:00")
+        self.form.addRow("The film begins at:", self.first)
+        for box in fields:
+            box.activated.connect(lambda _: self.renew())
+
+    def _columns(self):
+        return shot_lists.Columns(
+            self.start.currentData(), self.end.currentData(), self.length.currentData(),
+            self.unit.currentData(), self.included.isChecked(), self.first.text().strip())
+
+    def _plan(self):
+        """The plan for what is set, and the shots of a list."""
+        project = self.session.project
+        if not self.is_list:
+            films = {name: box.currentData() for name, box in self._films.items()}
+            return imports.plan(project, self._tables, films), ()
+        source = project.sources.get(self.film.currentData())
+        if source is None:
+            raise LabError("The film isn't in the project any more")
+        if self._tables:
+            by_start = bool(self.start.currentData())
+            self.length.setEnabled(not by_start)
+            for field in (self.end, self.included, self.first):
+                field.setEnabled(by_start)
+            found = shot_lists.shots_in(self._tables[0], source, self._columns())
+        else:
+            found = shot_lists.read_edl(self._path, source, self.first.text().strip() or None)
+        return imports.plan_shots(project, source.id, found.shots, found.problems), found.shots
+
+    # -- showing ------------------------------------------------------------------------
+
+    def renew(self, *_):
+        """Plan again and show it."""
+        if self._filling:
+            return
+        self._filling = True
+        try:
+            self.plan, shots = self._plan()
+            text = self._list_summary(shots) if self.is_list else summary(self.plan)
+            if self._left_out:
+                text += f" Calculated tables aren't read: {', '.join(self._left_out)}."
+        except LabError as error:
+            self.plan, shots, text = None, (), str(error)
+        self.words.setText(text)
+        self._show_shots(shots)
+        self._show_conflicts()
+        sentences = self.plan.problems if self.plan else ()
+        more = len(sentences) - _SHOWN
+        self.problems.setPlainText("\n".join([*sentences[:_SHOWN], *(
+            [f"And {more} more"] if more > 0 else [])]))
+        self.problems.setVisible(bool(sentences))
+        self.about.setVisible(self.form.rowCount() > 0)
+        self._filling = False
+        self._check()
+
+    def _list_summary(self, shots):
+        text = f"{count(len(shots), _WORDS['Shot'])} in the list."
+        here = len(self.session.project.in_source("shots", self.film.currentData()))
+        if not self.plan.conflicts:
+            return text if self.plan.new else f"{text} The film has the same ones already."
+        return (f"{text} The film has {count(here, _WORDS['Shot'])} already. Tick them to put "
+                "the list in their place. Shots with the same frames keep their notes and groups.")
+
+    def _show_shots(self, shots):
+        self.preview.setVisible(self.is_list)
+        source = self.session.project.sources.get(self.film.currentData()) if shots else None
+        self.preview.setRowCount(min(len(shots), _SHOWN))
+        for row, shot in enumerate(shots[:_SHOWN]):
+            texts = (str(row + 1), clock(shot.start, source.fps), with_unit(
+                seconds(shot.end - shot.start, source.fps), "s"), shot.label, shot.note)
+            for column, text in enumerate(texts):
+                self.preview.setItem(row, column, QTableWidgetItem(text))
+
+    def _show_conflicts(self):
+        conflicts = self.plan.conflicts if self.plan else ()
+        self._taken &= {conflict.id for conflict in conflicts}
+        self.differences.clear()
+        for conflict in conflicts:
+            entry = QTreeWidgetItem(self.differences, [conflict.title])
+            entry.setData(0, _ID, conflict.id)
+            entry.setToolTip(0, conflict.title)
+            entry.setCheckState(0, Qt.Checked if conflict.id in self._taken else Qt.Unchecked)
+            for difference in conflict.differences:
+                line = QTreeWidgetItem(entry, [str(text) for text in difference])
+                line.setFlags(Qt.ItemIsEnabled)
+                for column, text in enumerate(difference):
+                    line.setToolTip(column, str(text))
+        self.differences.expandAll()
+        for column, width in enumerate((280, 150)):
+            self.differences.setColumnWidth(column, width)
+        self.differ.setVisible(bool(conflicts))
+
+    def _on_tick(self, entry, _column):
+        if not self._filling and entry.data(0, _ID):
+            change = self._taken.add if entry.checkState(0) == Qt.Checked else \
+                self._taken.discard
+            change(entry.data(0, _ID))
+            self._check()
+
+    def _take_all(self, on):
+        for index in range(self.differences.topLevelItemCount()):
+            self.differences.topLevelItem(index).setCheckState(
+                0, Qt.Checked if on else Qt.Unchecked)
+
+    def _check(self):
+        """There must be something to do."""
+        plan = self.plan
+        self.take.setEnabled(plan is not None and bool(
+            plan.new or plan.words or plan.members or self._taken))
+        self.every.setChecked(plan is not None and bool(plan.conflicts)
+                              and len(self._taken) == len(plan.conflicts))
+
+    # -- doing it -----------------------------------------------------------------------
+
+    def accept(self):
+        self.renew()                    # a field may have been left just now
+        if not self.take.isEnabled():
+            return
+        self.session.changed.disconnect(self.renew)
+        self.session.replaced.disconnect(self.reject)
+        plan, taken = self.plan, set(self._taken)
+        problems = self.session.attempt(imports.apply, self.session.history, plan, taken)
+        if problems is not None:        # else the reason is shown already
+            new = len(plan.new) + sum(len(entries) for entries in plan.members.values())
+            text = f"Imported: {new} new, {len(taken)} changed"
+            if problems:
+                text += f". Not everything: {'. '.join(problems[:3])}"
+            self.session.message.emit(text)
+        super().accept()

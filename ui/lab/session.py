@@ -49,6 +49,7 @@ class LabSession(QObject):
         super().__init__(parent)
         self.cursor = LabCursor(self)
         self.jobs = ExportQueue(self)
+        self.exports = ExportQueue(self)    # files don't wait for a long analysis
         self.view_state = dict      # the workspace says what to remember
         self.path = None
         self.source_id = ""
@@ -615,4 +616,5 @@ class LabSession(QObject):
         self._timer.stop()
         self._calculate.stop()
         self.jobs.stop_and_wait()
+        self.exports.stop_and_wait()
         self._close_readers()

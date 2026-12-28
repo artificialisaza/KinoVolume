@@ -38,6 +38,8 @@ class _Note(QPlainTextEdit):
 
 
 class Inspector(QScrollArea):
+    method_wanted = Signal(str)         # the kind of measurement
+
     def __init__(self, session, parent=None):
         super().__init__(parent)
         self.session = session
@@ -243,6 +245,11 @@ class Inspector(QScrollArea):
         else:
             self._geometry_fields(form, item, source)
         self._show_values(item, source)
+        row = QHBoxLayout()
+        self._button(row, "What it means", "How this is calculated, and when it misleads",
+                     lambda: self.method_wanted.emit(getattr(item, "kind", "duration_s")))
+        row.addStretch(1)
+        self._column.addLayout(row)
         self._note(lambda: self._find(item_id, "note", ""),
                    lambda text: self._change(item_id, note=text))
         form = self._form()

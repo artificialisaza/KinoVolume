@@ -543,12 +543,18 @@ class TablesPanel(QTabWidget):
     """The tables of the project under each other's tabs."""
 
     activated = Signal(str)
+    export_wanted = Signal()
 
     def __init__(self, session, parent=None):
         super().__init__(parent)
         self.session = session
         self.setAccessibleName("Tables")
         self.setDocumentMode(True)
+        export = QToolButton()
+        export.setText("Export…")
+        export.setToolTip("Save tables for a spreadsheet or a statistics program")
+        export.clicked.connect(lambda: self.export_wanted.emit())
+        self.setCornerWidget(export)
         self.every_value = QCheckBox("All values")
         self.every_value.setToolTip("Show each value of a measurement in a row of its own.\n"
                                     "Off: one row for each item, with its main value")

@@ -9,6 +9,7 @@ import os
 import platform
 import re
 import shutil
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, replace
 from importlib import metadata
 
@@ -81,6 +82,59 @@ COLUMNS = {
 }
 
 
+def snapshot(project):
+    """A copy for work in the background, during which the project may change."""
+    return store.from_document(json.loads(json.dumps(store.to_document(project))))
+
+
+def write_charts(project, series, specs, folder, formats=CHART_FORMATS, dpi=300,
+                 progress=lambda done, total: None):
+    """Save charts in *folder* and return the paths.  *specs*: ``(title, spec)``.
+
+    A file that is there already keeps its name; the new one gets a number.
+    """
+    from lab import figures
+    steps = _Steps(progress, len(specs) * len(formats))
+    with _all_or_nothing() as saved:
+        for title, spec in specs:
+            drawn = figures.figure(spec, charts.tables_for(project, series, spec))
+            for ending in formats:
+                steps.next()
+                path = _free(folder, file_name(title), f".{ending}")
+                figures.save(drawn, path, dpi)
+                saved.append(path)
+    return saved
+
+
+def write_tables(project, series, names, folder, ending="csv", unit="shot", combine="mean",
+                 scale="none", yes_no=False, progress=lambda done, total: None):
+    """Save the tables called *names* in *folder* and return the paths."""
+    makers = tables_of(project, series, unit, combine)
+    makers["matrix"] = lambda: tables.scaled(tables.matrix(
+        project, unit, series, yes_no, combine=combine), scale)
+    steps = _Steps(progress, len(names))
+    with _all_or_nothing() as saved:
+        for name in names:
+            steps.next()
+            path = _free(folder, name, f".{ending}")
+            tables.write(makers[name](), path)
+            saved.append(path)
+    return saved
+
+
+@contextmanager
+def _all_or_nothing():
+    """A list for the paths of what was saved; if the work ends early they are deleted."""
+    saved = []
+    try:
+        yield saved
+    except BaseException:
+        for path in saved:
+            with suppress(OSError):
+                os.remove(path)
+        raise
+
+
 def write_package(project, features, folder, view_state=None, series=None, formats=CHART_FORMATS,
                   dpi=300, unit="shot", combine="mean", progress=lambda done, total: None):
     """Make the package in *folder* and return where it is.
@@ -89,8 +143,7 @@ def write_package(project, features, folder, view_state=None, series=None, forma
     tables take it.  Nothing incomplete stays behind if it is cancelled or fails.
     """
     from lab import figures             # with matplotlib
-    # A copy, since the project may change while this runs in the background
-    project = store.from_document(json.loads(json.dumps(store.to_document(project))))
+    project = snapshot(project)
     for volume in list(project.volumes.values()):
         project.volumes[volume.id] = replace(volume, result_folder="")
     if view_state is not None:
@@ -253,11 +306,11 @@ def file_name(title):
     return re.sub(r"\s+", " ", name).strip(" .")[:60].strip(" .") or "Untitled"
 
 
-def _free(folder, name):
-    number, path = 1, os.path.join(folder, name)
+def _free(folder, name, ending=""):
+    number, path = 1, os.path.join(folder, name + ending)
     while os.path.exists(path):
         number += 1
-        path = os.path.join(folder, f"{name} {number}")
+        path = os.path.join(folder, f"{name} {number}{ending}")
     return path
 
 
