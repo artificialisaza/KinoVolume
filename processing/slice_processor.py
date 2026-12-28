@@ -189,39 +189,10 @@ class SliceProcessor(BaseProcessor):
 
             count = 0
 
-            # Collect display frame indices
-            display_frame_indices = set()
-            df_mode = getattr(s, "display_frames_mode", "Central frame")
-            if df_mode == "Central frame":
-                display_frame_indices.add((initial + last) // 2)
-            elif df_mode == "Every N frames":
-                n = max(1, getattr(s, "display_frames_n", 100))
-                # Step through sampled frames (not raw video frames)
-                display_frame_indices = set(range(initial, last + 1, n * sampling))
-            elif df_mode == "N frames total":
-                n = max(1, getattr(s, "display_frames_n", 10))
-                # Distribute N frames evenly across the sampled range
-                sampled_count = max(1, (last - initial) // sampling + 1)
-                if n >= sampled_count:
-                    display_frame_indices = set(range(initial, last + 1, sampling))
-                else:
-                    step = max(1, (sampled_count - 1) / max(1, n - 1))
-                    for i in range(n):
-                        idx = initial + round(i * step) * sampling
-                        idx = min(idx, last)
-                        display_frame_indices.add(idx)
-            elif df_mode == "Specific frames":
-                for part in getattr(s, "display_frames_list", "").split(","):
-                    part = part.strip()
-                    if part.isdigit():
-                        idx = int(part)
-                        if initial <= idx <= last:
-                            display_frame_indices.add(idx)
-
-            # Create display_frames subfolder
+            # One whole frame to begin with; more are chosen in the 3D view
+            central = (initial + last) // 2
             display_frames_dir = os.path.join(self._output_dir, "display_frames")
-            if display_frame_indices:
-                os.makedirs(display_frames_dir, exist_ok=True)
+            os.makedirs(display_frames_dir, exist_ok=True)
 
             saved_display_frames = {}
 
@@ -245,8 +216,8 @@ class SliceProcessor(BaseProcessor):
                 h_result[h_write * h_width : (h_write + 1) * h_width, :, :] = \
                     frame[h_pos : h_pos + h_width, :, :]
 
-                # Save display frame if requested
-                if frame_idx in display_frame_indices:
+                # Save the central frame
+                if frame_idx == central:
                     df_path = os.path.join(
                         display_frames_dir, f"frame_{frame_idx:06d}.{ext}"
                     )
@@ -263,15 +234,13 @@ class SliceProcessor(BaseProcessor):
                 self.error.emit("No frames were processed.")
                 return
 
-            # Seek and save any display frames that weren't hit by the sampling loop
-            for df_idx in display_frame_indices - saved_display_frames.keys():
-                df_frame = vs.get_frame(df_idx)
-                if df_frame is not None:
-                    df_path = os.path.join(
-                        display_frames_dir, f"frame_{df_idx:06d}.{ext}"
-                    )
-                    self._save_image(df_frame, df_path, fmt)
-                    saved_display_frames[df_idx] = df_path
+            # The central frame may lie between two sampled ones
+            if central not in saved_display_frames:
+                frame = vs.get_frame(central)
+                if frame is not None:
+                    df_path = os.path.join(display_frames_dir, f"frame_{central:06d}.{ext}")
+                    self._save_image(frame, df_path, fmt)
+                    saved_display_frames[central] = df_path
 
             # Trim if fewer frames were decoded than expected
             if count < total:
@@ -308,6 +277,9 @@ class SliceProcessor(BaseProcessor):
                 "horizontal_dims": {"width": h_shape[1], "height": h_shape[0]},
                 "slit_position": v_pos,
                 "ortho_position": h_pos,
+                "slit_width": v_width,
+                "ortho_width": h_width,
+                "reverse_time": bool(reverse_time),
                 "frame_width": vs.width,
                 "frame_height": vs.height,
                 "initial_frame": initial,

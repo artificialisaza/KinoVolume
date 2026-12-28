@@ -15,6 +15,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from utils.settings import (
+    load_last_output_dir, load_setting, save_last_output_dir, save_setting,
+)
+
 
 class ExportControls(QGroupBox):
     """Sidebar controls for export format and output directory."""
@@ -26,13 +30,9 @@ class ExportControls(QGroupBox):
         super().__init__("Export", parent)
         self._state = project_state
         # Load last output dir
-        try:
-            from utils.settings import load_last_output_dir, save_last_output_dir
-            last_dir = load_last_output_dir()
-            if last_dir:
-                self._state.output_dir = last_dir
-        except Exception:
-            pass
+        last_dir = load_last_output_dir()
+        if last_dir:
+            self._state.output_dir = last_dir
         self._build_ui()
         self._connect_signals()
 
@@ -133,6 +133,15 @@ class ExportControls(QGroupBox):
         self.pdf_row.setVisible(False)  # shown only for Cuboid / Cylinder
         layout.addWidget(self.pdf_row)
 
+        self.video_path_check = QCheckBox("Include video location in metadata")
+        self.video_path_check.setToolTip(
+            "Lets KinoVolume find the video when you open these results again.\n"
+            "The location can contain your user name; turn this off before\n"
+            "sharing the folder with others.")
+        self.video_path_check.setChecked(load_setting("include_video_path", True))
+        self._state.include_video_path = self.video_path_check.isChecked()
+        layout.addWidget(self.video_path_check)
+
         # Set default output directory
         if not self._state.output_dir:
             desktop = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -146,6 +155,11 @@ class ExportControls(QGroupBox):
         self.browse_btn.clicked.connect(self._browse_dir)
         self.auto_subfolder_check.toggled.connect(self._update_subfolder_label)
         self.pdf_btn.clicked.connect(self.export_pdf_clicked.emit)
+        self.video_path_check.toggled.connect(self._on_video_path_toggled)
+
+    def _on_video_path_toggled(self, on):
+        self._state.include_video_path = on
+        save_setting("include_video_path", on)
 
     def _on_format_changed(self, text):
         self._state.image_format = text.lower()
@@ -162,11 +176,7 @@ class ExportControls(QGroupBox):
             self.dir_edit.setText(chosen)
             self._update_subfolder_label()
             self.settings_changed.emit()
-            try:
-                from utils.settings import save_last_output_dir
-                save_last_output_dir(chosen)
-            except Exception:
-                pass
+            save_last_output_dir(chosen)
 
     def _update_subfolder_label(self):
         if not self.auto_subfolder_check.isChecked() or not self._state.output_dir:
@@ -186,7 +196,9 @@ class ExportControls(QGroupBox):
 
     def set_mode(self, mode):
         """Show/hide 3D format and PDF unfold based on mode."""
-        self.mesh_row.setVisible(mode in ("Cuboid", "Cylinder", "Slit-scan", "Slit-tear"))
+        self.mesh_row.setVisible(
+            mode in ("Cuboid", "Cylinder", "Slit-scan", "Slit-tear")
+            or (mode == "Slice" and self._state.orthogonal_enabled))
         self.pdf_row.setVisible(mode in ("Cuboid", "Cylinder"))
         # Disable PDF button when switching modes (no result yet)
         self.pdf_btn.setEnabled(False)

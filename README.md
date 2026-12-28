@@ -405,13 +405,30 @@ Main parameters:
 | Slit Width | Width of the sampled strip in pixels | Larger values capture more context per frame and enlarge the output |
 | Slit Position | Where the strip sits in the frame | Can be set numerically or dragged directly in the preview |
 | Orthogonal | Enables a second perpendicular slit | Creates two intersecting slice images and a 3D cross-plane preview |
-| Display Frames | Which full frames appear as extra planes in Orthogonal 3D view | Options: None, Central frame, Every N frames, N frames total, Specific frames |
+| Perpendicular Slit Width | Height of the second slit | Independent of the first slit's width |
 
 Outputs:
 
 - Standard Slice: `slice.png` or `slice.tiff`
 - Orthogonal Slice: `slice_vertical.png`, `slice_horizontal.png`
 - Orthogonal Slice mesh: `orthogonal.glb` or `orthogonal.obj`
+- Views you export from the 3D window: `orthogonal_view_01.glb` or `.obj`, with the frames shown at that moment
+
+#### Whole frames in the orthogonal view
+
+After generating, a strip below the 3D view chooses which whole frames of the film stand inside the volume. Each one stands exactly where the slit pictures show its moment.
+
+| Action | Result |
+| --- | --- |
+| Click the strip | Adds a frame there |
+| Drag a marker | Moves the frame, live |
+| Left / Right (with Shift: 10) | Moves the selected frame by one |
+| Delete | Removes the selected frame |
+| Frame box | Types an exact frame number |
+| Distribute, Every N | Spreads frames evenly over the volume |
+| Follow | Shows one frame that follows the pointer; double-click keeps it |
+
+At most 120 frames are shown at once. Nothing is saved until you use "Export this view…". The frames are read from the film, so `metadata.json` remembers where the film is; if it has moved, the app looks beside the results and then lets you locate it. Turn off "Include video location in metadata" before generating if you'd rather not store the path, for example when you share the folder.
 
 Notes:
 

@@ -71,6 +71,10 @@ class VideoSource:
             return None
         return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
+    def position(self) -> int:
+        """The frame that can be read without a jump."""
+        return self._next_index or 0
+
     def get_frame_range(
         self, start: int, end: int, step: int = 1
     ) -> Generator[tuple[int, np.ndarray], None, None]:

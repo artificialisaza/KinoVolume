@@ -5,7 +5,6 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QSizePolicy,
     QSlider,
     QSpinBox,
@@ -117,50 +116,20 @@ class SliceControls(QGroupBox):
         ortho_pos_row.addStretch()
         ortho_layout.addLayout(ortho_pos_row)
 
-        # Display Frames
-        df_row = QHBoxLayout()
-        df_row.addWidget(QLabel("Display Frames:"))
-        self.display_frames_combo = QComboBox()
-        self.display_frames_combo.addItems([
-            "None", "Central frame", "Every N frames",
-            "N frames total", "Specific frames"
-        ])
-        self.display_frames_combo.setCurrentText("Central frame")
-        self.display_frames_combo.setToolTip(
-            "Which full video frames to show as cross\u2011section planes in 3D\n"
-            "'Every N frames' = every Nth sampled frame\n"
-            "'N frames total' = distribute exactly N frames evenly"
-        )
-        df_row.addWidget(self.display_frames_combo)
-        ortho_layout.addLayout(df_row)
+        ortho_width_row = QHBoxLayout()
+        ortho_width_row.addWidget(QLabel("Perpendicular Slit Width:"))
+        self.ortho_width_spin = QSpinBox()
+        self.ortho_width_spin.setRange(1, 99999)
+        self.ortho_width_spin.setSuffix(" px")
+        self.ortho_width_spin.setToolTip(
+            "Height of the strip that the perpendicular slit takes from each frame")
+        ortho_width_row.addWidget(self.ortho_width_spin)
+        ortho_layout.addLayout(ortho_width_row)
 
-        # "Every N frames" input
-        self._every_n_row = QWidget()
-        every_n_layout = QHBoxLayout(self._every_n_row)
-        every_n_layout.setContentsMargins(0, 0, 0, 0)
-        every_n_layout.addWidget(QLabel("N:"))
-        self.every_n_spin = QSpinBox()
-        self.every_n_spin.setRange(1, 100000)
-        self.every_n_spin.setValue(10)
-        self.every_n_spin.setToolTip(
-            "Every N frames: show one frame every N sampled frames\n"
-            "N frames total: distribute exactly N frames evenly"
-        )
-        every_n_layout.addWidget(self.every_n_spin)
-        self._every_n_row.setVisible(False)
-        ortho_layout.addWidget(self._every_n_row)
-
-        # "Specific frames" input
-        self._specific_row = QWidget()
-        specific_layout = QHBoxLayout(self._specific_row)
-        specific_layout.setContentsMargins(0, 0, 0, 0)
-        specific_layout.addWidget(QLabel("Frames:"))
-        self.specific_edit = QLineEdit()
-        self.specific_edit.setPlaceholderText("e.g. 104, 333, 578")
-        self.specific_edit.setToolTip("Comma-separated frame numbers")
-        specific_layout.addWidget(self.specific_edit)
-        self._specific_row.setVisible(False)
-        ortho_layout.addWidget(self._specific_row)
+        frames_note = QLabel("Choose the whole frames to show in the 3D view, after generating.")
+        frames_note.setObjectName("infoLabel")
+        frames_note.setWordWrap(True)
+        ortho_layout.addWidget(frames_note)
 
         self._ortho_container.setVisible(False)
         layout.addWidget(self._ortho_container)
@@ -179,29 +148,37 @@ class SliceControls(QGroupBox):
         self.orthogonal_check.toggled.connect(self._on_orthogonal_toggled)
         self.ortho_slider.valueChanged.connect(self._on_ortho_slider_changed)
         self.ortho_spin.valueChanged.connect(self._on_ortho_spin_changed)
-        self.display_frames_combo.currentTextChanged.connect(self._on_display_frames_changed)
-        self.every_n_spin.valueChanged.connect(self._on_display_frames_setting_changed)
-        self.specific_edit.textChanged.connect(self._on_display_frames_setting_changed)
+        self.ortho_width_spin.valueChanged.connect(self._on_setting_changed)
 
     def _on_video_changed(self):
         vs = self._state.video_source
         if vs is None:
             return
-        max_pos = vs.width - 1
-        self.position_slider.setRange(0, max_pos)
-        self.position_spin.setRange(0, max_pos)
-        center = vs.width // 2
+        self._update_position_limits()
+        center = self.position_slider.maximum() // 2
         self.position_slider.setValue(center)
         self.position_spin.setValue(center)
         # Orthogonal slit defaults to center of perpendicular axis
-        ortho_max = vs.height - 1
-        self.ortho_slider.setRange(0, ortho_max)
-        self.ortho_spin.setRange(0, ortho_max)
-        ortho_center = vs.height // 2
+        ortho_center = self.ortho_slider.maximum() // 2
         self.ortho_slider.setValue(ortho_center)
         self.ortho_spin.setValue(ortho_center)
         self._state.ortho_position = ortho_center
         self._update_output_label()
+
+    def _update_position_limits(self):
+        """Keep both slits inside the frame."""
+        vs = self._state.video_source
+        if vs is None:
+            return
+        # The first slit of an orthogonal pair is always vertical
+        vertical = (self._state.orthogonal_enabled
+                    or self.orientation_combo.currentText() == "Vertical")
+        last = max(0, (vs.width if vertical else vs.height) - self.width_spin.value())
+        self.position_slider.setRange(0, last)
+        self.position_spin.setRange(0, last)
+        last = max(0, vs.height - self.ortho_width_spin.value())
+        self.ortho_slider.setRange(0, last)
+        self.ortho_spin.setRange(0, last)
 
     def _on_position_slider_changed(self, value):
         if self._updating:
@@ -227,13 +204,8 @@ class SliceControls(QGroupBox):
         self._state.slit_width = self.width_spin.value()
         self._state.slit_orientation = self.orientation_combo.currentText()
         self._state.slice_reverse_time = self.reverse_check.isChecked()
-        # Update position range based on width
-        vs = self._state.video_source
-        if vs:
-            dim = vs.width if self._state.slit_orientation == "Vertical" else vs.height
-            max_pos = max(0, dim - self.width_spin.value())
-            self.position_slider.setRange(0, max_pos)
-            self.position_spin.setRange(0, max_pos)
+        self._state.ortho_width = self.ortho_width_spin.value()
+        self._update_position_limits()
         self._update_output_label()
         self.settings_changed.emit()
 
@@ -249,6 +221,12 @@ class SliceControls(QGroupBox):
         sampling = self._state.sampling_rate
         num_frames = max(1, (last - initial) // sampling + 1)
 
+        if self._state.orthogonal_enabled:
+            self.output_label.setText(
+                f"Output: {num_frames * slit_w} × {vs.height} px and\n"
+                f"{vs.width} × {num_frames * self.ortho_width_spin.value()} px\n"
+                f"({num_frames} frames sampled)")
+            return
         if self.orientation_combo.currentText() == "Vertical":
             out_w = num_frames * slit_w
             out_h = vs.height
@@ -282,6 +260,9 @@ class SliceControls(QGroupBox):
     def _on_orthogonal_toggled(self, checked):
         self._state.orthogonal_enabled = checked
         self._ortho_container.setVisible(checked)
+        self.orientation_combo.setEnabled(not checked)  # the pair has both
+        self._update_position_limits()
+        self._update_output_label()
         self.orthogonal_toggled.emit(checked)
         self.settings_changed.emit()
 
@@ -304,53 +285,3 @@ class SliceControls(QGroupBox):
         self.ortho_position_changed.emit(value)
         self.settings_changed.emit()
         self._updating = False
-
-    def _on_display_frames_changed(self, text):
-        self._state.display_frames_mode = text
-        self._every_n_row.setVisible(text in ("Every N frames", "N frames total"))
-        self._specific_row.setVisible(text == "Specific frames")
-        self.settings_changed.emit()
-
-    def _on_display_frames_setting_changed(self):
-        self._state.display_frames_n = self.every_n_spin.value()
-        self._state.display_frames_list = self.specific_edit.text()
-        self.settings_changed.emit()
-
-    def get_display_frame_indices(self):
-        """Return list of frame indices to display as planes in 3D preview."""
-        mode = self._state.display_frames_mode
-        initial = self._state.initial_frame
-        last = self._state.last_frame
-        sampling = self._state.sampling_rate
-
-        if mode == "None":
-            return []
-        elif mode == "Central frame":
-            return [(initial + last) // 2]
-        elif mode == "Every N frames":
-            n = max(1, self._state.display_frames_n)
-            # Step through sampled frames, not raw video frames
-            return list(range(initial, last + 1, n * sampling))
-        elif mode == "N frames total":
-            n = max(1, self._state.display_frames_n)
-            sampled_count = max(1, (last - initial) // sampling + 1)
-            if n >= sampled_count:
-                return list(range(initial, last + 1, sampling))
-            step = max(1, (sampled_count - 1) / max(1, n - 1))
-            indices = []
-            for i in range(n):
-                idx = initial + round(i * step) * sampling
-                idx = min(idx, last)
-                if idx not in indices:
-                    indices.append(idx)
-            return indices
-        elif mode == "Specific frames":
-            indices = []
-            for part in self._state.display_frames_list.split(","):
-                part = part.strip()
-                if part.isdigit():
-                    idx = int(part)
-                    if initial <= idx <= last:
-                        indices.append(idx)
-            return indices
-        return []

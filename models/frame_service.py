@@ -8,6 +8,9 @@ Two rules keep it responsive:
   that was already being decoded is still shown, so a fast drag never freezes;
 - at most one picture waits for the interface.  If it is busy, pictures are
   skipped, never queued, so playback keeps its speed.
+
+Frames named with :meth:`FrameService.want` are different: every one of them is
+decoded, but only when nothing else is asked for.
 """
 
 import logging
@@ -27,6 +30,7 @@ _REVERSE_BLOCK = 32                 # frames decoded at once when going back
 _REVERSE_BYTES = 512 * 1024 * 1024  # for the block shown and the one before it
 _MAX_LAG = 0.5  # seconds; beyond this, playback slows down instead of skipping
 _JOIN_SECONDS = 2.0
+_MAX_UNREAD = 3  # wanted pictures waiting for the interface; then decoding waits
 
 
 @dataclass(frozen=True)
@@ -149,7 +153,10 @@ class FrameService(QObject):
     stopped = Signal(str)              # playback ended by itself: "end" or "error"
     failed = Signal(int)               # this frame can't be decoded
 
+    wanted_ready = Signal(int, object)  # frame index, RGB array or None
+
     _arrived = Signal()
+    _wanted_arrived = Signal(int, int, object)
     _ended = Signal(int, str)
 
     def __init__(self, parent=None):
@@ -162,6 +169,10 @@ class FrameService(QObject):
         self._closed = False
         self._playing = False
         self._scrubbing = False  # the newest order was a request too
+        self._wanted = []        # frames to decode when idle, ascending
+        self._in_hand = set()    # wanted frames decoded or being decoded
+        self._film = 0           # counts changes of video
+        self._wanted_arrived.connect(self._deliver_wanted, Qt.QueuedConnection)
         self._arrived.connect(self._deliver, Qt.QueuedConnection)
         self._ended.connect(self._on_ended, Qt.QueuedConnection)
         self._thread = threading.Thread(
@@ -174,6 +185,8 @@ class FrameService(QObject):
         """Work on another file; ``None`` closes the current one."""
         with self._condition:
             self._opening = _Open(path)
+            self._film += 1
+            self._wanted, self._in_hand = [], set()
         self._give(_Pause())
 
     def request(self, index):
@@ -185,6 +198,15 @@ class FrameService(QObject):
                 return
         self._give(_Show(int(index)))
         self._scrubbing = True
+
+    def want(self, indices):
+        """Decode exactly these frames when idle; earlier wishes are dropped.
+
+        Each arrives once through :attr:`wanted_ready`.
+        """
+        with self._condition:
+            self._wanted = sorted({int(i) for i in indices} - self._in_hand)
+            self._condition.notify()
 
     def play(self, position, low, high, direction=FORWARD, rate=1.0, loop=False):
         """Play from *position* towards *high* or *low*, both included."""
@@ -233,6 +255,15 @@ class FrameService(QObject):
         else:
             self.frame_ready.emit(index, picture)
 
+    @Slot(int, int, object)
+    def _deliver_wanted(self, film, index, picture):
+        with self._condition:
+            if film != self._film or self._closed:
+                return
+            self._in_hand.discard(index)
+            self._condition.notify()
+        self.wanted_ready.emit(index, picture)
+
     @Slot(int, str)
     def _on_ended(self, generation, reason):
         if generation == self._generation:
@@ -253,11 +284,32 @@ class FrameService(QObject):
     def _take_order(self, timeout):
         """Wait for an order; ``timeout`` None means as long as it takes."""
         with self._condition:
-            if self._order is None and not self._closed and timeout != 0:
+            if (self._order is None and not self._closed and timeout != 0
+                    and not (timeout is None and self._may_serve_wanted())):
                 self._condition.wait(timeout)
             opening, self._opening = self._opening, None
             order, self._order = self._order, None
             return opening, order
+
+    def _may_serve_wanted(self):
+        return bool(self._wanted) and len(self._in_hand) < _MAX_UNREAD
+
+    def _serve_wanted(self):
+        """Decode one wanted frame: the next one ahead, or else the first."""
+        source = self._source
+        with self._condition:
+            if not self._may_serve_wanted() or self._opening is not None:
+                return
+            here = source.position() if source is not None else 0
+            index = next((i for i in self._wanted if i >= here), self._wanted[0])
+            self._wanted.remove(index)
+            self._in_hand.add(index)
+            film = self._film
+        picture = None
+        try:
+            picture = source.get_frame(index) if source is not None else None
+        finally:
+            self._wanted_arrived.emit(film, index, picture)
 
     def _run(self):
         self._source, self._playback = None, None
@@ -288,6 +340,8 @@ class FrameService(QObject):
         if order is None:
             if self._playback is not None and time.perf_counter() >= self._playback.due:
                 self._playback = self._advance(self._playback, generation)
+            elif self._playback is None:
+                self._serve_wanted()
             return generation
         generation, order = order
         self._playback = None

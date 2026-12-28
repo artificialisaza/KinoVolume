@@ -200,7 +200,7 @@ class FrameViewer(QWidget):
         if getattr(s, "orthogonal_enabled", False):
             ortho_pos = getattr(s, "ortho_position", 0)
             x1, y1 = self.frame_to_widget(0, ortho_pos)
-            x2, y2 = self.frame_to_widget(fw, ortho_pos + width)
+            x2, y2 = self.frame_to_widget(fw, ortho_pos + s.ortho_width)
             rect = QRect(int(x1), int(y1), int(x2 - x1), int(y2 - y1))
             painter.fillRect(rect, QColor(0, 100, 255, 80))
             painter.setPen(QPen(QColor(0, 100, 255, 180), 1))
@@ -465,7 +465,7 @@ class FrameViewer(QWidget):
                 # In orthogonal mode: vertical slit (red) + horizontal slit (blue)
                 ortho_pos = getattr(s, "ortho_position", 0)
                 # Check horizontal slit (blue) first (narrower grab area)
-                if abs(fy - (ortho_pos + w / 2)) < (w / 2 + thresh):
+                if abs(fy - (ortho_pos + s.ortho_width / 2)) < (s.ortho_width / 2 + thresh):
                     self._dragging = "ortho_slit"
                     self._drag_offset = fy - ortho_pos
                 elif abs(fx - (pos + w / 2)) < (w / 2 + thresh):
@@ -578,7 +578,7 @@ class FrameViewer(QWidget):
         elif self._mode == "Slice" and self._dragging == "ortho_slit":
             s = self._slice_state
             new_pos = int(fy - self._drag_offset)
-            max_pos = self._frame_shape[0] - s.slit_width
+            max_pos = self._frame_shape[0] - s.ortho_width
             new_pos = max(0, min(new_pos, max_pos))
             s.ortho_position = new_pos
             self.ortho_slit_dragged.emit(new_pos)
@@ -713,7 +713,7 @@ class FrameViewer(QWidget):
 
             if ortho_on:
                 ortho_pos = getattr(s, "ortho_position", 0)
-                if abs(fy - (ortho_pos + w / 2)) < (w / 2 + thresh):
+                if abs(fy - (ortho_pos + s.ortho_width / 2)) < (s.ortho_width / 2 + thresh):
                     self.setCursor(Qt.SizeVerCursor)
                     return
                 if abs(fx - (pos + w / 2)) < (w / 2 + thresh):

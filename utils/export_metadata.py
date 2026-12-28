@@ -5,8 +5,12 @@ import os
 from copy import deepcopy
 from datetime import datetime, timezone
 
+from utils.find_video import describe_video
+
 METADATA_FILENAME = "metadata.json"
-SCHEMA_VERSION = 1
+# 2: source_video has path (optional) and size_bytes; display_frames is the list
+#    of frames shown in an orthogonal volume; Slice notes reverse_time.
+SCHEMA_VERSION = 2
 
 
 def _json_default(value):
@@ -38,6 +42,9 @@ def _to_abspath(path, folder_path):
 def _relativize_result_paths(result, output_dir):
     """Convert known absolute paths in processor result dict to relative paths."""
     data = deepcopy(result)
+    # Written once, at the top level, where the user's choice applies
+    data.pop("source_video", None)
+    data.pop("shown_frames", None)
 
     if "output_dir" in data:
         data["output_dir"] = "."
@@ -84,9 +91,7 @@ def _build_state_snapshot(state):
             "orthogonal_enabled": bool(state.orthogonal_enabled),
             "ortho_position": int(state.ortho_position),
             "ortho_width": int(state.ortho_width),
-            "display_frames_mode": state.display_frames_mode,
-            "display_frames_n": int(state.display_frames_n),
-            "display_frames_list": state.display_frames_list,
+            "reverse_time": bool(state.slice_reverse_time),
         }
     elif mode == "Cuboid":
         snapshot["mode_settings"] = {
@@ -121,6 +126,23 @@ def _build_state_snapshot(state):
     elif mode == "Slit-tear":
         snapshot["mode_settings"] = {
             "line_width": int(state.slittear_line_width),
+            "lines": state.slittear_lines,
+        }
+    elif mode == "Slit-scan":
+        snapshot["mode_settings"] = {
+            "mask_type": state.slitscan_mask_type,
+            "slit_width": int(state.slitscan_slit_width),
+            "border_left": int(state.slitscan_border_left),
+            "border_right": int(state.slitscan_border_right),
+            "border_top": int(state.slitscan_border_top),
+            "border_bottom": int(state.slitscan_border_bottom),
+            "sampling_mode": state.slitscan_sampling_mode,
+            "scan_direction": state.slitscan_scan_direction,
+            "reverse_time": bool(state.slitscan_reverse_time),
+            "plane_position": int(state.slitscan_plane_position),
+            "oblique_points": state.slitscan_oblique_points,
+            "oblique_output_w": int(state.slitscan_oblique_output_w),
+            "oblique_output_h": int(state.slitscan_oblique_output_h),
         }
 
     return snapshot
@@ -129,31 +151,17 @@ def _build_state_snapshot(state):
 def build_export_metadata(state, result):
     """Build the metadata payload for a generated output folder."""
     output_dir = result.get("output_dir", "")
-    vs = state.video_source
-
-    source_video = {
-        "filename": os.path.basename(vs.file_path) if vs and vs.file_path else "",
+    payload = {
+        "source_video": describe_video(state.video_source, state.include_video_path),
     }
-
-    if vs is not None:
-        source_video.update(
-            {
-                "fps": float(vs.fps),
-                "frame_count": int(vs.frame_count),
-                "width": int(vs.width),
-                "height": int(vs.height),
-                "resolution": {
-                    "width": int(vs.width),
-                    "height": int(vs.height),
-                },
-            }
-        )
+    if result.get("orthogonal"):
+        payload["display_frames"] = sorted(result.get("display_frames") or {})
 
     return {
+        **payload,
         "schema_version": SCHEMA_VERSION,
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "mode": state.current_mode,
-        "source_video": source_video,
         "sampling": {
             "start": int(state.initial_frame),
             "end": int(state.last_frame),
@@ -183,6 +191,30 @@ def record_mesh_export(output_dir, record):
                if entry.get("file") != record["file"]]
     payload["mesh_exports"] = exports + [
         {**record, "exported_at": datetime.now(timezone.utc).isoformat()}]
+    _replace_metadata(output_dir, payload)
+
+
+def record_display_frames(output_dir, shown, files):
+    """Note which frames an orthogonal volume shows and where they are saved."""
+    payload = load_export_metadata(output_dir)
+    payload["display_frames"] = sorted(shown)
+    result = payload.setdefault("preview_result", {})
+    result.setdefault("display_frames", {}).update(
+        {str(frame): _to_relpath(path, output_dir) for frame, path in files.items()})
+    payload["schema_version"] = max(SCHEMA_VERSION, payload.get("schema_version", 1))
+    _replace_metadata(output_dir, payload)
+
+
+def record_video_path(output_dir, path):
+    """Note where the user found the film."""
+    payload = load_export_metadata(output_dir)
+    payload.setdefault("source_video", {})["path"] = os.path.abspath(path)
+    payload["schema_version"] = max(SCHEMA_VERSION, payload.get("schema_version", 1))
+    _replace_metadata(output_dir, payload)
+
+
+def _replace_metadata(output_dir, payload):
+    """Write the whole file or leave the old one as it was."""
     path = os.path.join(output_dir, METADATA_FILENAME)
     partial = path + ".partial"
     with open(partial, "w", encoding="utf-8") as f:

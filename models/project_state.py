@@ -36,10 +36,6 @@ class ProjectState(QObject):
         self.orthogonal_enabled = False
         self.ortho_position = 0       # position of the second (perpendicular) slit
         self.ortho_width = 1
-        # Display frames: "None", "Central frame", "Every N frames", "Specific frames"
-        self.display_frames_mode = "Central frame"
-        self.display_frames_n = 100       # for "Every N frames"
-        self.display_frames_list = ""     # for "Specific frames" (comma-separated)
 
         # Cuboid mode settings (Step 1.8)
         self.cuboid_border_left = 0
@@ -114,6 +110,7 @@ class ProjectState(QObject):
         # Export settings
         self.image_format = DEFAULT_IMAGE_FORMAT
         self.mesh_format = "glTF/GLB"
+        self.include_video_path = True  # in metadata.json
         self.output_dir = ""
 
     def set_video_source(self, video_source):

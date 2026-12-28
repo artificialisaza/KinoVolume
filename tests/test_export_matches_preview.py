@@ -7,6 +7,7 @@ import trimesh
 from PIL import Image
 
 from export.mesh_exporter import MeshExporter
+from models.time_map import TimeMap
 
 W, H, D = 160, 90, 64
 CYLINDER = {"radius": 45, "diameter": 90, "depth": D, "circumference": 280}
@@ -46,9 +47,14 @@ def _call(kind, preview, exporter, path):
         getattr(exporter, f"export_slittear_{end}")(*args, path)
     elif kind == "orthogonal":
         args = (picture(H, D), picture(D, W), 50, 30, W, H, D)
-        options = dict(display_frames=FRAMES, initial_frame=0, last_frame=119)
-        preview.display_orthogonal(*args, **options)
-        getattr(exporter, f"export_orthogonal_{end}")(*args, path, **options)
+        time_map = TimeMap(start=0, skip=2, layers=D)
+        preview.display_orthogonal(*args, time_map=time_map)
+        preview.set_display_frames(FRAMES)
+        for frame, image in FRAMES.items():
+            preview.show_frame(frame, image)
+        preview._draw_frames()
+        getattr(exporter, f"export_orthogonal_{end}")(
+            *args, path, display_frames=FRAMES, time_map=time_map)
     else:
         vertical = kind == "planar vertical"
         args = ((picture(H, D), "L→R", "Vertical") if vertical
@@ -82,8 +88,9 @@ def test_export_looks_like_the_preview(preview3d, tmp_path, kind, extension):
         Image.fromarray(image).save(tmp_path / f"{name}.png")
     path = str(tmp_path / f"scene.{extension}")
     _call(kind, preview3d, MeshExporter(), path)
+    pictures = preview3d._mesh_actors + list(preview3d._frames.actors().values())
     for name, actor in list(preview3d.plotter.actors.items()):
-        if actor in preview3d._mesh_actors:
+        if actor in pictures:
             actor.prop.lighting = False
             actor.prop.opacity = 1.0
         else:

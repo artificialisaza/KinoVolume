@@ -16,7 +16,10 @@ from PySide6.QtWidgets import (
 
 from config import FILL_TEXTURE_BUDGET, PREVIEW_TEXTURE_MAX
 from export.fill_scene import layout_from_settings, list_frames
+from models.time_map import TimeMap
 from ui.preview.fill_volume import FillVolume
+from ui.preview.frame_planes import FramePlanes, picture_limit
+from ui.preview.frame_strip import FrameStrip
 from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
@@ -40,6 +43,12 @@ _SAFE_TEXTURE_LIMIT = 8192
 # "Full" asks first above this amount of picture data
 _FULL_WARN_BYTES = 2 * 1024**3
 
+# Scenes that can be exported as they are shown
+_EXPORT_TIPS = {
+    "fill": "Save these planes, with this spacing and orientation, as a 3D file",
+    "orthogonal": "Save the two slices and the frames shown here as a 3D file",
+}
+
 _SLIDER_MS = 16        # the fill sliders redraw at most this often
 _LOADED_MS = 100       # newly loaded planes are shown in batches
 
@@ -56,6 +65,10 @@ class Preview3D(QWidget):
 
     # Moved in the panel: frames shown (0 = default), spacing, keep length.
     fill_settings_changed = Signal(int, float, bool)
+
+    # All frames of the film that are shown but have no picture yet; answer with
+    # show_frame().  Sent after every change and whenever the scene is drawn anew.
+    frames_needed = Signal(list)
 
     # "Export this view..." was clicked.
     export_view_clicked = Signal()
@@ -102,7 +115,12 @@ class Preview3D(QWidget):
         self._max_peels = 8
         self._depth_peeling_active = False
 
-        layout.addWidget(self.plotter.interactor)
+        layout.addWidget(self.plotter.interactor, 1)
+
+        # Orthogonal only: the timeline for whole frames
+        self.frame_strip = FrameStrip(self)
+        self.frame_strip.setVisible(False)
+        layout.addWidget(self.frame_strip)
 
         # Verify hardware-accelerated rendering is active.  If VTK falls back
         # to software rendering (Mesa/OSMesa), the 3D preview will be very slow
@@ -240,6 +258,26 @@ class Preview3D(QWidget):
         self._blend_row.setVisible(False)
         overlay_body_layout.addWidget(self._blend_row)
 
+        # Whole frames in an orthogonal volume have their own opacity
+        self._frames_row = QWidget()
+        frames_layout = QHBoxLayout(self._frames_row)
+        frames_layout.setContentsMargins(0, 0, 0, 0)
+        frames_layout.setSpacing(4)
+        frames_layout.addWidget(QLabel("Frames:"))
+        self._frames_slider = QSlider(Qt.Horizontal)
+        self._frames_slider.setRange(5, 100)
+        self._frames_slider.setValue(100)
+        self._frames_slider.setFixedWidth(100)
+        self._frames_slider.setAccessibleName("Opacity of the frames")
+        self._frames_slider.setToolTip("Opacity of the whole frames (5–100 %)")
+        self._frames_slider.valueChanged.connect(self._on_frames_opacity_changed)
+        frames_layout.addWidget(self._frames_slider)
+        self._frames_label = QLabel("100 %")
+        self._frames_label.setFixedWidth(36)
+        frames_layout.addWidget(self._frames_label)
+        self._frames_row.setVisible(False)
+        overlay_body_layout.addWidget(self._frames_row)
+
         # Preview Quality row
         quality_row = QHBoxLayout()
         quality_row.setSpacing(4)
@@ -282,20 +320,20 @@ class Preview3D(QWidget):
         # Above the sliders: the panel grows upwards, so they stay put.
         fill_layout.addWidget(self._loading_row)
         fill_layout.addWidget(self._fill_sliders)
-        self._export_btn = QPushButton("Export this view…")
-        self._export_btn.setToolTip(
-            "Save these planes, with this spacing and orientation, as a 3D file")
-        self._export_btn.clicked.connect(self.export_view_clicked)
-        fill_layout.addWidget(self._export_btn, alignment=Qt.AlignLeft)
         self._fill_row.setVisible(False)
         overlay_body_layout.addWidget(self._fill_row)
+        self._export_btn = QPushButton("Export this view…")
+        self._export_btn.clicked.connect(self.export_view_clicked)
+        self._export_btn.setVisible(False)
+        overlay_body_layout.addWidget(self._export_btn, alignment=Qt.AlignLeft)
 
         overlay_layout.addWidget(self._overlay_body)
         self._overlay.installEventFilter(self)
+        self.frame_strip.installEventFilter(self)
 
         self._dims = None
         self._mesh_actors = []
-        self._scene_kind = None  # "fill" for a Fill volume, None for the others
+        self._scene_kind = None  # "fill", "orthogonal" or None for the others
         self._bg_transparent = False  # track transparent background for captures
         # Cuboid-fill depth ordering.  The stacked frame planes are translucent
         # and VTK renders translucent actors in their add-order rather than
@@ -311,6 +349,11 @@ class Preview3D(QWidget):
         self._fill_dimensions = None
         self._slider_timer = self._single_shot(_SLIDER_MS, self._show_fill_layout)
         self._loaded_timer = self._single_shot(_LOADED_MS, self._draw_loaded_planes)
+
+        # Whole frames in an orthogonal volume
+        self._frames = FramePlanes(self.plotter)
+        self._frame_list = []  # survives a redraw of the same scene
+        self._frames_timer = self._single_shot(_SLIDER_MS, self._draw_frames)
 
         # Re-sort the fill planes when the camera orbits past the stack so the
         # back-to-front order stays correct during interaction.  Harmless in
@@ -345,7 +388,10 @@ class Preview3D(QWidget):
 
     def eventFilter(self, watched, event):
         # The panel's contents changed: rows come and go with the scene.
-        if watched is self._overlay and event.type() == QEvent.LayoutRequest:
+        # The strip below it takes its height from the view.
+        if (watched is self._overlay and event.type() == QEvent.LayoutRequest
+                or watched is self.frame_strip and event.type() in (
+                    QEvent.Show, QEvent.Hide, QEvent.Resize)):
             self._position_overlay()
         return super().eventFilter(watched, event)
 
@@ -353,7 +399,8 @@ class Preview3D(QWidget):
         self._overlay.adjustSize()
         margin = 10
         x = self.width() - self._overlay.width() - margin
-        y = self.height() - self._overlay.height() - margin
+        strip = self.frame_strip.height() if self.frame_strip.isVisible() else 0
+        y = self.height() - strip - self._overlay.height() - margin
         self._overlay.move(max(0, x), max(0, y))
         self._overlay.raise_()
 
@@ -613,6 +660,8 @@ class Preview3D(QWidget):
             self._toggle_auto_rotate()
         if self._clip_plane_on:
             self._toggle_clip_plane()
+        self._frame_list = []
+        self._frames_slider.setValue(100)
         # A quality change must not redraw the scene we are leaving.
         self._last_display_call = None
         self._full_approved = False
@@ -622,18 +671,24 @@ class Preview3D(QWidget):
         """Common first step of every ``display_*`` method.
 
         *images* are the original pictures, used to judge memory at Full.
-        *kind* is "fill" for the fill view, which has its own controls.
+        *kind* is "fill" or "orthogonal", which have their own controls.
         """
         self._approve_full(sum(img.shape[0] * img.shape[1] for img in images))
         if kind != "fill":
             self._fill.clear()
             self._slider_timer.stop()
+        self._frames.clear()
         self.plotter.clear()
         self._mesh_actors.clear()
         self._largest_texture = None
         self._scene_kind = kind
         for row in (self._fill_row, self._blend_row):
             row.setVisible(kind == "fill")
+        self._frames_row.setVisible(kind == "orthogonal")
+        self.frame_strip.setVisible(kind == "orthogonal")
+        self._export_btn.setVisible(kind in _EXPORT_TIPS)
+        self._export_btn.setToolTip(_EXPORT_TIPS.get(kind, ""))
+        self._export_btn.setEnabled(True)
         if kind != "fill":
             self._opacity_slider.setValue(100)
 
@@ -888,6 +943,7 @@ class Preview3D(QWidget):
                 prop.SetRepresentationToWireframe()
             else:
                 prop.SetRepresentationToSurface()
+        self._frames.set_wireframe(self._wireframe_on)
 
     def _toggle_auto_rotate(self):
         """Start or stop a slow turntable rotation."""
@@ -958,6 +1014,11 @@ class Preview3D(QWidget):
         """Apply opacity from slider to all tracked mesh actors."""
         self._opacity_label.setText(f"{value} %")
         self._apply_opacity()
+
+    def _on_frames_opacity_changed(self, value):
+        self._frames_label.setText(f"{value} %")
+        if self._scene_kind == "orthogonal":
+            self._apply_opacity()
 
     def _on_blend_changed(self, text):
         """Re-apply opacity with the new blend mode."""
@@ -1058,6 +1119,9 @@ class Preview3D(QWidget):
             self._fill.set_opacities(opacities)
         for actor, opacity in zip(self._mesh_actors, opacities):
             actor.GetProperty().SetOpacity(opacity)
+        self._frames.set_opacity(self._frames_slider.value() / 100.0)
+        if self._frames.actors():
+            opacities = opacities + [self._frames_slider.value() / 100.0]
         min_opacity = min(opacities, default=1.0)
         style, _ = self._blend_style()
 
@@ -1327,9 +1391,10 @@ class Preview3D(QWidget):
 
     def display_orthogonal(self, v_image, h_image, slit_pos, ortho_pos,
                            frame_width, frame_height, depth,
-                           display_frames=None, initial_frame=0,
-                           last_frame=None):
+                           time_map=None):
         """Render two perpendicular textured planes forming a cross.
+
+        Whole frames are added with :meth:`set_display_frames`.
 
         Args:
             v_image:      (H, W, 3) vertical slice image (H=frame_height, W=depth*slit_width)
@@ -1339,28 +1404,26 @@ class Preview3D(QWidget):
             frame_width:  video frame width
             frame_height: video frame height
             depth:        number of processed frames (Z extent)
-            display_frames: dict {frame_idx: (H,W,3) numpy} or None
+            time_map:     TimeMap of the volume; without one, layer i is frame i
         """
         if not self._capturing:
             self._last_display_call = (
                 "display_orthogonal",
                 (v_image, h_image, slit_pos, ortho_pos,
                  frame_width, frame_height, depth),
-                {"display_frames": display_frames,
-                 "initial_frame": initial_frame,
-                 "last_frame": last_frame},
+                {"time_map": time_map},
             )
 
-        self._start_scene(
-            [v_image, h_image, *(display_frames or {}).values()])
+        self._start_scene([v_image, h_image], kind="orthogonal")
 
         W = float(frame_width)
         H = float(frame_height)
         D = float(depth)
         self._dims = (W, H, D)
 
-        # — Vertical plane (YZ plane at X = slit_pos) —
-        vx = float(slit_pos)
+        # — Vertical plane (YZ plane), at the column that it was cut from.
+        # Everything here is mirrored on X, see below. —
+        vx = W - float(slit_pos)
         # UV: u runs along Z (time), v runs along Y (height)
         self._add_textured_quad(
             [(vx, 0, 0), (vx, 0, D), (vx, H, D), (vx, H, 0)],
@@ -1373,41 +1436,60 @@ class Preview3D(QWidget):
         # _reset_camera() has a negative-X right-vector, so XZ faces appear
         # horizontally mirrored on screen.  Mirror the texture on X to undo
         # this — the same correction already applied to the display frames
-        # (np.fliplr below) and to "Horizontal" masks in display_slitscan_planar.
+        # (see FramePlanes) and to "Horizontal" masks in display_slitscan_planar.
         # The vertical plane is a YZ face (no X extent) and needs no flip.
         # UV: u runs along X, v runs along Z (time)
         self._add_textured_quad(
             [(0, hy, 0), (W, hy, 0), (W, hy, D), (0, hy, D)],
             [(0, 1), (1, 1), (1, 0), (0, 0)], np.fliplr(h_image))
 
-        # — Display frames as semi-transparent textured planes —
-        if display_frames:
-            self._add_orthogonal_display_frames(
-                display_frames, W, H, D, depth,
-                initial_frame=initial_frame, last_frame=last_frame,
-            )
+        self._frames.start(W, H, D, time_map or TimeMap(layers=int(depth)))
 
         # Use the standard 3/4 view (front-facing) so the first frame faces the camera
         self._finish_scene()
 
-    def _add_orthogonal_display_frames(self, display_frames, W, H, D,
-                                        total_frames, initial_frame=0,
-                                        last_frame=None):
-        """Add semi-transparent frame planes at proportional Z positions."""
-        if last_frame is None:
-            last_frame = initial_frame + total_frames - 1
-        frame_span = max(1, last_frame - initial_frame)
+        if self._frame_list:
+            self.set_display_frames(self._frame_list)
 
-        for frame_idx, frame_img in display_frames.items():
-            # Z position proportional to frame index within the full processed range
-            z = D * (frame_idx - initial_frame) / frame_span
+    def set_display_frames(self, frames):
+        """Show exactly these source frames in the orthogonal volume.
 
-            # Flip horizontally to match camera viewing convention
-            flipped = np.fliplr(frame_img)
+        Only the frames change.  Those without a picture are shown as an
+        outline and named in ``frames_needed``.
+        """
+        self._frame_list = sorted(set(frames))
+        if self._scene_kind != "orthogonal":
+            return
+        needed = self._frames.set_frames(self._frame_list)
+        self._draw_frames_soon()
+        self.frames_needed.emit(needed)
 
-            self._add_textured_quad(
-                [(0, 0, z), (W, 0, z), (W, H, z), (0, H, z)],
-                [(0, 0), (1, 0), (1, 1), (0, 1)], flipped, opacity=0.85)
+    def display_frames(self):
+        """The source frames shown in the orthogonal volume."""
+        return list(self._frame_list)
+
+    def show_frame(self, frame, picture):
+        """The picture of a shown frame; None if it can't be read."""
+        if self._scene_kind != "orthogonal" or frame not in self._frame_list:
+            return
+        if picture is not None:
+            height, width = picture.shape[:2]
+            picture = self._fit(picture, *picture_limit(
+                width, height, FILL_TEXTURE_BUDGET))
+        if self._frames.set_picture(frame, picture):
+            self._draw_frames_soon()
+
+    def _draw_frames_soon(self):
+        # Not restarted while it runs, or a long drag would never be drawn
+        if not self._frames_timer.isActive():
+            self._frames_timer.start()
+
+    def _draw_frames(self):
+        if self._scene_kind != "orthogonal":
+            return
+        self._update_quality_note()
+        self.plotter.reset_camera_clipping_range()
+        self._apply_opacity()  # draws
 
     def display_slitscan_oblique(self, oblique_points, frame_width, frame_height, depth):
         """Render a void cuboid with the oblique cutting plane.
@@ -1827,6 +1909,8 @@ class Preview3D(QWidget):
             else:
                 start_y, end_y = my2, my1
 
+            # The picture is mirrored below, and so are the borders beside it
+            mx1, mx2 = W - mx2, W - mx1
             p0 = np.array([mx1, H - start_y, 0], dtype=np.float32)
             p1 = np.array([mx2, H - start_y, 0], dtype=np.float32)
             p2 = np.array([mx2, H - end_y,   D], dtype=np.float32)

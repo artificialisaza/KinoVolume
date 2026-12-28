@@ -55,6 +55,7 @@ from models.project_state import ProjectState
 from models.result import (
     result_kind, result_mode, result_views, scene_id, tag_result,
 )
+from models.time_map import TimeMap
 from ui.sidebar.video_panel import VideoPanel
 from ui.sidebar.mode_selector import ModeSelector
 from ui.sidebar.slice_controls import SliceControls
@@ -70,6 +71,7 @@ from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
 from utils.crash_log import log_dir
+from utils.find_video import describe_video
 from processing.slice_processor import SliceProcessor
 from processing.cuboid_void_processor import CuboidVoidProcessor
 from processing.cuboid_fill_processor import CuboidFillProcessor
@@ -235,6 +237,7 @@ class MainWindow(QMainWindow):
 
         # Lazy-loaded preview widgets
         self._preview_3d = None   # 3D cuboid viewer
+        self._orthogonal_frames = None  # whole frames shown in it
         self._slice_preview = None  # 2D image viewer (slice or unfolded cuboid)
 
         preview_layout.addWidget(self.preview_stack, 1)
@@ -473,6 +476,7 @@ class MainWindow(QMainWindow):
         vs = self.state.video_source
         if vs is not None:
             result["video_name"] = os.path.splitext(os.path.basename(vs.file_path))[0]
+            result["source_video"] = describe_video(vs)
         self._last_result = result
 
         # Persist metadata so this output folder can be fully restored later
@@ -581,7 +585,7 @@ class MainWindow(QMainWindow):
             self._preview_3d.quality_changed.connect(self._on_preview_quality_changed)
             self._preview_3d.fill_settings_changed.connect(
                 self.cuboid_controls.show_fill_settings)
-            self._preview_3d.export_view_clicked.connect(self._export_fill_view)
+            self._preview_3d.export_view_clicked.connect(self._export_view)
             self.preview_stack.addWidget(self._preview_3d)
         return self._preview_3d
 
@@ -628,6 +632,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.playback.close()
+        if self._orthogonal_frames is not None:
+            self._orthogonal_frames.close()
         self.generate_panel.stop_and_wait()
         super().closeEvent(event)
 
@@ -688,36 +694,34 @@ class MainWindow(QMainWindow):
         path = os.path.join(result["output_dir"], f"cuboid_fill.{extension}")
         self._save_fill(result, path, paths, layout)
 
-    def _export_fill_view(self):
-        """Save the fill volume as it is on screen, after asking how."""
-        from PySide6.QtWidgets import QFileDialog
-        from ui.fill_export_dialog import FillExportDialog
+    def _export_view(self):
+        """Save the volume as it is on screen."""
+        kind = result_kind(self._last_result)
+        if kind == "cuboid_fill":
+            self._export_fill_view()
+        elif kind == "orthogonal":
+            self._export_orthogonal_view()
 
-        result = self._last_result
-        if result_kind(result) != "cuboid_fill":
-            return
-        paths, layout, opacities = self._preview_3d.fill_view()
-        dialog = FillExportDialog(paths, layout, opacities, self.state.mesh_format, self)
-        if not dialog.exec():
-            return
-        folder = result["output_dir"]
-        extension = dialog.extension()
+    def _ask_view_path(self, stem, extension):
+        """Suggest the next free name in the result's folder; None if cancelled."""
+        from PySide6.QtWidgets import QFileDialog
+
+        folder = self._last_result["output_dir"]
         number = 1
-        while os.path.exists(os.path.join(folder, f"fill_view_{number:02d}.{extension}")):
+        while os.path.exists(os.path.join(folder, f"{stem}_{number:02d}.{extension}")):
             number += 1
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export this view",
-            os.path.join(folder, f"fill_view_{number:02d}.{extension}"),
+            self, "Export this view", os.path.join(folder, f"{stem}_{number:02d}.{extension}"),
             f"3D file (*.{extension})")
-        if not path:
-            return
-        if not path.lower().endswith(f".{extension}"):
+        if path and not path.lower().endswith(f".{extension}"):
             path += f".{extension}"
+        return path or None
+
+    def _run_view_export(self, path, save):
+        """Save with a waiting cursor and say how it went."""
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            self._save_fill(result, path, paths, dialog.layout_to_export(),
-                            edges=dialog.edges(), max_texture=dialog.max_texture(),
-                            opacities=dialog.opacities())
+            save()
         except Exception as error:
             logger.exception("3D export failed")
             QApplication.restoreOverrideCursor()
@@ -725,6 +729,22 @@ class MainWindow(QMainWindow):
         else:
             QApplication.restoreOverrideCursor()
             self._report_export_done(path)
+
+    def _export_fill_view(self):
+        """Save the fill volume as it is on screen, after asking how."""
+        from ui.fill_export_dialog import FillExportDialog
+
+        result = self._last_result
+        paths, layout, opacities = self._preview_3d.fill_view()
+        dialog = FillExportDialog(paths, layout, opacities, self.state.mesh_format, self)
+        if not dialog.exec():
+            return
+        path = self._ask_view_path("fill_view", dialog.extension())
+        if path:
+            self._run_view_export(path, lambda: self._save_fill(
+                result, path, paths, dialog.layout_to_export(),
+                edges=dialog.edges(), max_texture=dialog.max_texture(),
+                opacities=dialog.opacities()))
 
     def _save_fill(self, result, path, paths, layout, edges=None, max_texture=0,
                    opacities=None):
@@ -1008,6 +1028,9 @@ class MainWindow(QMainWindow):
         result = resolve_preview_result_paths(preview_result, folder_path)
 
         result = tag_result(result, mode)
+        result["source_video"] = meta.get("source_video", {})
+        if "display_frames" in meta:
+            result["shown_frames"] = meta["display_frames"]
         source = os.path.splitext(meta.get("source_video", {}).get("filename", ""))[0]
         if source:
             result.setdefault("video_name", source)
@@ -1169,67 +1192,71 @@ class MainWindow(QMainWindow):
             self.export_controls.mesh_row.setVisible(checked)
 
     def _export_orthogonal_mesh(self, result):
-        import numpy as np
-        from PIL import Image as PILImage
-        from export.mesh_exporter import MeshExporter
+        from export.orthogonal_view import export_orthogonal
 
-        v_img = np.array(PILImage.open(result["vertical_path"]))
-        h_img = np.array(PILImage.open(result["horizontal_path"]))
-        shown = {
-            "display_frames": {
-                frame: np.array(PILImage.open(path))
-                for frame, path in (result.get("display_frames") or {}).items()},
-            "initial_frame": result.get("initial_frame", 0),
-            "last_frame": result.get("last_frame"),
-        }
+        extension = "obj" if "OBJ" in self.state.mesh_format else "glb"
+        export_orthogonal(os.path.join(result["output_dir"], f"orthogonal.{extension}"),
+                          result, result.get("display_frames") or {})
 
-        exporter = MeshExporter()
-        out_dir = result["output_dir"]
-        mesh_fmt = self.state.mesh_format
+    def _export_orthogonal_view(self):
+        """Save the frames shown now, and a 3D file with them."""
+        extension = "obj" if "OBJ" in self.state.mesh_format else "glb"
+        path = self._ask_view_path("orthogonal_view", extension)
+        if path:
+            result, frames = self._last_result, self._preview_3d.display_frames()
+            self._run_view_export(
+                path, lambda: self._save_orthogonal(result, path, frames))
 
-        if "OBJ" in mesh_fmt:
-            exporter.export_orthogonal_obj(
-                v_img, h_img,
-                result["slit_position"], result["ortho_position"],
-                result["frame_width"], result["frame_height"],
-                result["frames_processed"],
-                os.path.join(out_dir, "orthogonal.obj"),
-                **shown,
-            )
-        else:
-            exporter.export_orthogonal_gltf(
-                v_img, h_img,
-                result["slit_position"], result["ortho_position"],
-                result["frame_width"], result["frame_height"],
-                result["frames_processed"],
-                os.path.join(out_dir, "orthogonal.glb"),
-                **shown,
-            )
+    def _save_orthogonal(self, result, path, frames):
+        from export.orthogonal_view import export_orthogonal, save_frames
+        from utils.export_metadata import (
+            METADATA_FILENAME, record_display_frames, record_mesh_export,
+        )
+
+        files = save_frames(result, frames, self._orthogonal_frames.video_path())
+        self._orthogonal_frames.saved(files)
+        result["display_frames"] = {**(result.get("display_frames") or {}), **files}
+        export_orthogonal(path, result, files)
+        folder = result["output_dir"]
+        if os.path.exists(os.path.join(folder, METADATA_FILENAME)):
+            try:
+                record_display_frames(folder, frames, files)
+                record_mesh_export(folder, {
+                    "file": os.path.basename(path), "frames": sorted(frames)})
+            except (OSError, ValueError):
+                # The 3D file itself is complete; only the note is missing.
+                logger.exception("Could not note the 3D export in the metadata")
+
+    def _on_video_located(self, path):
+        """Remember where the film of the open result is, if that is allowed."""
+        from utils.export_metadata import METADATA_FILENAME, record_video_path
+
+        folder = self._last_result["output_dir"]
+        if self.state.include_video_path and os.path.exists(
+                os.path.join(folder, METADATA_FILENAME)):
+            try:
+                record_video_path(folder, path)
+            except (OSError, ValueError):
+                logger.exception("Could not note the video in the metadata")
 
     def _show_orthogonal_3d_preview(self, result):
         import numpy as np
         from PIL import Image as PILImage
 
-        self._ensure_preview_3d()
-
-        v_img = np.array(PILImage.open(result["vertical_path"]))
-        h_img = np.array(PILImage.open(result["horizontal_path"]))
-
-        # Load display frames
-        display_frames = {}
-        for frame_idx, path in result.get("display_frames", {}).items():
-            display_frames[frame_idx] = np.array(PILImage.open(path))
-
-        self._preview_3d.display_orthogonal(
-            v_img, h_img,
+        preview = self._ensure_preview_3d()
+        if self._orthogonal_frames is None:
+            from ui.preview.orthogonal_frames import OrthogonalFrames
+            self._orthogonal_frames = OrthogonalFrames(preview, preview.frame_strip, self)
+            self._orthogonal_frames.video_located.connect(self._on_video_located)
+        preview.display_orthogonal(
+            np.array(PILImage.open(result["vertical_path"])),
+            np.array(PILImage.open(result["horizontal_path"])),
             result["slit_position"], result["ortho_position"],
             result["frame_width"], result["frame_height"],
-            result["frames_processed"],
-            display_frames=display_frames if display_frames else None,
-            initial_frame=result.get("initial_frame", 0),
-            last_frame=result.get("last_frame"),
+            result["frames_processed"], time_map=TimeMap.from_result(result),
         )
-        self.preview_stack.setCurrentWidget(self._preview_3d)
+        self._orthogonal_frames.open(result)
+        self.preview_stack.setCurrentWidget(preview)
 
     def _show_orthogonal_2d_preview(self, result):
         """Stack vertical and horizontal slice images vertically for 2D preview."""

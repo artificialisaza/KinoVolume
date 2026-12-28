@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-27, commit `2be6ffa`.
+> Read this first. Last checked against the code: 2026-12-28, plan 009.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has a verdict on each efficiency idea.
@@ -43,6 +43,13 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/main_window.py` | connects everything; most branching by mode |
 | `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
 | `ui/preview/fill_volume.py` | the Fill planes: one kept actor per frame, background reading, memory budget |
+| `ui/preview/frame_strip.py` | the strip that chooses whole frames for the orthogonal view |
+| `ui/preview/frame_planes.py` | those frames as planes; outline and number until the picture is there |
+| `ui/preview/orthogonal_frames.py` | joins strip, decoder, cache and view; the only place that knows all of them |
+| `models/time_map.py` | layer <-> source frame, both directions of time |
+| `models/frame_cache.py` | decoded frames in memory, limited in bytes |
+| `export/orthogonal_view.py` | writes the orthogonal view; no Qt |
+| `utils/find_video.py` | describes a film in metadata and finds it again |
 | `ui/widgets/fill_sliders.py` | Frames, Spacing and "Keep total length"; sidebar and 3D view |
 | `ui/preview/texture_tiles.py` | splits very large pictures into tiles the graphics card accepts |
 | `ui/preview/frame_viewer.py` | the Mask Selection view: overlays and dragging |
@@ -76,7 +83,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   it shows the first frame nearest with the picture mirrored, and "Invert time" mirrors
   the picture back (the order never changes). **The user wants this. Don't "fix" it.**
 - Side faces are saved as (height, frames); top and bottom as (frames, width).
-- A layer is a sample, not a source frame: `source = start + index * skip`.
+- A layer is a sample, not a source frame: `source = start + index * skip`, counted from
+  the other end if time is reversed. Only `models/time_map.py` may do this sum. A frame
+  stands in the **middle** of its layer (`index + 0.5`).
 - Fill depth is `0.4 * longest side * spacing`, regardless of the number of frames,
   while "Keep total length" is on. Off, spacing scales the gap between frames instead.
 - In Void, Orthogonal, planar and inverted Fill, **picture column c stands at
@@ -95,13 +104,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 
 | Fault | Plan |
 |---|---|
-| Orthogonal vertical plane stands at x = slit, but its picture column is at x = W - slit; same in the export. Ask the user before changing it | 009 |
-| Planar horizontal cut with unequal left and right borders sits on the wrong side (read, not run) | 009 |
-| Orthogonal frames must be chosen before generating | 009 |
 | Mesh and PDF exports block the window | 010 |
 | Clip plane calls a PyVista method that doesn't exist; the error is hidden | 011 |
 | Zoom changes the lens angle; Reset doesn't restore it | 011 |
-| Metadata lacks Slit-scan settings and the video's location | 009 |
 
 The user reports a crash when typing frame numbers. It was **not** reproduced in 40
 random edits in the full window. Don't claim it's fixed without evidence. A crash log
@@ -132,6 +137,7 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 |---|---|
 | Seek to a random frame, 720p H.264 | 11-92 ms |
 | Next frame in sequence | 1.9 ms |
+| Random frame of a 5-minute 1080p H.264 film, through `FrameService` | median 129 ms, slowest of 40: 245 ms |
 | Load Fill, 30 / 120 / 300 planes, 1080p noise PNGs | 0.7 / 2.2 / 7.0 s; first 24 planes in 0.6 s |
 | Move the loaded planes | 0.2 / 0.4 / 0.8 ms |
 | Draw them at 1600x1000 and read the picture back | 13 / 37 / 62 ms |
@@ -148,6 +154,10 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - SSAA and depth peeling exclude each other (`_set_render_mode`). Peeling covers 8 layers.
 - Use `_scene_kind == "fill"` for "is Fill", never a row's `isVisible()`: that is false
   until the page shows.
+- Orthogonal frames aren't in `_mesh_actors`; only `FramePlanes` may touch them. The list
+  survives a redraw and ends with `begin_scene`. `result["shown_frames"]` keeps it.
+- Metadata version 2 has `source_video.path` (unless switched off) and `display_frames`.
+  Version 1 folders still load. Never put the path anywhere else in the file.
 - Only `FillVolume` may touch the Fill actors. Its planes arrive after the scene is set
   up: reset the clipping range when they do, and use `plane_added` for new actors.
 - Fill pictures share 1.5 GB (`FILL_TEXTURE_BUDGET`). "Full" is reduced to fit and says so.

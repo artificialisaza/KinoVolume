@@ -5,6 +5,8 @@ import os
 import numpy as np
 from PIL import Image
 
+from models.time_map import TimeMap
+
 
 def _material(picture):
     """A plain glTF surface that is visible from both sides."""
@@ -204,10 +206,12 @@ class MeshExporter:
             else:
                 start_y, end_y = my2, my1
 
-            p0 = [mx1 * sc, (H - start_y) * sc, 0.0]
-            p1 = [mx2 * sc, (H - start_y) * sc, 0.0]
-            p2 = [mx2 * sc, (H - end_y)   * sc, Ds]
-            p3 = [mx1 * sc, (H - end_y)   * sc, Ds]
+            # The picture is mirrored, and so are the borders beside it
+            x1, x2 = W - mx2, W - mx1
+            p0 = [x1 * sc, (H - start_y) * sc, 0.0]
+            p1 = [x2 * sc, (H - start_y) * sc, 0.0]
+            p2 = [x2 * sc, (H - end_y)   * sc, Ds]
+            p3 = [x1 * sc, (H - end_y)   * sc, Ds]
 
         # A vertical cut is mirrored by its position (above), a horizontal
         # one by its picture, as in Preview3D.
@@ -516,9 +520,14 @@ class MeshExporter:
 
     def export_orthogonal_obj(self, v_image, h_image, slit_pos, ortho_pos,
                               frame_width, frame_height, depth, output_path,
-                              display_frames=None, initial_frame=0,
-                              last_frame=None):
-        """Write crossing planes (and optional display-frame planes) as OBJ + MTL."""
+                              display_frames=None, time_map=None, frame_files=None):
+        """Write crossing planes (and optional whole frames) as OBJ + MTL.
+
+        display_frames: mapping of source frame to picture, read one at a time
+        time_map:       TimeMap of the volume
+        frame_files:    source frame to the name of its picture, relative to the
+                        .obj; pictures that aren't named are written beside it
+        """
         out_dir = os.path.dirname(output_path)
         obj_name = os.path.splitext(os.path.basename(output_path))[0]
         mtl_name = f"{obj_name}.mtl"
@@ -530,30 +539,20 @@ class MeshExporter:
         max_dim = max(W, H, D)
         sc = 1.0 / max_dim if max_dim > 0 else 1.0
 
-        if last_frame is None:
-            last_frame = initial_frame + int(depth) - 1
-        frame_span = max(1, int(last_frame) - int(initial_frame))
+        time_map = time_map or TimeMap(layers=int(depth))
 
         # Save textures used by materials
         Image.fromarray(v_image.astype(np.uint8)).save(os.path.join(out_dir, "vertical.png"))
         Image.fromarray(h_image.astype(np.uint8)).save(os.path.join(out_dir, "horizontal.png"))
 
         display_items = []
-        if isinstance(display_frames, dict):
-            def _sort_key(item):
-                k, _ = item
-                try:
-                    return int(k)
-                except Exception:
-                    return 0
-
-            for frame_idx, img in sorted(display_frames.items(), key=_sort_key):
-                idx = int(frame_idx)
-                tex_name = f"display_frame_{idx:06d}.png"
-                # Match Preview3D: display frames are mirrored on X
-                Image.fromarray(np.fliplr(img).astype(np.uint8)).save(
-                    os.path.join(out_dir, tex_name)
-                )
+        if display_frames:
+            for idx in sorted(display_frames):
+                tex_name = (frame_files or {}).get(idx)
+                if tex_name is None:
+                    tex_name = f"display_frame_{idx:06d}.png"
+                    Image.fromarray(np.asarray(display_frames[idx], np.uint8)).save(
+                        os.path.join(out_dir, tex_name))
                 display_items.append((idx, tex_name))
 
         # Write MTL
@@ -571,7 +570,8 @@ class MeshExporter:
                 f.write("Ka 1.0 1.0 1.0\nKd 1.0 1.0 1.0\n")
                 f.write(f"map_Kd {tex_name}\n\n")
 
-        vx = float(slit_pos) * sc
+        # Mirrored, like the frames and the horizontal plane that it crosses
+        vx = (W - float(slit_pos)) * sc
         hy = (H - float(ortho_pos)) * sc
         Ws, Hs, Ds = W * sc, H * sc, D * sc
 
@@ -598,15 +598,16 @@ class MeshExporter:
         ]
 
         for idx, _tex_name in display_items:
-            z = Ds * (idx - int(initial_frame)) / frame_span
+            z = time_map.position_of(idx, Ds)
             quads.append(
                 {
                     "material": f"mat_display_{idx:06d}",
                     "verts": [
                         [0.0, 0.0, z], [Ws, 0.0, z], [Ws, Hs, z], [0.0, Hs, z],
                     ],
+                    # mirrored on X, like Preview3D
                     "uvs": [
-                        [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0],
+                        [1.0, 0.0], [0.0, 0.0], [0.0, 1.0], [1.0, 1.0],
                     ],
                 }
             )
@@ -634,9 +635,8 @@ class MeshExporter:
 
     def export_orthogonal_gltf(self, v_image, h_image, slit_pos, ortho_pos,
                                frame_width, frame_height, depth, output_path,
-                               display_frames=None, initial_frame=0,
-                               last_frame=None):
-        """Write crossing planes (and optional display-frame planes) as glTF/GLB."""
+                               display_frames=None, time_map=None):
+        """Write crossing planes (and optional whole frames) as glTF/GLB."""
         import trimesh
 
         W = float(frame_width)
@@ -646,11 +646,10 @@ class MeshExporter:
         max_dim = max(W, H, D)
         sc = 1.0 / max_dim if max_dim > 0 else 1.0
 
-        if last_frame is None:
-            last_frame = initial_frame + int(depth) - 1
-        frame_span = max(1, int(last_frame) - int(initial_frame))
+        time_map = time_map or TimeMap(layers=int(depth))
 
-        vx = float(slit_pos) * sc
+        # Mirrored, like the frames and the horizontal plane that it crosses
+        vx = (W - float(slit_pos)) * sc
         hy = (H - float(ortho_pos)) * sc
         Ws, Hs, Ds = W * sc, H * sc, D * sc
 
@@ -680,25 +679,17 @@ class MeshExporter:
                 trimesh.Trimesh(vertices=v, faces=faces, visual=vis, process=False)
             )
 
-        if isinstance(display_frames, dict):
-            def _sort_key(item):
-                k, _ = item
-                try:
-                    return int(k)
-                except Exception:
-                    return 0
-
-            for frame_idx, img in sorted(display_frames.items(), key=_sort_key):
-                idx = int(frame_idx)
-                z = Ds * (idx - int(initial_frame)) / frame_span
+        if display_frames:
+            for idx in sorted(display_frames):
+                z = time_map.position_of(idx, Ds)
                 verts = np.array(
                     [[0, 0, z], [Ws, 0, z], [Ws, Hs, z], [0, Hs, z]],
                     dtype=np.float64,
                 )
-                uvs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float64)
+                # Mirrored on X, like Preview3D
+                uvs = np.array([[1, 0], [0, 0], [0, 1], [1, 1]], dtype=np.float64)
                 faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
-                # Match Preview3D: display frames are mirrored on X
-                pil_img = Image.fromarray(np.fliplr(img).astype(np.uint8))
+                pil_img = Image.fromarray(np.asarray(display_frames[idx], np.uint8))
                 mat = _material(pil_img)
                 vis = trimesh.visual.TextureVisuals(uv=uvs, material=mat)
                 meshes.append(
