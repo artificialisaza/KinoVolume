@@ -444,6 +444,10 @@ class Inspector(QScrollArea):
                 self._button(row, "Refine", "I checked the first and last frame on the film "
                              "itself: the times are exact to one frame",
                              lambda: self.session.refine(first.id))
+            if getattr(first, "kind", "") == "region":
+                self._button(row, "Through time", "Measure the same region in every frame of "
+                             "the marked time, or of the shot",
+                             lambda: actions.through_time(self.session, first.id))
             if isinstance(first, Shot) and first.origin == "auto":
                 self._button(row, "Confirm cut", "The cut at its beginning is right. A new "
                              "search leaves it as it is",

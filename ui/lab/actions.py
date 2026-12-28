@@ -90,6 +90,17 @@ def key_of_theme(session, key):
     return True
 
 
+def through_time(session, item_id):
+    """Follow a region of one frame through the marked time, or through its shot."""
+    item = session.project.find(item_id)
+    if item is None or item.kind != "region":
+        return None
+    session.show_item(item)
+    shape = {name: item.geometry[name] for name in ("x", "y", "width", "height")}
+    start, end = session.time_for_box()
+    return session.measure("region_time", {"start": start, "end": end, **shape}, item.label)
+
+
 def new_theme(session, name=""):
     return session.attempt(coding.add_theme, session.history, name, session.selected_members())
 

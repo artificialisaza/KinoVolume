@@ -248,6 +248,11 @@ class Playback(QObject):
         self._cuts = cuts
         self._scrubber.set_cut_markers(cuts.frames if cuts is not None else [])
 
+    def correct_cuts(self, cuts):
+        """Show cuts that a person corrected; what is still being read doesn't count."""
+        self._cut_loader.load(None)
+        self.set_cuts(cuts)
+
     def reload_cuts(self):
         """The open film was analysed: look again."""
         self._cut_loader.load(self._path)

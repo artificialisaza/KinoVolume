@@ -182,6 +182,21 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - Close the generator of `VideoSource.get_frame_range`: an open one keeps the film locked.
 - Paths of films stay in the settings of this computer (`lab_films`), never in the file.
 
+- `ui/lab/workspace.py` is the Lab in the main window: projects, pages, panels, and what is
+  remembered in `view_state`. `ui/lab/session.py` holds the project and what is chosen;
+  views follow its signals and never talk to each other. `ui/lab/keys.py` has every key.
+- The Lab's 3D view is painted with QPainter in a parallel projection, not with VTK: equal
+  times look equal, and it can be tested off screen. Column 0 is on the left there; in the
+  main 3D view it's at x = W.
+- Under 1200 px the Lab shows one view and the right panel lies over it as a drawer.
+- A result says which frames it holds in `result["sampling"]` (`sampling_of`; `end` is the
+  last frame). `lab/results.py` turns a result into a volume of a project.
+- Corrected cuts of the Lab win over the calculated ones on the main timeline
+  (`Playback.correct_cuts`).
+- Values in `view_state` come from a file: restore them in guarded parts.
+- The theme's stylesheet sets font sizes, so `setFont` does nothing on tables.
+- `tests/lab_ui/test_worked_example.py` is the acceptance test of the Lab.
+
 ## Threads and the interface
 
 A worker that often calls something that briefly releases Python's lock (a Qt signal is

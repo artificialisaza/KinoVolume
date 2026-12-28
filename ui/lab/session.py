@@ -115,6 +115,8 @@ class LabSession(QObject):
         project = self.attempt(store.load, autosave)
         if project is None:
             return False
+        if self.has_changes() and autosave != store.autosave_path(self.project, self.path):
+            self._autosave.clear(self.project, self.path)      # not wanted any more
         self._use(project, path)
         self.history.lose_saved()
         self.saved_changed.emit()
@@ -147,6 +149,7 @@ class LabSession(QObject):
 
     def _autosave_now(self):
         if self.has_changes():
+            self.project.view_state = self.view_state()
             self._autosave.tick(self.project, self.path)
 
     def discard(self):
@@ -581,7 +584,7 @@ class LabSession(QObject):
                                settings or shots.Detection())
         if changes is not None:
             kept = f", {changes.corrected} of yours kept" if changes.corrected else ""
-            self.message.emit(f"{changes.found} cuts found{kept}")
+            self.message.emit(f"Cuts found: {changes.found}{kept}")
         return changes
 
     def cut_frames(self):

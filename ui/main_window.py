@@ -55,7 +55,7 @@ from export.export_result import export_result, has_mesh, save_fill, save_orthog
 from export.loaded_pictures import LoadedPictures
 from models.project_state import ProjectState
 from models.result import (
-    result_kind, result_mode, result_views, scene_id, tag_result,
+    result_kind, result_mode, result_views, sampling_of, scene_id, tag_result,
 )
 from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
@@ -206,11 +206,17 @@ class MainWindow(QMainWindow):
         self._btn_3d.setEnabled(False)
         self._btn_3d.setVisible(False)
 
+        self._btn_lab = QToolButton()
+        self._btn_lab.setText("Lab")
+        self._btn_lab.setCheckable(True)
+        self._btn_lab.setToolTip("Measure films, describe them and compare them")
+
         self._preview_btn_group = QButtonGroup(self)
         self._preview_btn_group.setExclusive(True)
         self._preview_btn_group.addButton(self._btn_mask, 0)
         self._preview_btn_group.addButton(self._btn_2d, 1)
         self._preview_btn_group.addButton(self._btn_3d, 2)
+        self._preview_btn_group.addButton(self._btn_lab, 3)
 
         # Sidebar toggle button (hamburger icon, left of preview tabs)
         self._btn_sidebar = QToolButton()
@@ -230,6 +236,7 @@ class MainWindow(QMainWindow):
         self._preview_toolbar.addWidget(self._btn_mask)
         self._preview_toolbar.addWidget(self._btn_2d)
         self._preview_toolbar.addWidget(self._btn_3d)
+        self._preview_toolbar.addWidget(self._btn_lab)
         self._preview_toolbar.addStretch()
 
         preview_layout.addLayout(self._preview_toolbar)
@@ -251,6 +258,7 @@ class MainWindow(QMainWindow):
         self._preview_3d = None   # 3D cuboid viewer
         self._orthogonal_frames = None  # whole frames shown in it
         self._slice_preview = None  # 2D image viewer (slice or unfolded cuboid)
+        self._lab = None            # the Lab workspace
 
         preview_layout.addWidget(self.preview_stack, 1)
 
@@ -392,6 +400,7 @@ class MainWindow(QMainWindow):
         self._drawing_canvas.clear()
         if self.state.current_mode == "Slit-tear":
             self.frame_viewer.set_drawing_canvas(self._drawing_canvas)
+        self._show_lab_cuts()
 
     def _on_view_changed(self, *_):
         self.playback.set_active(self.preview_stack.currentWidget() is self.frame_viewer)
@@ -490,6 +499,7 @@ class MainWindow(QMainWindow):
         # every later preview or export, depends on that and not on the sidebar.
         result = tag_result(result, self._generating_mode or self.state.current_mode)
         self._generating_mode = None
+        result["sampling"] = sampling_of(self.state, result_mode(result))
         result["frame_range"] = f"{self.state.initial_frame}-{self.state.last_frame}"
         vs = self.state.video_source
         if vs is not None:
@@ -661,6 +671,10 @@ class MainWindow(QMainWindow):
             f"Folder: {folder}\n\nThe generated images aren't affected.")
 
     def closeEvent(self, event):
+        if self._lab is not None and not self._lab.may_leave():
+            self._closing_after_exports = False
+            event.ignore()
+            return
         if self.exports.is_busy():
             answer = self._ask_about_exports()
             if answer == "stop":
@@ -670,6 +684,8 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self.playback.close()
+        if self._lab is not None:
+            self._lab.shut()
         if self._orthogonal_frames is not None:
             self._orthogonal_frames.close()
         self.generate_panel.stop_and_wait()
@@ -808,7 +824,7 @@ class MainWindow(QMainWindow):
         self.preview_stack.setCurrentWidget(self._slice_preview)
 
     def _on_preview_toggle(self, btn_id):
-        """Switch between Mask(0), 2D(1), and 3D(2) previews."""
+        """Switch between Mask(0), 2D(1) and 3D(2) previews and the Lab(3)."""
         if btn_id == 0:
             # Mask preview = frame viewer + scrubber visible; auto-show sidebar
             self.frame_scrubber.setVisible(True)
@@ -827,6 +843,36 @@ class MainWindow(QMainWindow):
             self.frame_scrubber.setVisible(False)
             self._set_sidebar_visible(False)
             self._present_result(self._last_result, "3d")
+        elif btn_id == 3:
+            self.frame_scrubber.setVisible(False)
+            self._set_sidebar_visible(False)
+            lab = self._ensure_lab()
+            self.preview_stack.setCurrentWidget(lab)
+            video = self.state.video_source
+            lab.bring(self._last_result, video.file_path if video is not None else None)
+
+    # --- The Lab ---
+
+    def _ensure_lab(self):
+        if self._lab is None:
+            from ui.lab.workspace import LabWorkspace
+            self._lab = LabWorkspace()
+            self._lab.cuts_changed.connect(self._show_lab_cuts)
+            self.preview_stack.addWidget(self._lab)
+        return self._lab
+
+    def _show_lab_cuts(self):
+        """The timeline shows the cuts that were corrected in the Lab, if it has them."""
+        video = self.state.video_source
+        if self._lab is None or video is None:
+            return
+        if not self._lab.shows(video.file_path):
+            return
+        cuts = self._lab.session.known_cuts()
+        if cuts is not None:
+            self.playback.correct_cuts(cuts)
+        else:
+            self.playback.reload_cuts()
 
     def _set_sidebar_visible(self, visible):
         """Show or hide the sidebar and sync the hamburger toggle button."""
@@ -922,6 +968,8 @@ class MainWindow(QMainWindow):
             result.setdefault("frame_range", f"{sampling['start']}-{sampling['end']}")
 
         settings = meta.get("state_snapshot", {}).get("mode_settings", {})
+        result.setdefault("sampling", {**sampling,
+                                       "reversed": bool(settings.get("reverse_time"))})
         restore_crop(result, sampling, settings)
         if result_kind(result) == "cuboid_fill" and "fill_count" in settings:
             self.cuboid_controls.show_fill_settings(

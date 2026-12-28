@@ -26,6 +26,14 @@ def tag_result(result, mode):
     return {**result, RESULT_MODE_KEY: mode}
 
 
+def sampling_of(state, mode):
+    """Which frames of the film a new result was made from; ``end`` is the last one."""
+    reverse = {"Slice": "slice", "Rings": "rings", "Slit-scan": "slitscan"}.get(mode)
+    return {"start": int(state.initial_frame), "end": int(state.last_frame),
+            "skip": max(1, int(state.sampling_rate)),
+            "reversed": bool(reverse and getattr(state, f"{reverse}_reverse_time", False))}
+
+
 def result_kind(result):
     """Classify a result by its contents; ``None`` if there is nothing to show."""
     if not result:

@@ -64,6 +64,11 @@ class Timeline(FilmView):
         super()._forget()
         self.updateGeometry()
 
+    def show_curves(self, names):
+        """Which features are shown as curves."""
+        self.features = list(names)
+        self._forget()
+
     def _on_window(self):
         self._curves = {}
         self.update()
@@ -343,7 +348,7 @@ class Timeline(FilmView):
             painter.setFont(style.small())
             painter.setPen(style.DIM)
             painter.drawText(area.adjusted(6, 0, 0, 0), Qt.AlignVCenter,
-                             "No shots yet: use Find shots, or C to cut here")
+                             "No shots yet: use Analyse, or C to cut here")
             return
         shown = self._visible(row)
         scale, start = self.pixels_per_frame(), self.session.window[0]

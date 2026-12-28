@@ -225,23 +225,25 @@ class TrackList(QWidget):
         menu.addAction("Load a codebook…", self.load)
         menu.addAction("Save as a codebook…", self.save)
         add = QToolButton()
-        add.setText("Add")
+        add.setText("Tracks")
+        add.setStyleSheet("padding: 3px 18px 3px 7px")
         add.setPopupMode(QToolButton.InstantPopup)
         add.setMenu(menu)
         add.setAccessibleName("Add tracks")
         add.setToolTip("Tracks, and codebooks: tracks with words that can be used again")
         self.menu = menu
+        more = row_of_buttons(("+ Word", "Add a word to this track", self.add_word))
+        more.insertWidget(0, add)
         row = row_of_buttons(
-            ("+ Word", "Add a word to this track", self.add_word),
             ("Colour", "Change the colour of this word", self.recolor),
             ("Key", "Change the key of this word", self.change_key),
             ("Delete", "Delete this track or word", self.delete))
-        row.insertWidget(0, add)
         column = QVBoxLayout(self)
         column.setContentsMargins(6, 4, 6, 6)
         column.setSpacing(4)
         column.addWidget(heading("TRACKS AND WORDS"))
         column.addWidget(self.tree, 1)
+        column.addLayout(more)
         column.addLayout(row)
         self._filling = False
         self._drawn = None
