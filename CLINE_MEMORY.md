@@ -203,6 +203,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   the planes from the film in full size. The scale bar must keep the length of the time map.
 - Charts: `lab/charts.py` prepares numbers, `lab/figures.py` draws with matplotlib. Import
   `figures` only when needed (0.5 s). A saved chart holds its settings, never a picture.
+- `macos.spec` names matplotlib's SVG and PDF parts and copies the libraries' version
+  records: without them the built app can't save such charts, and nothing here shows it.
+  Try saving in a built app after changing either.
 - `lab/package.py` writes files: never over an existing one, nothing left if cancelled, no
   path of a computer. `lab/imports.py` shows a preview first; a missing row deletes nothing.
 - `LabSession.exports` is a second queue, so files don't wait for a long analysis. Work there

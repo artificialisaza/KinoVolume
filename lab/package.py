@@ -267,7 +267,7 @@ def versions(project, features, unit="shot", combine="mean"):
     for library in _LIBRARIES:
         try:
             found[library] = metadata.version(library)
-        except metadata.PackageNotFoundError:   # the built app doesn't say
+        except metadata.PackageNotFoundError:   # not part of this build
             continue
     return {
         "program": APP_NAME, "version": APP_VERSION, "made": now(),

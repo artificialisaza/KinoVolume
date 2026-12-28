@@ -1,7 +1,20 @@
 # macos.spec  — run from the deep_vid_visualizer/ directory:
 #   pyinstaller macos.spec
 
+from importlib import metadata
+
+from PyInstaller.utils.hooks import copy_metadata
+
 block_cipher = None
+
+# The versions that crash reports and research packages name
+versions = []
+for library in ('PySide6', 'pyvista', 'pyvistaqt', 'vtk', 'numpy', 'opencv-python',
+                'opencv-python-headless', 'matplotlib', 'trimesh', 'rembg', 'onnxruntime'):
+    try:
+        versions += copy_metadata(library)
+    except metadata.PackageNotFoundError:
+        pass
 
 a = Analysis(
     ['main.py'],
@@ -12,12 +25,15 @@ a = Analysis(
         ('resources/styles',   'resources/styles'),
         ('resources/models',   'resources/models'),
         ('config.py',          '.'),
-    ],
+    ] + versions,
     hiddenimports=[
         'pyvista',
         'pyvistaqt',
         'cv2',
         'numpy',
+        # matplotlib loads these by name when a chart is saved, so PyInstaller can't see them
+        'matplotlib.backends.backend_pdf',
+        'matplotlib.backends.backend_svg',
     ],
     hookspath=[],
     runtime_hooks=[],
