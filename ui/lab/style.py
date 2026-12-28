@@ -4,6 +4,8 @@ The interface is grey with one accent; other colours belong to the researcher's 
 and themes.
 """
 
+import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetricsF, QPen
 
@@ -19,6 +21,12 @@ VEIL = QColor(20, 20, 20, 190)      # over what isn't highlighted
 OUTLINE = QColor(0, 0, 0, 170)
 NAME = QColor(20, 20, 20, 200)      # behind words over a picture
 NO_COLOR = "#808080"
+TICKS = """
+QTreeView::indicator { width: 12px; height: 12px; border: 1px solid #808080;
+                       border-radius: 2px; background: #333333 }
+QTreeView::indicator:checked { background: #c05050; border-color: #e0e0e0 }
+"""                                 # boxes that can be seen on the dark lists
+_STEPS = (0.04, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600)
 
 
 def digits(size=12):
@@ -46,6 +54,15 @@ def text_on(color):
     color = QColor(color)
     light = 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()
     return QColor("#101010") if light > 140 else QColor("#ffffff")
+
+
+def ruler(first, last, room):
+    """``(seconds, text)`` for round times that are at least *room* seconds apart."""
+    step = next((tick for tick in _STEPS if tick >= room), _STEPS[-1])
+    for index in range(math.ceil(first / step), math.floor(last / step) + 1):
+        minutes, rest = divmod(round(index * step * 100), 6000)
+        text = f"{minutes // 60}:{minutes % 60:02d}:{rest // 100:02d}"
+        yield index * step, text if step >= 1 else f"{text}.{rest % 100:02d}"
 
 
 def draw_twice(painter, draw, color, width=1.4, style=Qt.SolidLine):

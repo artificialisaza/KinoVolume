@@ -26,7 +26,6 @@ GUTTER = 108                    # for the names of the rows
 _RULER, _OVERVIEW, _ROW, _THEME, _CURVE = 20, 22, 24, 11, 44
 _GAP = 3
 _NARROW = 3                     # below this many pixels a section is only a line
-_TICKS = (0.04, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600)
 _TICK_ROOM = 84                 # pixels per written time
 
 
@@ -298,15 +297,13 @@ class Timeline(FilmView):
         start, end = self.session.window
         first, last = seconds(start, fps), seconds(end, fps)
         room = (last - first) * _TICK_ROOM / self._wide()
-        step = next((tick for tick in _TICKS if tick >= room), _TICKS[-1])
         painter.setFont(style.digits(10))
-        for index in range(math.ceil(first / step), math.floor(last / step) + 1):
-            moment = index * step
+        for moment, text in style.ruler(first, last, room):
             x = self.to_screen(moment * float(fps), 0).x()
             painter.setPen(style.LINE)
             painter.drawLine(QPointF(x, area.top() + 12), QPointF(x, area.bottom()))
             painter.setPen(style.DIM)
-            painter.drawText(QPointF(x + 3, area.top() + 13), _tick(moment, step))
+            painter.drawText(QPointF(x + 3, area.top() + 13), text)
 
     def _draw_overview(self, painter, _row, area):
         count = self.session.source.frame_count
@@ -481,12 +478,6 @@ class Timeline(FilmView):
         painter.setPen(QPen(style.ACCENT, 1.4))
         painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
 
-
-def _tick(moment, step):
-    """A round time for the ruler, with as many decimals as the steps need."""
-    minutes, rest = divmod(round(moment * 100), 6000)
-    text = f"{minutes // 60}:{minutes % 60:02d}:{rest // 100:02d}"
-    return text if step >= 1 else f"{text}.{rest % 100:02d}"
 
 
 def _unsure(shot):

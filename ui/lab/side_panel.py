@@ -205,6 +205,7 @@ class TrackList(QWidget):
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels(["Track, word", "Key", "Used"])
         self.tree.setAccessibleName("Tracks and words")
+        self.tree.setStyleSheet(style.TICKS)
         self.tree.setEditTriggers(QAbstractItemView.EditKeyPressed |
                                   QAbstractItemView.SelectedClicked)
         header = self.tree.header()

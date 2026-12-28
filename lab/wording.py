@@ -26,7 +26,7 @@ def number(value, digits=_DIGITS):
     if value is None or isinstance(value, float) and math.isnan(value):
         return NOT_KNOWN
     if isinstance(value, int):
-        return f"{value:,}".replace(",", _GAP)
+        return f"{value:,}".replace(",", _GAP).replace("-", "−")
     size = 0 if value == 0 else math.floor(math.log10(abs(value)))
     text = f"{value:,.{min(6, max(0, digits - 1 - size))}f}".replace(",", _GAP)
     return text.replace("-", "−")
