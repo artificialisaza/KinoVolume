@@ -299,7 +299,11 @@ class Measurement(Item):
 
 @dataclass(frozen=True, kw_only=True)
 class Shot(Item):
-    """From one cut to the next.  *transition* is how it begins."""
+    """From one cut to the next.  *transition* is how it begins.
+
+    *origin* and *confidence* are those of the cut at its beginning, and *found_at* is
+    where a detection saw that cut: None if none did.
+    """
 
     source: str
     start: int
@@ -307,8 +311,11 @@ class Shot(Item):
     transition: str = "cut"
     origin: str = "manual"
     confidence: float = 1.0
+    found_at: int | None = None
 
     def check(self):
+        _need(self.found_at is None or _is_frame(self.found_at),
+              "The shot: frames are whole numbers")
         _check_span("The shot", self.start, self.end)
         _need(self.transition in TRANSITIONS, f"“{self.transition}” isn't a transition")
         _need(self.origin in ORIGINS, f"“{self.origin}” isn't an origin of a shot")
