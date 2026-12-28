@@ -195,6 +195,13 @@ class CameraController(QObject):
             return math.inf
         return (4 * self.swing or 360.0) / abs(self.spin_speed)
 
+    def spun(self, pose, seconds):
+        """*pose* after the volume has spun for *seconds* as it is set now."""
+        degrees = self.spin_speed * seconds
+        if self.swing:
+            degrees = self.swing * math.sin(math.radians(90 * degrees / self.swing))
+        return cm.turn(pose, SPIN_AXES[self.spin_axis], -degrees)
+
     def _spin_step(self, seconds):
         """Degrees to turn during the next *seconds*."""
         if not self.swing:

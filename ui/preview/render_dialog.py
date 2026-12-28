@@ -1,0 +1,396 @@
+"""Asks what kind of video is wanted and shows how it gets on."""
+
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QImage, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+    QLineEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
+)
+
+from ui.preview.captions import Captions
+from ui.preview.render_video import RATES, SIZES, SpinAndScan, VideoJob, VideoSettings
+from ui.preview.video_recorder import (
+    CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent,
+)
+from utils.reveal import BUTTON_TEXT, reveal
+
+_KINDS = {
+    MP4: "H.264. Plays everywhere and is small",
+    FRAMES: "One picture for each moment, without any loss, for editing programs",
+    CLEAR_FRAMES: "Only the volume, to be put over something else",
+    PRORES: "Only the volume, as one large file for editing programs",
+}
+_BACKGROUNDS = {"As in the view": None, "Black": "#000000", "White": "#ffffff",
+                "Grey": "#808080"}
+_PICTURE = QSize(480, 270)
+
+
+def _duration(seconds):
+    seconds = max(0, round(seconds))
+    if seconds < 60:
+        return f"{seconds} s"
+    if seconds < 3600:
+        return f"{seconds // 60} min {seconds % 60:02d} s"
+    return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+
+
+def _pixmap(picture, size):
+    """A picture as RGB or RGBA array, as large as fits into *size*."""
+    height, width, channels = picture.shape
+    kind = QImage.Format_RGB888 if channels == 3 else QImage.Format_RGBA8888
+    data = picture.tobytes()
+    image = QImage(data, width, height, channels * width, kind)
+    return QPixmap.fromImage(image).scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+
+class RenderDialog(QDialog):
+    def __init__(self, view, director, panel, spinning, scanning):
+        super().__init__(panel.window())
+        self.setWindowTitle("Render video")
+        self._view, self._director, self._panel = view, director, panel
+        self._before = view.camera.goal()
+        self.job = None
+        self._last_each = None        # seconds for one picture, from the last test
+        settings = panel.settings
+        layout = QVBoxLayout(self)
+        columns = QHBoxLayout()
+        columns.setSpacing(18)
+        layout.addLayout(columns)
+        self._options = QWidget()
+        columns.addWidget(self._options)
+        form = QFormLayout(self._options)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+
+        self.what = QComboBox()
+        self._fill_what()
+        form.addRow("Film:", self.what)
+        moving = QHBoxLayout()
+        self.spin = QCheckBox("Spin")
+        self.spin.setChecked(spinning)
+        self.scan = QCheckBox("Scan")
+        self.scan.setChecked(scanning)
+        self.scan.setEnabled(view.scan.on)
+        self.scan.setToolTip("Let the frame travel, from the start of its way")
+        moving.addWidget(self.spin)
+        moving.addWidget(self.scan)
+        moving.addStretch()
+        self._moving = QWidget()
+        moving.setContentsMargins(0, 0, 0, 0)
+        self._moving.setLayout(moving)
+        form.addRow("Moving:", self._moving)
+        self.length = QDoubleSpinBox()
+        self.length.setRange(0.1, 3600)
+        self.length.setDecimals(1)
+        self.length.setSuffix(" s")
+        form.addRow("Length:", self.length)
+
+        self.size_box = QComboBox()
+        largest = director.largest_side()
+        for name, size in SIZES.items():
+            self.size_box.addItem(name, size)
+            if max(size) > largest:
+                item = self.size_box.model().item(self.size_box.count() - 1)
+                item.setEnabled(False)
+                item.setToolTip("Too large for this graphics card")
+        self._choose_size(settings.size)
+        form.addRow("Size:", self.size_box)
+        self.fps = QComboBox()
+        for rate in RATES:
+            self.fps.addItem(f"{rate} pictures per second", rate)
+        self.fps.setCurrentIndex(RATES.index(settings.fps))
+        form.addRow("Speed:", self.fps)
+        self.kind = QComboBox()
+        for kind, tip in _KINDS.items():
+            if kind != PRORES or find_ffmpeg():
+                self.kind.addItem(kind)
+                self.kind.setItemData(self.kind.count() - 1, tip, Qt.ToolTipRole)
+        self.kind.setCurrentText(settings.kind)
+        form.addRow("File:", self.kind)
+        self.background = QComboBox()
+        for name, color in _BACKGROUNDS.items():
+            self.background.addItem(name, color)
+        self.background.setCurrentIndex(self.background.findData(settings.background))
+        form.addRow("Background:", self.background)
+
+        captions = settings.captions
+        self.title = QLineEdit(captions.title)
+        self.title.setPlaceholderText("None")
+        form.addRow("Title:", self.title)
+        self.credit = QLineEdit(captions.credit)
+        self.credit.setPlaceholderText("None")
+        form.addRow("Credit:", self.credit)
+        shown = QHBoxLayout()
+        shown.setContentsMargins(0, 0, 0, 0)
+        self.number = QCheckBox("Frame")
+        self.number.setChecked(captions.number)
+        self.timecode = QCheckBox("Timecode")
+        self.timecode.setChecked(captions.timecode)
+        self.ruler = QCheckBox("Time ruler")
+        self.ruler.setChecked(captions.ruler)
+        for box in (self.number, self.timecode, self.ruler):
+            shown.addWidget(box)
+        shown.addStretch()
+        self._place = QWidget()
+        self._place.setLayout(shown)
+        form.addRow("Show:", self._place)
+        fades = QHBoxLayout()
+        fades.setContentsMargins(0, 0, 0, 0)
+        self.fade_in, self.fade_out = QDoubleSpinBox(), QDoubleSpinBox()
+        for text, box, value in (("in", self.fade_in, captions.fade_in),
+                                 ("out", self.fade_out, captions.fade_out)):
+            box.setRange(0, 10)
+            box.setDecimals(1)
+            box.setSingleStep(0.5)
+            box.setSuffix(" s")
+            box.setSpecialValueText("None")
+            box.setValue(value)
+            box.setAccessibleName(f"Fade {text}")
+            fades.addWidget(QLabel(text))
+            fades.addWidget(box)
+        fades.addStretch()
+        form.addRow("Fade:", fades)
+
+        side = QVBoxLayout()
+        columns.addLayout(side, 1)
+        self.picture = QLabel("Test it to see a few pictures")
+        self.picture.setObjectName("infoLabel")
+        self.picture.setAlignment(Qt.AlignCenter)
+        self.picture.setMinimumSize(_PICTURE)
+        side.addWidget(self.picture, 1)
+        self.strip = QLabel()
+        self.strip.setAlignment(Qt.AlignCenter)
+        self.strip.setMinimumHeight(64)
+        side.addWidget(self.strip)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.status.setMinimumHeight(34)
+        side.addWidget(self.status)
+        self.progress = QProgressBar()
+        self.progress.setVisible(False)
+        side.addWidget(self.progress)
+
+        buttons = QHBoxLayout()
+        layout.addLayout(buttons)
+        self.test_button = QPushButton("Test 5 pictures")
+        self.test_button.clicked.connect(lambda: self.start(test=True))
+        buttons.addWidget(self.test_button)
+        self.reveal_button = QPushButton(BUTTON_TEXT)
+        self.reveal_button.clicked.connect(lambda: reveal(self.job.saved[-1]))
+        self.reveal_button.setVisible(False)
+        buttons.addWidget(self.reveal_button)
+        buttons.addStretch()
+        self.close_button = QPushButton("Close")
+        self.close_button.clicked.connect(self.reject)
+        buttons.addWidget(self.close_button)
+        self.render_button = QPushButton("Render")
+        self.render_button.setDefault(True)
+        self.render_button.clicked.connect(lambda: self.start())
+        buttons.addWidget(self.render_button)
+
+        self.what.currentIndexChanged.connect(self._on_what)
+        self.spin.toggled.connect(self._usual_length)
+        self.scan.toggled.connect(self._usual_length)
+        for box in (self.what, self.size_box, self.fps, self.kind):
+            box.currentIndexChanged.connect(self._show_estimate)
+        for box in (self.spin, self.scan):
+            box.toggled.connect(self._show_estimate)
+        self.length.valueChanged.connect(self._show_estimate)
+        self.size_box.currentIndexChanged.connect(self._on_size)
+        self.kind.currentTextChanged.connect(
+            lambda kind: self.background.setEnabled(not is_transparent(kind)))
+        self.background.setEnabled(not is_transparent(self.kind.currentText()))
+        if (spinning or scanning) and not director.active:
+            self.what.setCurrentIndex(self.what.findData("set"))
+        self._usual_length()
+        self._on_what()
+
+    # --- what is wanted ----------------------------------------------------------------
+
+    def _fill_what(self):
+        move = self._panel.move_now
+        if move.keyframes:
+            self.what.addItem(f"This move: {move.name}", "move")
+        self.what.addItem("Spin and scan as they are set", "set")
+        names = self._panel.shelf().names()
+        for name in names:
+            self.what.addItem(f"Saved: {name}", ("saved", name))
+        if len(names) > 1:
+            self.what.addItem(f"All {len(names)} saved moves, one after the other", "all")
+
+    def _choose_size(self, size):
+        """The last size if it has the shape of the frame in the view."""
+        aspect = self._director.aspect
+        sizes = [self.size_box.itemData(i) for i in range(self.size_box.count())]
+        for i, one in sorted(enumerate(sizes), key=lambda item: item[1] != tuple(size)):
+            if aspect is None or abs(one[0] / one[1] - aspect) < 0.01:
+                self.size_box.setCurrentIndex(i)
+                return
+
+    def films(self):
+        """The chosen moves, ready for this volume."""
+        what, shelf = self.what.currentData(), self._panel.shelf()
+        dims = self._view.dims()
+        if what == "move":
+            return [self._panel.move_now]
+        if what == "all":
+            return [shelf.get(name).fitted_to(dims) for name in shelf.names()]
+        if what != "set":
+            return [shelf.get(what[1]).fitted_to(dims)]
+        return [SpinAndScan(self._view, self._director.pose_in_view(), self.length.value(),
+                            self.spin.isChecked(), self.scan.isChecked())]
+
+    def settings(self):
+        return VideoSettings(
+            size=tuple(self.size_box.currentData()), fps=self.fps.currentData(),
+            kind=self.kind.currentText(), background=self.background.currentData(),
+            captions=Captions(
+                self.title.text(), self.credit.text(), self.number.isChecked(),
+                self.timecode.isChecked(), self.ruler.isChecked(),
+                self.fade_in.value(), self.fade_out.value()))
+
+    def _on_what(self, *_):
+        as_set = self.what.currentData() == "set"
+        self._moving.setEnabled(as_set)
+        self.length.setEnabled(as_set)
+        films = self.films()
+        if as_set:
+            self._usual_length()
+        else:
+            self._set_length(sum(film.length for film in films))
+        travels = self._view.scan.on or any(film.uses("scan") for film in films)
+        self._place.setEnabled(travels)
+        self._place.setToolTip(
+            "" if travels else "Needs a scan: these belong to the travelling frame")
+        self._show_estimate()
+
+    def _usual_length(self, *_):
+        if self.what.currentData() == "set":
+            self._set_length(SpinAndScan.usual_length(
+                self._view, self.spin.isChecked(), self.scan.isChecked()))
+
+    def _set_length(self, seconds):
+        self.length.blockSignals(True)
+        self.length.setValue(seconds)
+        self.length.blockSignals(False)
+
+    def _count(self):
+        return sum(len(film.times(self.fps.currentData())) for film in self.films())
+
+    def _on_size(self, *_):
+        width, height = self.size_box.currentData()
+        self._panel.set_shape(width / height)
+        self._last_each = None
+        self._show_estimate()
+
+    def _show_estimate(self, *_):
+        if self.job is not None and self.job.running:
+            return
+        text = f"{self._count()} pictures."
+        if self._last_each is not None:
+            text += f" Will take about {_duration(self._count() * self._last_each)}."
+        self.status.setText(text)
+
+    # --- rendering ------------------------------------------------------------------------
+
+    def start(self, test=False):
+        settings = self.settings()
+        if not test:
+            self._panel.settings = settings
+        self.job = VideoJob(self._view, self._director, self.films(), settings,
+                            self._view.captures_dir(), test=test)
+        self.job.progressed.connect(self._on_progress)
+        self.job.finished.connect(self._on_finished)
+        self.strip.clear()
+        self.reveal_button.setVisible(False)
+        self.progress.setRange(0, self.job.total)
+        self.progress.setValue(0)
+        self._show_running(True)
+        self.job.start()
+
+    def _show_running(self, running):
+        self._options.setEnabled(not running)
+        self.progress.setVisible(running)
+        self.test_button.setEnabled(not running)
+        self.render_button.setEnabled(not running)
+        self.close_button.setText("Cancel" if running else "Close")
+
+    def _on_progress(self):
+        job = self.job
+        self.progress.setValue(job.done)
+        text = f"Picture {job.done} of {job.total}"
+        number, count = job.film_number()
+        if count > 1:
+            text += f", film {number} of {count}: {job.film_name()}"
+        left = job.seconds_left()
+        if job.done == job.total:
+            text += ". Saving…"
+        elif left is not None:
+            text += f". About {_duration(left)} left"
+        self.status.setText(text)
+        self.picture.setPixmap(_pixmap(job.last, self.picture.size()))
+
+    def _on_finished(self):
+        job = self.job
+        self._panel.show_again(self._before)
+        self._show_running(False)
+        if job.pictures:
+            self._last_each = job.seconds_each()
+            self._show_strip(job.pictures)
+        if job.error:
+            self.status.setText(job.error)
+        elif job.cancelled:
+            text = "Cancelled."
+            if job.saved:
+                text += f" {len(job.saved)} finished before that and were kept."
+            self.status.setText(text)
+        elif job.pictures:
+            self._show_estimate()
+        else:
+            films = "1 video" if len(job.saved) == 1 else f"{len(job.saved)} videos"
+            self.status.setText(f"Saved {films} in Captures.")
+        if job.missing:
+            self.status.setText(
+                f"{self.status.text()} In {job.missing} pictures the travelling frame couldn't "
+                "be read, so they show the nearest one.")
+        self.reveal_button.setVisible(bool(job.saved))
+
+    def _show_strip(self, pictures):
+        """The test pictures beside each other."""
+        ratio = self.devicePixelRatioF()
+        room = max(200, self.picture.width())
+        each = QSize(round((room - 4 * (len(pictures) - 1)) / len(pictures) * ratio),
+                     round(64 * ratio))
+        small = [_pixmap(picture, each) for picture in pictures]
+        gap = round(4 * ratio)
+        result = QPixmap(sum(p.width() + gap for p in small) - gap,
+                         max(p.height() for p in small))
+        result.fill(Qt.transparent)
+        painter, x = QPainter(result), 0
+        for one in small:
+            painter.drawPixmap(x, 0, one)
+            x += one.width() + gap
+        painter.end()
+        result.setDevicePixelRatio(ratio)
+        self.strip.setPixmap(result)
+
+    def stop(self, reason):
+        """End it from outside."""
+        self._cancel()
+        self.status.setText(reason)
+        super().reject()
+
+    def _cancel(self):
+        if self.job is not None:
+            self.job.cancel()
+
+    def reject(self):
+        """The close button, Escape or the window's own button."""
+        if self.job is not None and self.job.running:
+            self._cancel()
+        else:
+            super().reject()
+
+    def closeEvent(self, event):
+        self._cancel()
+        super().closeEvent(event)

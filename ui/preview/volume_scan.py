@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from models.result import result_kind
 from ui.preview import camera_math, scan_model
+from ui.preview.captions import FilmPlace
 from ui.preview.frame_scrubber import timecode
 from ui.preview.playback import key_is_free
 from ui.preview.scan_drag import AxisDrag, is_inside
@@ -46,6 +47,8 @@ class VolumeScan(QObject):
         self._film_path = None
         self._film_frame = None  # the film frame on screen
         self._fps = 25.0
+        self._unreadable = set()  # film frames
+        self._handle = True      # whether the rail and its handle are drawn
         self._forget_place()
 
         self.player.moved.connect(self._on_moved)
@@ -107,6 +110,7 @@ class VolumeScan(QObject):
         self._result = result
         self._part = FilmPart.of(result) if result else None
         self._opened = self._film_path = None
+        self._unreadable.clear()
         if self._film is not None:
             self._film.open(self._part, None)
         self._fps = ((result or {}).get("source_video") or {}).get("fps") or 25.0
@@ -192,6 +196,7 @@ class VolumeScan(QObject):
     def use_film(self, path, note=""):
         """Read the travelling frame from this file."""
         self._opened, self._film_path = self._part, path
+        self._unreadable.clear()
         self._film.open(self._part, path)
         if path is None:
             note = f"{note}. The travelling frame needs it."
@@ -261,9 +266,11 @@ class VolumeScan(QObject):
         return bool(pose.position[2] < self._moving_z())
 
     def show_handle(self, on):
-        """Whether the rail and its handle are drawn, while the scan is on."""
+        """Whether the rail and its handle are drawn.  Returns how it was."""
+        before, self._handle = self._handle, on
         if self.on:
             self.marks.show(self.look.outline, self.look.number, on)
+        return before
 
     # --- placing ---------------------------------------------------------------------------
 
@@ -295,7 +302,7 @@ class VolumeScan(QObject):
                 z = self._z[self._film_frame - self._part.time_map.start]
             x = scan_model.lift(1, 0, look.lift)[0] * width
         self.marks.place(x, z, handle, self.label())
-        self.marks.show(look.outline, look.number, True)
+        self.marks.show(look.outline, look.number, self._handle)
 
     def _choose_picture(self):
         """The wanted frame, or while playing or waiting the nearest one there is."""
@@ -318,10 +325,15 @@ class VolumeScan(QObject):
         place = nearest_plane(self.player.position)
         if self._part is not None:
             return self._part.time_map.start + place
-        start = self._result.get("source_start") if self._result else None
-        if start is None or self._layout is None:
+        if self._layout is None or (self._result or {}).get("source_start") is None:
             return None
-        return start + self._layout.frame_indices[place] * self._result.get("source_step", 1)
+        return self._source_frame(place)
+
+    def _source_frame(self, plane):
+        """The film frame of a plane of a Fill volume."""
+        result = self._result
+        return (result["source_start"]
+                + self._layout.frame_indices[plane] * result.get("source_step", 1))
 
     def label(self):
         """Names the frame that is seen."""
@@ -335,6 +347,29 @@ class VolumeScan(QObject):
         if frame is None:
             return f"Plane {nearest_plane(self.player.position) + 1}"
         return f"{frame}  {timecode(frame, self._fps)}"
+
+    def film_place(self):
+        """The source frame of the position, for captions; None if nobody knows."""
+        if not self.on or self.wanted_frame() is None:
+            return None
+        if self._part is not None:
+            first, last = self._part.time_map.start, self._part.time_map.last
+        else:
+            first, last = self._source_frame(0), self._source_frame(-1)
+        return FilmPlace(int(self.wanted_frame()), int(first), int(last), self._fps)
+
+    def part(self):
+        """The position as a part of the volume, from 0 to 1."""
+        return self.player.position / max(1, self.player.n - 1)
+
+    def go_to_part(self, part):
+        self.player.go_to(part * (self.player.n - 1))
+
+    def is_ready(self):
+        """Whether the exact frame is on screen, or can't ever be."""
+        return (not self.on or self._film_path is None
+                or self._film_frame == self.wanted_frame()
+                or self.wanted_frame() in self._unreadable)
 
     def loading(self):
         """``(ready, wanted)`` film pictures for playing, or None when all are there."""
@@ -374,6 +409,7 @@ class VolumeScan(QObject):
         self.shown.emit()
 
     def _on_film_failed(self, frame):
+        self._unreadable.add(frame)
         self.note_changed.emit(f"Frame {frame} can't be read", False)
 
     # --- dragging; called by Navigation ---------------------------------------------------------

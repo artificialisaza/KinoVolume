@@ -271,6 +271,7 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
 /* === Check Boxes === */
 QCheckBox {
     spacing: 6px;
+    padding-right: 8px;
     color: #e0e0e0;
     background: transparent;
 }

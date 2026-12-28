@@ -1,6 +1,7 @@
 """One-shot script to process temp icons into resources/icons/ for the dark theme."""
 from PIL import Image, ImageDraw
 import numpy as np
+import math
 import os
 
 icons_dir = "resources/icons"
@@ -81,3 +82,22 @@ for x, alpha in (3, 0), (11, 255), (19, 0):
     draw.line(corners + corners[:2], fill=(224, 224, 224, 255), width=2 * S, joint="curve")
 scan.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "scan.png"))
 print("  saved resources/icons/scan.png")
+
+# Record icon: a red dot in a ring
+record = Image.new("RGBA", (32 * S, 32 * S), (0, 0, 0, 0))
+draw = ImageDraw.Draw(record)
+draw.ellipse([4 * S, 4 * S, 28 * S, 28 * S], outline=(224, 224, 224, 255), width=2 * S)
+draw.ellipse([9 * S, 9 * S, 23 * S, 23 * S], fill=(232, 72, 64, 255))
+record.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "record.png"))
+print("  saved resources/icons/record.png")
+
+# Moves icon: a curve through three keyframes
+moves = Image.new("RGBA", (32 * S, 32 * S), (0, 0, 0, 0))
+draw = ImageDraw.Draw(moves)
+curve = [(x * S, (16 - 8 * math.sin((x - 5) / 22 * 2 * math.pi)) * S) for x in range(5, 28)]
+draw.line(curve, fill=(224, 224, 224, 255), width=2 * S, joint="curve")
+for x, y in curve[0], curve[11], curve[-1]:
+    r = 3.6 * S
+    draw.polygon([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], fill=(224, 112, 80, 255))
+moves.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "moves.png"))
+print("  saved resources/icons/moves.png")

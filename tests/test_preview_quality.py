@@ -103,7 +103,7 @@ def _flat(preview, image):
 
 def test_graphics_limit_is_known(preview3d):
     preview3d.plotter.render()
-    assert preview3d._texture_limit() >= 2048
+    assert preview3d.texture_limit() >= 2048
 
 
 @pytest.mark.parametrize("start", [0, 9990, 14980, 29960])

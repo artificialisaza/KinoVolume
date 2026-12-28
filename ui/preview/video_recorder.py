@@ -303,6 +303,7 @@ class _QtVideo:
         recorder.recorderStateChanged.connect(self._loop.quit)
         recorder.errorOccurred.connect(self._on_error)
         self._ended = False
+        self._picture = self._planes = None  # the last one, and what became of it
         recorder.record()
         if self._error or recorder.recorderState() == self._stopped:
             raise RecorderError(self._error or "The encoder doesn't start")
@@ -324,13 +325,16 @@ class _QtVideo:
             raise RecorderError(self._error or "The encoder doesn't answer")
 
     def write(self, picture):
-        height, width = picture.shape[:2]
-        luma = cv2.transform(picture, _TO_YCC[:1])
-        half = cv2.resize(picture, (width // 2, height // 2), interpolation=cv2.INTER_AREA)
+        if picture is not self._picture:  # a live recording repeats many
+            height, width = picture.shape[:2]
+            half = cv2.resize(picture, (width // 2, height // 2), interpolation=cv2.INTER_AREA)
+            self._planes = (cv2.transform(picture, _TO_YCC[:1]),
+                            cv2.transform(half, _TO_YCC[1:]))
+            self._picture = picture
         frame = self._Frame(self._format)
         if not frame.map(self._map):
             raise RecorderError("No memory for a video frame")
-        for plane, data in enumerate((luma, cv2.transform(half, _TO_YCC[1:]))):
+        for plane, data in enumerate(self._planes):
             data = data.reshape(data.shape[0], -1)
             stride = frame.bytesPerLine(plane)
             target = np.frombuffer(frame.bits(plane), np.uint8)[:stride * len(data)]

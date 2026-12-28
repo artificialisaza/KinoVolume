@@ -10,6 +10,7 @@ from vtkmodules.vtkRenderingCore import vtkBillboardTextActor3D
 _COLOR = "#e07050"
 _HELD = "#ffffff"
 _LINES = {"outline": 2.5, "rail": 1.5}  # width in pixels
+_FONT = 18
 RAIL = 1.04   # the handle runs along the volume, this far out in picture widths
 
 
@@ -19,6 +20,8 @@ class ScanMarks:
         self._actors = {}
         self._number = None
         self._picture = None   # of the film frame
+        self._supersampling = 1
+        self._scale = 1.0      # of lines and text; larger for large pictures
 
     @property
     def active(self):
@@ -43,7 +46,7 @@ class ScanMarks:
         self._mesh.active_texture_coordinates = np.array(
             [[1, 0], [0, 0], [0, 1], [1, 1]], np.float32)
         number = self._number = vtkBillboardTextActor3D()
-        number.GetTextProperty().SetFontSize(18)
+        number.GetTextProperty().SetFontSize(_FONT)
         number.GetTextProperty().SetColor(pv.Color(_HELD).float_rgb)
         number.GetTextProperty().SetBackgroundColor(0, 0, 0)
         number.GetTextProperty().SetBackgroundOpacity(0.5)
@@ -80,9 +83,23 @@ class ScanMarks:
 
     def set_supersampling(self, factor):
         """The picture is drawn this much larger first, which thins lines."""
+        self._supersampling = factor
+        self._apply_sizes()
+
+    def set_scale(self, scale):
+        """Draw lines and text larger, for a picture with more pixels."""
+        if scale != self._scale:
+            self._scale = scale
+            self._apply_sizes()
+
+    def _apply_sizes(self):
         for name, width in _LINES.items():
             if name in self._actors:
-                self._actors[name].GetProperty().SetLineWidth(width * factor)
+                self._actors[name].GetProperty().SetLineWidth(
+                    width * self._supersampling * self._scale)
+        if self._number is not None:
+            self._number.GetTextProperty().SetFontSize(max(1, round(_FONT * self._scale)))
+            self._number.SetDisplayOffset(round(4 * self._scale), round(6 * self._scale))
 
     def hold(self, held):
         """Light up what the mouse has, or would have."""

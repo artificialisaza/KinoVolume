@@ -188,6 +188,8 @@ class PreviewToolbar(FloatingPanel):
     spin_toggled = Signal(bool)
     clip_toggled = Signal(bool)
     scan_toggled = Signal(bool)
+    record_toggled = Signal(bool)
+    moves_toggled = Signal(bool)
 
     PAN_STEP = 30  # pixels per arrow click
 
@@ -357,12 +359,23 @@ class PreviewToolbar(FloatingPanel):
         extras_row.addWidget(self._wireframe_btn)
         extras_row.addWidget(self._auto_rotate_btn)
         extras_row.addWidget(self._clip_plane_btn)
-        extras_row.addWidget(self._scan_btn)
+        self._film_widget = QWidget()
+        self._film_widget.setAutoFillBackground(False)
+        film_row = QHBoxLayout(self._film_widget)
+        film_row.setContentsMargins(0, 0, 0, 0)
+        film_row.setSpacing(2)
+        self._moves_btn = _IconBtn("moves", "Camera moves and rendering a video")
+        self._record_btn = _IconBtn("record", "Record this view as a video, while you use it")
+        film_row.addWidget(self._scan_btn)
+        film_row.addWidget(self._moves_btn)
+        film_row.addWidget(self._record_btn)
         for button in (self._views_btn, self._auto_rotate_btn, self._clip_plane_btn,
-                       self._scan_btn):
+                       self._scan_btn, self._moves_btn, self._record_btn):
             button.setCheckable(True)
         self._view3d_extras.setVisible(False)
         body_layout.addWidget(self._view3d_extras)
+        self._film_widget.setVisible(False)
+        body_layout.addWidget(self._film_widget)
 
         outer.addWidget(self._body)
         self.adjustSize()
@@ -388,6 +401,8 @@ class PreviewToolbar(FloatingPanel):
         self._auto_rotate_btn.clicked.connect(self.spin_toggled)
         self._clip_plane_btn.clicked.connect(self.clip_toggled)
         self._scan_btn.clicked.connect(self.scan_toggled)
+        self._record_btn.clicked.connect(self.record_toggled)
+        self._moves_btn.clicked.connect(self.moves_toggled)
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -433,6 +448,7 @@ class PreviewToolbar(FloatingPanel):
         """Show or hide the 3D view-tools rows."""
         self._view3d_widget.setVisible(visible)
         self._view3d_extras.setVisible(visible)
+        self._film_widget.setVisible(visible)
         self.adjustSize()
         self.reposition()
 
@@ -455,6 +471,18 @@ class PreviewToolbar(FloatingPanel):
         self._scan_btn.setEnabled(enabled)
         self._scan_btn.setToolTip(
             SCAN_TIP if enabled else "This result has no frames to scan through")
+
+    def show_record(self, on):
+        self._record_btn.setChecked(on)
+
+    def set_record_enabled(self, enabled):
+        self._record_btn.setEnabled(enabled)
+
+    def show_moves(self, on):
+        self._moves_btn.setChecked(on)
+
+    def set_moves_enabled(self, enabled):
+        self._moves_btn.setEnabled(enabled)
 
     def reposition(self):
         """Anchor top-right of parent with 10 px margin."""
