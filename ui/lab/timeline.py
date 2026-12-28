@@ -50,12 +50,12 @@ class Timeline(FilmView):
         self.setAccessibleName("Timeline")
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.features = ["brightness", "change_brightness"]     # shown as curves
-        self.hidden = set()         # ids of tracks that aren't shown
         self._rows = None
         self._curves = {}
         self._overview = False      # the overview is being dragged
         session.window_changed.connect(self._on_window)
         session.features_changed.connect(self._forget)
+        tools.hidden_changed.connect(self._forget)
         session.selection_changed.connect(self._on_selection)
 
     # -- rows -------------------------------------------------------------------------
@@ -92,7 +92,7 @@ class Timeline(FilmView):
         for item in (project.in_source("annotations", source) if source else []):
             sections.setdefault(item.track, []).append(item)
         for track in project.tracks.values():
-            if track.kind != "shots" and track.id not in self.hidden:
+            if track.kind != "shots" and track.id not in self.tools.hidden:
                 rows.append(self._with_items(_Row("track", track.name, _ROW, id=track.id),
                                              sections.get(track.id, [])))
         spans = theme_spans(project, source)
@@ -412,9 +412,10 @@ class Timeline(FilmView):
         if curve is None:
             painter.setPen(style.DIM)
             painter.setFont(style.small())
-            painter.drawText(area.adjusted(6, 0, 0, 0), Qt.AlignVCenter, "Couldn't be measured"
-                             if item is not None and self.session.could_not_measure(item)
-                             else "Measuring…")
+            why = ("" if item is None else "Couldn't be measured"
+                   if self.session.could_not_measure(item) else "The film isn't on this computer"
+                   if self.session.file_of(item.source) is None else "Measuring…")
+            painter.drawText(area.adjusted(6, 0, 0, 0), Qt.AlignVCenter, why)
             return
         if row.id not in self._curves:
             frames, rows = curve

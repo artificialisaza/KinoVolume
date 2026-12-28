@@ -208,6 +208,11 @@ def _mark(member):
             else (member.source, member.start, member.end))
 
 
+def is_in(group, member):
+    """Whether a group has this section already."""
+    return any(_mark(other) == _mark(member) for other in group.members)
+
+
 def themes_of(project, item):
     """The themes that an item is in."""
     return [group for group in project.groups.values()

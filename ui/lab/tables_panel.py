@@ -1,0 +1,612 @@
+"""Observations, shots, groups and the matrix as tables that are sorted, filtered, edited.
+
+The rows are those of ``lab.tables``, so what one sees is what is exported.
+"""
+
+from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, Qt, QTimer, \
+    Signal
+from PySide6.QtGui import QColor, QKeySequence
+from PySide6.QtWidgets import (
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu,
+    QStyledItemDelegate, QTableView, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+
+from lab import tables
+from lab.model import Annotation
+from lab.wording import number
+from ui.lab import style
+
+_DELAY = 120                    # ms after a change, so that a drag isn't a table each time
+_WIDEST = 260
+_LOOKED_AT = 100                # rows that decide how wide a column is
+_EDITED = ("label", "note", "tags", "category")
+_CHOICE = Qt.UserRole + 1
+
+# What is shown at first; the rest can be switched on
+_FIRST = {
+    "observations": ("film_title", "type", "track", "category", "start_timecode", "duration_s",
+                     "measure", "value", "unit", "uncertainty", "label", "note", "tags"),
+    "shots": ("film_title", "number", "start_timecode", "duration_s", "transition", "origin",
+              "confidence", "brightness", "motion", "label", "note", "tags"),
+    "themes": ("theme", "code", "film_title", "start_timecode", "duration_s",
+               "share_of_film_percent", "member_type", "label", "note"),
+    "matrix": None}                                     # everything but these:
+_NOT_FIRST = ("unit_id", "source_id")
+_TITLES = {"film_title": "Film", "start_timecode": "Start", "end_timecode": "End",
+           "duration_s": "Duration (s)", "start_s": "Start (s)", "end_s": "End (s)",
+           "share_of_film_percent": "Of film (%)", "value": "Value", "theme": "Group"}
+
+
+def title_of(column):
+    return _TITLES.get(column, column[:1].upper() + column[1:].replace("_", " ")
+                       if "=" not in column else column.replace("theme=", "Group: "))
+
+
+def _order(value):
+    """Numbers before words and words before nothing, whichever way one sorts."""
+    if value is None or value != value:
+        return 2, 0
+    if isinstance(value, (bool, int, float)):
+        return 0, value
+    return 1, str(value).casefold()
+
+
+def _shown(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return number(value) if isinstance(value, (int, float)) else str(value)
+
+
+class TableModel(QAbstractTableModel):
+    """One table of the project.  *session* takes the edits."""
+
+    def __init__(self, session, parent=None):
+        super().__init__(parent)
+        self._session = session
+        self._table = tables.Table("", (), [])
+        self._rows = []                 # places in the table, sorted and filtered
+        self._sorted = None, Qt.AscendingOrder
+        self._words = ()
+        self._ids = []
+
+    def show(self, table):
+        self.beginResetModel()
+        self._table = table
+        name = next((name for name in ("item_id", "shot_id", "unit_id")
+                     if name in table.columns), None)
+        self._ids = table.column(name) if name else [None] * len(table.rows)
+        self._arrange()
+        self.endResetModel()
+
+    def filter(self, text):
+        """Keep rows in which every word occurs."""
+        self.beginResetModel()
+        self._words = tuple(text.casefold().split())
+        self._arrange()
+        self.endResetModel()
+
+    def sort(self, column, order=Qt.AscendingOrder):
+        name = self._table.columns[column] if 0 <= column < len(self._table.columns) else None
+        self.beginResetModel()
+        self._sorted = name, order
+        self._arrange()
+        self.endResetModel()
+
+    def _arrange(self):
+        rows = self._table.rows
+        found = range(len(rows))
+        if self._words:
+            hidden = {index for index, name in enumerate(self._table.columns)
+                      if name.endswith("_id") or name in ("created", "modified")}
+            texts = {place: " ".join(_shown(value) for index, value in enumerate(rows[place])
+                                     if index not in hidden).casefold() for place in found}
+            found = [place for place in found if all(word in texts[place]
+                                                     for word in self._words)]
+        name, order = self._sorted
+        if name in self._table.columns:
+            column = self._table.columns.index(name)
+            keys = {place: _order(rows[place][column]) for place in found}
+            known = sorted((place for place in found if keys[place][0] < 2),
+                           key=keys.get, reverse=order == Qt.DescendingOrder)
+            found = known + [place for place in found if keys[place][0] == 2]
+        self._rows = list(found)
+
+    # -- for the view -------------------------------------------------------------------
+
+    @property
+    def columns(self):
+        return self._table.columns
+
+    @property
+    def total(self):
+        return len(self._table.rows)
+
+    def item_at(self, row):
+        return self._ids[self._rows[row]]
+
+    def rows_of(self, item_ids):
+        wanted = set(item_ids)
+        return [row for row, place in enumerate(self._rows) if self._ids[place] in wanted]
+
+    def visible(self, columns):
+        """The filtered table with some columns, for copying."""
+        places = [self._table.columns.index(name) for name in columns]
+        return tables.Table(self._table.name, tuple(columns), [
+            [self._table.rows[row][place] for place in places] for row in self._rows])
+
+    def rowCount(self, parent=None):
+        return 0 if parent is not None and parent.isValid() else len(self._rows)
+
+    def columnCount(self, parent=None):
+        return 0 if parent is not None and parent.isValid() else len(self._table.columns)
+
+    def headerData(self, section, orientation, role=Qt.DisplayRole):
+        if orientation == Qt.Horizontal and section < len(self._table.columns):
+            if role == Qt.DisplayRole:
+                return title_of(self._table.columns[section])
+            if role == Qt.ToolTipRole:
+                return f"“{self._table.columns[section]}” in exported tables"
+        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+            return section + 1
+        return None
+
+    def data(self, index, role=Qt.DisplayRole):
+        if not index.isValid():
+            return None
+        value = self._table.rows[self._rows[index.row()]][index.column()]
+        if role in (Qt.DisplayRole, Qt.ToolTipRole):
+            return _shown(value)
+        if role == Qt.EditRole:
+            return "" if value is None else value
+        if role == Qt.TextAlignmentRole and isinstance(value, (int, float)):
+            return int(Qt.AlignRight | Qt.AlignVCenter)
+        if role == Qt.DecorationRole:
+            return self._color(index, value)
+        if role == _CHOICE:
+            return self._choices(index)
+        return None
+
+    def _color(self, index, value):
+        name, project = self._table.columns[index.column()], self._session.project
+        item = project.find(self.item_at(index.row()) or "")
+        if name == "category" and value and isinstance(item, Annotation):
+            return QColor(project.categories[item.category].color or style.NO_COLOR)
+        if name == "theme" and "color" in self._table.columns:
+            row = self._table.rows[self._rows[index.row()]]
+            return QColor(row[self._table.columns.index("color")] or style.NO_COLOR)
+        return None
+
+    def _choices(self, index):
+        """The words that a cell can have, or None if it takes any text."""
+        if self._table.columns[index.column()] != "category":
+            return None
+        project = self._session.project
+        item = project.find(self.item_at(index.row()) or "")
+        if not isinstance(item, Annotation):
+            return ()
+        return [("—", ""), *((project.categories[entry].name, entry)
+                             for entry in project.tracks[item.track].categories)]
+
+    def flags(self, index):
+        base = super().flags(index)
+        name = self._table.columns[index.column()] if index.isValid() else ""
+        item = self._session.project.find(self.item_at(index.row()) or "") if name else None
+        if item is None or name not in _EDITED or (name == "category" and
+                                                   len(self._choices(index)) < 2):
+            return base
+        return base | Qt.ItemIsEditable
+
+    def setData(self, index, value, role=Qt.EditRole):
+        if role != Qt.EditRole or not self.flags(index) & Qt.ItemIsEditable:
+            return False
+        name, item_id = self._table.columns[index.column()], self.item_at(index.row())
+        if name == "tags":
+            value = tuple(tag.strip() for tag in value.split(";") if tag.strip())
+        elif name != "category":
+            value = value.strip()
+        history = self._session.history
+        return self._session.attempt(history.change, item_id, f"Change {name}",
+                                     **{name: value}) is not None
+
+
+class _Delegate(QStyledItemDelegate):
+    """Offers the words of a track instead of a text field."""
+
+    def createEditor(self, parent, option, index):
+        choices = index.data(_CHOICE)
+        if choices is None:
+            return super().createEditor(parent, option, index)
+        box = QComboBox(parent)
+        for name, category_id in choices:
+            box.addItem(name, category_id)
+        box.activated.connect(lambda _: (self.commitData.emit(box), self.closeEditor.emit(box)))
+        return box
+
+    def setEditorData(self, editor, index):
+        if isinstance(editor, QComboBox):
+            editor.setCurrentText(index.data() or "—")
+        else:
+            super().setEditorData(editor, index)
+
+    def setModelData(self, editor, model, index):
+        if isinstance(editor, QComboBox):
+            model.setData(index, editor.currentData())
+        else:
+            super().setModelData(editor, model, index)
+
+
+class _View(QTableView):
+    """Keys that aren't its own go to the workspace."""
+
+    def __init__(self):
+        super().__init__()
+        self.on_key = None
+
+    def keyPressEvent(self, event):
+        if event.matches(QKeySequence.Copy):
+            self.parentWidget().copy()
+            return
+        moves = event.key() in (Qt.Key_Up, Qt.Key_Down, Qt.Key_PageUp, Qt.Key_PageDown,
+                                Qt.Key_Home, Qt.Key_End, Qt.Key_Left, Qt.Key_Right, Qt.Key_F2,
+                                Qt.Key_Tab, Qt.Key_Backtab)
+        if not moves and self.on_key is not None and self.on_key(event):
+            return
+        super().keyPressEvent(event)
+
+    def keyboardSearch(self, _text):
+        """Letters are keys of the workspace here; the filter finds rows."""
+
+
+class DataTable(QWidget):
+    """One table with its filter and choice of columns."""
+
+    activated = Signal(str)
+
+    def __init__(self, name, session, make, parent=None, extra=()):
+        super().__init__(parent)
+        self.name, self.session, self._make = name, session, make
+        self.model = TableModel(session, self)
+        self.view = _View()
+        self.view.setModel(self.model)
+        self.view.setItemDelegate(_Delegate(self.view))
+        self.view.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.view.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.view.setEditTriggers(QAbstractItemView.DoubleClicked |
+                                  QAbstractItemView.EditKeyPressed)
+        self.view.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.view.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.view.setAlternatingRowColors(True)
+        self.view.setWordWrap(False)
+        self.view.setAccessibleName(f"Table of {name}")
+        self.view.verticalHeader().setDefaultSectionSize(22)
+        self.view.verticalHeader().setMinimumWidth(34)
+        header = self.view.horizontalHeader()
+        header.setSectionsMovable(True)
+        header.setSortIndicatorShown(True)
+        header.setSortIndicator(-1, Qt.AscendingOrder)
+        header.sortIndicatorChanged.connect(self._on_sort)
+        self.view.setSortingEnabled(False)
+        header.setSectionsClickable(True)
+        header.setContextMenuPolicy(Qt.CustomContextMenu)
+        header.customContextMenuRequested.connect(
+            lambda place: self._columns_menu().exec(header.mapToGlobal(place)))
+        self.view.selectionModel().selectionChanged.connect(lambda *_: self._on_select())
+        self.view.doubleClicked.connect(self._on_double_click)
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Filter: rows with all these words")
+        self.search.setAccessibleName(f"Filter {name}")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._on_filter)
+        self.count = QLabel()
+        self.count.setFont(style.digits(11))
+        columns = QToolButton()
+        columns.setText("Columns")
+        columns.setAccessibleName("Choose columns")
+        columns.setPopupMode(QToolButton.InstantPopup)
+        self._menu = QMenu(self)
+        self._menu.aboutToShow.connect(lambda: self._columns_menu(self._menu))
+        columns.setMenu(self._menu)
+        copy = QToolButton()
+        copy.setText("Copy")
+        copy.setToolTip("Copy the chosen rows, or all, to paste them into a spreadsheet")
+        copy.clicked.connect(lambda: self.copy())
+        bar = QHBoxLayout()
+        bar.setContentsMargins(4, 2, 4, 2)
+        bar.setSpacing(6)
+        bar.addWidget(self.search, 1)
+        for widget in (*extra, self.count, columns, copy):
+            bar.addWidget(widget)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addLayout(bar)
+        column.addWidget(self.view, 1)
+        self.shown = None               # names of columns; None: as at first
+        self._widths = {}
+        self._old = True                # what is shown isn't the latest
+        self._busy = False
+        self._timer = QTimer(self, singleShot=True, interval=_DELAY)
+        self._timer.timeout.connect(self.renew)
+        for signal in (session.changed, session.replaced):
+            signal.connect(self.later)
+        session.selection_changed.connect(self._mark)
+
+    def later(self):
+        """What is shown is old; read it again soon, or when the table is looked at."""
+        self._old = True
+        if self.isVisible():
+            self._timer.start()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._old:
+            self.renew()
+
+    def renew(self):
+        if self.view.state() == QAbstractItemView.EditingState:
+            self._timer.start()         # don't take the field away while one types
+            return
+        self._old = False
+        table = self.session.attempt(self._make)
+        if table is None:
+            return
+        place = self.view.verticalScrollBar().value()
+        before = self.model.columns
+        self._busy = True
+        try:
+            self.model.show(table)
+        finally:
+            self._busy = False
+        if table.columns != before:
+            self._lay_out()
+        self._tell_count()
+        self._mark(scroll=False)
+        self.view.verticalScrollBar().setValue(place)
+
+    # -- columns ------------------------------------------------------------------------
+
+    def shown_columns(self):
+        """The visible columns, in the order on the screen."""
+        header = self.view.horizontalHeader()
+        order = sorted(range(len(self.model.columns)), key=header.visualIndex)
+        return [self.model.columns[index] for index in order
+                if not self.view.isColumnHidden(index)]
+
+    def _first(self):
+        first = _FIRST[self.name]
+        return ([name for name in self.model.columns if name not in _NOT_FIRST]
+                if first is None else first)
+
+    def _lay_out(self):
+        header, metrics = self.view.horizontalHeader(), self.view.fontMetrics()
+        shown = self.shown if self.shown is not None else self._first()
+        for index, name in enumerate(self.model.columns):
+            self.view.setColumnHidden(index, name not in shown)
+            if name in shown and not self._widths.get(name):
+                texts = [title_of(name) + "    ", *(
+                    self.model.data(self.model.index(row, index)) or ""
+                    for row in range(min(_LOOKED_AT, self.model.rowCount())))]
+                self._widths[name] = min(_WIDEST, 18 + max(
+                    metrics.horizontalAdvance(text) for text in texts))
+            header.resizeSection(index, self._widths.get(name, 80))
+        name, order = self.model._sorted
+        header.blockSignals(True)
+        header.setSortIndicator(self.model.columns.index(name)
+                                if name in self.model.columns else -1, order)
+        header.blockSignals(False)
+
+    def _columns_menu(self, menu=None):
+        menu = menu or QMenu(self)
+        menu.clear()
+        for index, name in enumerate(self.model.columns):
+            action = menu.addAction(title_of(name))
+            action.setCheckable(True)
+            action.setChecked(not self.view.isColumnHidden(index))
+            action.toggled.connect(lambda on, name=name: self.show_column(name, on))
+        menu.addSeparator()
+        menu.addAction("As at first", self.reset_columns)
+        return menu
+
+    def show_column(self, name, on):
+        shown = [entry for entry in self.model.columns
+                 if entry in (self.shown if self.shown is not None else self._first())]
+        if on != (name in shown):
+            shown = [*shown, name] if on else [entry for entry in shown if entry != name]
+        if shown:
+            self.shown = shown
+            self._lay_out()
+
+    def reset_columns(self):
+        self.shown = None
+        self._lay_out()
+
+    def _on_sort(self, column, order):
+        self._busy = True
+        self.model.sort(column, order)
+        self._busy = False
+        self._mark(scroll=False)
+
+    def _on_filter(self, text):
+        self._busy = True
+        self.model.filter(text)
+        self._busy = False
+        self._tell_count()
+        self._mark(scroll=False)
+
+    def _tell_count(self):
+        rows, total = self.model.rowCount(), self.model.total
+        self.count.setText(f"{total}" if rows == total else f"{rows} of {total}")
+
+    # -- what is chosen -----------------------------------------------------------------
+
+    def _on_select(self):
+        if self._busy:
+            return
+        rows = sorted(index.row() for index in self.view.selectionModel().selectedRows())
+        current = self.view.currentIndex().row()
+        ids = [self.model.item_at(row) for row in rows if row != current]
+        if current in rows:
+            ids.append(self.model.item_at(current))     # the last one is shown
+        self._busy = True
+        try:
+            self.session.select(*filter(None, ids), go=len(ids) > 0)
+        finally:
+            self._busy = False
+
+    def _mark(self, scroll=True):
+        """Show in the table what was chosen elsewhere."""
+        if self._busy or self._old:
+            return
+        rows = self.model.rows_of(self.session.selection)
+        chosen = QItemSelection()
+        last = max(0, len(self.model.columns) - 1)
+        start = None
+        for place, row in enumerate(rows):             # neighbours in one go
+            start = row if start is None else start
+            if place + 1 == len(rows) or rows[place + 1] != row + 1:
+                chosen.select(self.model.index(start, 0), self.model.index(row, last))
+                start = None
+        self._busy = True
+        self.view.selectionModel().select(chosen, QItemSelectionModel.ClearAndSelect)
+        if rows and scroll and self.isVisible():
+            column = next((index for index in range(last + 1)
+                           if not self.view.isColumnHidden(index)), 0)
+            self.view.scrollTo(self.model.index(rows[0], column))
+        self._busy = False
+
+    def _on_double_click(self, index):
+        if not self.model.flags(index) & Qt.ItemIsEditable and self.model.item_at(index.row()):
+            self.activated.emit(self.model.item_at(index.row()))
+
+    def copy(self):
+        """The chosen rows, or all, as text with tabs."""
+        table = self.model.visible(self.shown_columns())
+        rows = sorted(index.row() for index in self.view.selectionModel().selectedRows())
+        if rows:
+            table = tables.Table(table.name, table.columns, [table.rows[row] for row in rows])
+        QApplication.clipboard().setText(tables.to_csv(table, "\t"))
+        self.session.message.emit(f"{len(table.rows)} rows copied")
+
+    def state(self):
+        name, order = self.model._sorted
+        return {"columns": self.shown, "sort": name, "down": order == Qt.DescendingOrder,
+                "filter": self.search.text()}
+
+    def restore(self, state):
+        columns = state.get("columns")
+        self.shown = list(columns) if isinstance(columns, (list, tuple)) else None
+        self.model._sorted = state.get("sort"), (
+            Qt.DescendingOrder if state.get("down") else Qt.AscendingOrder)
+        self.search.setText(str(state.get("filter") or ""))
+        self._lay_out()
+        self.later()
+
+
+class TablesPanel(QTabWidget):
+    """The tables of the project under each other's tabs."""
+
+    activated = Signal(str)
+
+    def __init__(self, session, parent=None):
+        super().__init__(parent)
+        self.session = session
+        self.setAccessibleName("Tables")
+        self.setDocumentMode(True)
+        self.every_value = QCheckBox("All values")
+        self.every_value.setToolTip("Show each value of a measurement in a row of its own.\n"
+                                    "Off: one row for each item, with its main value")
+        self.of_theme = QCheckBox("Shown groups only")
+        self.of_theme.setToolTip("Only the groups that are ticked in the panel on the right")
+        self.unit = QComboBox()
+        self.unit.setAccessibleName("One row for each")
+        self.unit.setToolTip("What a row of the matrix is")
+        self.yes_no = QCheckBox("Yes / no")
+        self.yes_no.setToolTip("Whether a word occurs, instead of the share of the time")
+        self.tables = {
+            "observations": DataTable("observations", session, self._observations,
+                                      extra=(self.every_value,)),
+            "shots": DataTable("shots", session, lambda: tables.shots(
+                session.project, session.series())),
+            "themes": DataTable("themes", session, self._themes, extra=(self.of_theme,)),
+            "matrix": DataTable("matrix", session, self._matrix, extra=(self.unit, self.yes_no))}
+        for name, title in (("observations", "Observations"), ("shots", "Shots"),
+                            ("themes", "Groups"), ("matrix", "Matrix")):
+            self.addTab(self.tables[name], title)
+            self.tables[name].activated.connect(self.activated)
+        self.setTabToolTip(3, "One row for each shot, section or stretch; one column for each "
+                              "feature, word and group. For statistics programs")
+        self.every_value.toggled.connect(lambda _: self.tables["observations"].renew())
+        self.of_theme.toggled.connect(lambda _: self.tables["themes"].renew())
+        self.yes_no.toggled.connect(lambda _: self.tables["matrix"].renew())
+        self.unit.activated.connect(lambda _: self.tables["matrix"].renew())
+        session.features_changed.connect(self.tables["shots"].later)
+        session.features_changed.connect(self.tables["matrix"].later)
+        session.highlight_changed.connect(self.tables["themes"].later)
+        for signal in (session.changed, session.replaced):
+            signal.connect(self._fill_units)
+        self._fill_units()
+
+    def set_key_handler(self, handler):
+        for table in self.tables.values():
+            table.view.on_key = handler
+
+    def current(self):
+        return self.currentWidget()
+
+    # -- the tables -----------------------------------------------------------------------
+
+    def _observations(self):
+        table = tables.observations(self.session.project)
+        if self.every_value.isChecked():
+            return table
+        seen, rows, place = set(), [], table.columns.index("item_id")
+        for row in table.rows:
+            if row[place] not in seen:
+                seen.add(row[place])
+                rows.append(row)
+        return tables.Table(table.name, table.columns, rows)
+
+    def _themes(self):
+        table = tables.themes(self.session.project)
+        shown = self.session.highlight
+        if not self.of_theme.isChecked() or not shown:
+            return table
+        place = table.columns.index("theme_id")
+        return tables.Table(table.name, table.columns,
+                            [row for row in table.rows if row[place] in shown])
+
+    def _matrix(self):
+        return tables.matrix(self.session.project, self.unit.currentData() or "shot",
+                             self.session.series(), self.yes_no.isChecked())
+
+    def _fill_units(self):
+        entries = [("Shot", "shot"),
+                   *((f"Section of {track.name}", track.id)
+                     for track in self.session.project.tracks.values()),
+                   *((f"{length} s" if length < 60 else "Minute", length)
+                     for length in (1, 5, 10, 60))]
+        if entries == [(self.unit.itemText(index), self.unit.itemData(index))
+                       for index in range(self.unit.count())]:
+            return
+        before = self.unit.currentData()
+        self.unit.clear()
+        for title, value in entries:
+            self.unit.addItem(title, value)
+        self.unit.setCurrentIndex(max(0, self.unit.findData(before)))
+
+    def state(self):
+        return {"tab": self.currentIndex(), "every_value": self.every_value.isChecked(),
+                "of_theme": self.of_theme.isChecked(), "yes_no": self.yes_no.isChecked(),
+                "unit": self.unit.currentData(),
+                **{name: table.state() for name, table in self.tables.items()}}
+
+    def restore(self, state):
+        self.every_value.setChecked(bool(state.get("every_value")))
+        self.of_theme.setChecked(bool(state.get("of_theme")))
+        self.yes_no.setChecked(bool(state.get("yes_no")))
+        self.unit.setCurrentIndex(max(0, self.unit.findData(state.get("unit"))))
+        for name, table in self.tables.items():
+            table.restore(state.get(name) if isinstance(state.get(name), dict) else {})
+        self.setCurrentIndex(min(max(int(state.get("tab") or 0), 0), self.count() - 1))

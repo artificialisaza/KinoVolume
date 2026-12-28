@@ -90,16 +90,16 @@ class History:
                     raise LabError(f"{item.title or 'This entry'} is already in the project")
                 self._do(Edit(None, item))
 
-    def change(self, item_id, text="Change", key=None, **values):
+    def change(self, item_id, text="Change", join=None, **values):
         """Give an item other values and return the new one.
 
-        Changes with the same *key* directly after each other, such as those of an
+        Changes with the same *join* directly after each other, such as those of an
         arrow key that is held down, are one step.
         """
         before = self._item(item_id)
         if all(getattr(before, name) == value for name, value in values.items()):
             return before
-        with self.group(text, key):
+        with self.group(text, join):
             self._do(Edit(before, before.changed(**values)))
         return self.project.find(item_id)
 
@@ -264,10 +264,12 @@ class History:
             elif gone is self._saved:
                 self._saved = None
 
-    def _abort(self):
-        edits, self._open = self._open, None
-        for edit in reversed(edits):
-            edit.revert(self.project)
+    def _abort(self, mark, inner):
+        """Take back what a group did; one inside another leaves the rest as it is."""
+        while len(self._open) > mark:
+            self._open.pop().revert(self.project)
+        if not inner:
+            self._open = None
 
     def _tell(self):
         for listener in list(self.listeners):
@@ -282,13 +284,12 @@ class _Group:
         self._inner = self._history._open is not None  # part of a larger one
         if not self._inner:
             self._history._open = []
+        self._mark = len(self._history._open)
         return self._history
 
     def __exit__(self, kind, _value, _trace):
-        if self._inner:
-            return False
-        if kind is None:
+        if kind is not None:
+            self._history._abort(self._mark, self._inner)
+        elif not self._inner:
             self._history._finish(self._text, self._key)
-        else:
-            self._history._abort()
         return False

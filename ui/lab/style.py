@@ -17,6 +17,7 @@ SHOT = QColor("#555555")
 MARKED = QColor(255, 255, 255, 38)
 VEIL = QColor(20, 20, 20, 190)      # over what isn't highlighted
 OUTLINE = QColor(0, 0, 0, 170)
+NAME = QColor(20, 20, 20, 200)      # behind words over a picture
 NO_COLOR = "#808080"
 
 

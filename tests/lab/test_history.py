@@ -90,7 +90,7 @@ def test_a_held_key_is_one_step():
     project = two_films()
     history = History(project)
     for end in range(391, 400):
-        history.change("s2", key=("end", "s2"), end=end)
+        history.change("s2", join=("end", "s2"), end=end)
     history.change("s2", end=500)
     history.undo()
     assert project.shots["s2"].end == 399
@@ -112,7 +112,7 @@ def test_whether_the_file_is_up_to_date():
     history.change("s1", note="1")
     assert history.has_changes()
     history.mark_saved()
-    history.change("s1", key="k", note="2")
+    history.change("s1", join="k", note="2")
     assert history.has_changes()
     history.undo()
     assert not history.has_changes()
@@ -125,9 +125,9 @@ def test_whether_the_file_is_up_to_date():
 
 def test_a_saved_state_isnt_joined_with_later_changes():
     history = History(two_films())
-    history.change("s1", key="k", note="1")
+    history.change("s1", join="k", note="1")
     history.mark_saved()
-    history.change("s1", key="k", note="2")
+    history.change("s1", join="k", note="2")
     assert history.has_changes()
 
 
@@ -158,3 +158,24 @@ def test_items_that_refer_to_each_other_in_one_step():
                 Measurement(source="B", kind="time_span", geometry={"start": 0, "end": 9}))
     history.undo()
     assert _state(project) == _state(two_films())
+
+
+def test_a_field_named_key_can_be_changed():
+    """The key of a word isn't the one that joins steps."""
+    history = History(two_films())
+    history.change("close", key="7")
+    assert history.project.categories["close"].key == "7"
+
+
+def test_a_part_that_fails_leaves_the_rest_of_its_group():
+    history = History(two_films())
+    before = copy.deepcopy(_state(history.project))
+    with history.group("All"):
+        history.change("s1", note="kept")
+        with pytest.raises(LabError):
+            with history.group("Part"):
+                history.change("s1", note="lost")
+                history.change("s1", end=-1)
+    assert history.project.shots["s1"].note == "kept"
+    history.undo()
+    assert _state(history.project) == before

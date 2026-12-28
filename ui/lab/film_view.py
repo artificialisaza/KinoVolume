@@ -30,11 +30,13 @@ class Tools(QObject):
     """Which tool is in hand, and whether places snap.  Shared by all views."""
 
     changed = Signal()
+    hidden_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.current = TOOLS["select"]
         self.snapping = True
+        self.hidden = frozenset()       # ids of tracks that aren't shown
 
     def take(self, name):
         if TOOLS[name] is not self.current:
@@ -44,6 +46,11 @@ class Tools(QObject):
     def set_snapping(self, on):
         self.snapping = on
         self.changed.emit()
+
+    def hide(self, track_ids):
+        if frozenset(track_ids) != self.hidden:
+            self.hidden = frozenset(track_ids)
+            self.hidden_changed.emit()
 
 
 class FilmView(QWidget):
