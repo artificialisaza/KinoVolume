@@ -1,14 +1,15 @@
 import logging
 import os
-import threading
 
-from PySide6.QtCore import Qt, QMetaObject, Q_ARG, Slot, QSize, QTimer, QUrl
+from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QApplication,
     QButtonGroup,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QScrollArea,
     QSizePolicy,
@@ -66,6 +67,7 @@ from ui.sidebar.export_controls import ExportControls
 from ui.sidebar.generate_panel import GeneratePanel
 from ui.preview.frame_viewer import FrameViewer
 from ui.preview.frame_scrubber import FrameScrubber
+from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
 from utils.crash_log import log_dir
 from processing.slice_processor import SliceProcessor
@@ -239,7 +241,7 @@ class MainWindow(QMainWindow):
 
         # Frame scrubber (bottom of preview area)
         self.frame_scrubber = FrameScrubber()
-        self.frame_scrubber.setFixedHeight(80)
+        self.frame_scrubber.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         preview_layout.addWidget(self.frame_scrubber)
 
         # --- Splitter (resizable but not collapsible) ---
@@ -258,12 +260,17 @@ class MainWindow(QMainWindow):
         # Video loaded → update state, configure scrubber, show first frame
         self.video_panel.video_loaded.connect(self._on_video_loaded)
 
-        # Frame scrubber → seek and display frame
-        self.frame_scrubber.frame_requested.connect(self._on_frame_requested)
+        # Timeline, playback and its keys
+        self.playback = Playback(self, self.frame_viewer, self.frame_scrubber)
+        self.playback.frame_shown.connect(self._on_frame_shown)
+        self.preview_stack.currentChanged.connect(self._on_view_changed)
+        self._on_view_changed()
+        for box in self.findChildren(QAbstractSpinBox):
+            # After Enter, the keyboard belongs to the picture again.
+            box.findChild(QLineEdit).returnPressed.connect(
+                self.frame_viewer.setFocus, Qt.QueuedConnection)
         self.frame_scrubber.range_changed.connect(self._on_range_changed)
         self.frame_scrubber.sampling_changed.connect(self._on_sampling_changed)
-        self.frame_scrubber.prev_cut_requested.connect(self._on_prev_cut)
-        self.frame_scrubber.next_cut_requested.connect(self._on_next_cut)
 
         # Mode changed → update state and swap control panels
         self.mode_selector.mode_changed.connect(self._on_mode_changed)
@@ -346,6 +353,7 @@ class MainWindow(QMainWindow):
 
     def _on_video_loaded(self, video_source):
         self.state.set_video_source(video_source)
+        self.playback.open(video_source.file_path, video_source.frame_count)
         self.frame_scrubber.configure(video_source.frame_count, video_source.fps)
         # Switch to Mask Preview
         self._btn_mask.setChecked(True)
@@ -356,6 +364,8 @@ class MainWindow(QMainWindow):
         if frame is not None:
             self.state.current_frame_index = 0
             self.frame_viewer.set_frame(frame)
+        self.frame_viewer.setFocus()
+        self.playback.update_shortcuts()
         # Configure overlay for current mode
         self.frame_viewer.configure_for_mode(self.state.current_mode, self.state)
         # Clear slit-tear lines for the new video and reconnect canvas
@@ -363,14 +373,11 @@ class MainWindow(QMainWindow):
         if self.state.current_mode == "Slit-tear":
             self.frame_viewer.set_drawing_canvas(self._drawing_canvas)
 
-    def _on_frame_requested(self, frame_index):
-        vs = self.state.video_source
-        if vs is None:
-            return
-        frame = vs.get_frame(frame_index)
-        if frame is not None:
-            self.state.current_frame_index = frame_index
-            self.frame_viewer.set_frame(frame)
+    def _on_view_changed(self, *_):
+        self.playback.set_active(self.preview_stack.currentWidget() is self.frame_viewer)
+
+    def _on_frame_shown(self, frame_index):
+        self.state.current_frame_index = frame_index
 
     def _on_range_changed(self, initial, last):
         self.state.initial_frame = initial
@@ -380,77 +387,6 @@ class MainWindow(QMainWindow):
     def _on_sampling_changed(self, rate):
         self.state.sampling_rate = rate
         self.state.settings_changed.emit()
-
-    def _on_prev_cut(self):
-        """Search backward from the current frame for the nearest cut."""
-        if self.state.video_source is None:
-            return
-        video_path = self.state.video_source.file_path
-        current = self.frame_scrubber.initial_spin.value()
-        self.frame_scrubber.prev_cut_btn.setEnabled(False)
-        self.frame_scrubber.prev_cut_btn.setText("…")
-
-        def _run():
-            from processing.scene_detector import find_next_cut
-            cut = find_next_cut(video_path, current, direction=-1)
-            self._pending_cut_result = ("prev", cut)
-            QMetaObject.invokeMethod(
-                self, "_apply_cut_result", Qt.QueuedConnection,
-            )
-
-        threading.Thread(target=_run, daemon=True).start()
-
-    def _on_next_cut(self):
-        """Search forward from the current frame for the nearest cut."""
-        if self.state.video_source is None:
-            return
-        video_path = self.state.video_source.file_path
-        current = self.frame_scrubber.last_spin.value()
-        self.frame_scrubber.next_cut_btn.setEnabled(False)
-        self.frame_scrubber.next_cut_btn.setText("…")
-
-        def _run():
-            from processing.scene_detector import find_next_cut
-            cut = find_next_cut(video_path, current, direction=1)
-            self._pending_cut_result = ("next", cut)
-            QMetaObject.invokeMethod(
-                self, "_apply_cut_result", Qt.QueuedConnection,
-            )
-
-        threading.Thread(target=_run, daemon=True).start()
-
-    @Slot()
-    def _apply_cut_result(self):
-        """Apply a single cut result from a prev/next search (main thread)."""
-        direction, cut = getattr(self, "_pending_cut_result", (None, None))
-        if direction == "prev":
-            self.frame_scrubber.prev_cut_btn.setEnabled(True)
-            if cut is not None:
-                self.frame_scrubber.prev_cut_btn.setText("◀ Prev Cut")
-                self.frame_scrubber.initial_spin.setValue(cut)
-                self.frame_scrubber._on_spin_finished("initial")
-                # Add marker
-                markers = list(self.frame_scrubber.slider._markers)
-                if cut not in markers:
-                    markers.append(cut)
-                    self.frame_scrubber.set_cut_markers(sorted(markers))
-            else:
-                self.frame_scrubber.prev_cut_btn.setText("No cut")
-                QTimer.singleShot(1500, lambda: self.frame_scrubber.prev_cut_btn.setText("◀ Prev Cut"))
-        elif direction == "next":
-            self.frame_scrubber.next_cut_btn.setEnabled(True)
-            if cut is not None:
-                self.frame_scrubber.next_cut_btn.setText("Next Cut ▶")
-                self.frame_scrubber.last_spin.setValue(cut)
-                self.frame_scrubber._on_spin_finished("last")
-                # Add marker
-                markers = list(self.frame_scrubber.slider._markers)
-                if cut not in markers:
-                    markers.append(cut)
-                    self.frame_scrubber.set_cut_markers(sorted(markers))
-            else:
-                self.frame_scrubber.next_cut_btn.setText("No cut")
-                QTimer.singleShot(1500, lambda: self.frame_scrubber.next_cut_btn.setText("Next Cut ▶"))
 
     def _on_mode_changed(self, mode):
         self.state.current_mode = mode
@@ -478,6 +414,7 @@ class MainWindow(QMainWindow):
     # --- Generate pipeline ---
 
     def _on_generate(self):
+        self.playback.pause()
         self.frame_scrubber.commit_pending_edits()
         if not self.generate_panel.validate():
             return
@@ -690,6 +627,7 @@ class MainWindow(QMainWindow):
             f"Folder: {folder}\n\nThe generated images aren't affected.")
 
     def closeEvent(self, event):
+        self.playback.close()
         self.generate_panel.stop_and_wait()
         super().closeEvent(event)
 
@@ -1103,6 +1041,7 @@ class MainWindow(QMainWindow):
 
     def _on_preview_mask(self):
         """Run extraction on the current frame and show mask overlay."""
+        self.playback.pause()
         frame = self.frame_viewer.current_frame()
         if frame is None:
             return
@@ -1570,3 +1509,4 @@ class MainWindow(QMainWindow):
         self.mode_controls_stack.setEnabled(enabled)
         self.export_controls.setEnabled(enabled)
         self.frame_scrubber.setEnabled(enabled)
+        self.playback.update_shortcuts()

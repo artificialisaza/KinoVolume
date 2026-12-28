@@ -23,7 +23,7 @@ def _frame_diff(frame_a, frame_b):
 
 
 def find_next_cut(video_path, start_frame, direction=1,
-                  threshold=_DEFAULT_THRESHOLD, step=1):
+                  threshold=_DEFAULT_THRESHOLD, step=1, should_stop=lambda: False):
     """Search for the nearest hard cut from *start_frame*.
 
     Reads frames sequentially (fast) rather than random-seeking.
@@ -34,6 +34,7 @@ def find_next_cut(video_path, start_frame, direction=1,
         direction:    +1 for forward, -1 for backward
         threshold:    mean pixel difference to consider a cut (0–255)
         step:         compare every *step*-th frame pair
+        should_stop:  asked before every frame; True ends the search
     Returns:
         Frame index of the detected cut, or None if none found.
     """
@@ -52,9 +53,9 @@ def find_next_cut(video_path, start_frame, direction=1,
 
     try:
         if direction >= 0:
-            return _search_forward(cap, start_frame, total, threshold, step)
+            return _search_forward(cap, start_frame, total, threshold, step, should_stop)
         else:
-            return _search_backward(cap, start_frame, total, threshold, step)
+            return _search_backward(cap, start_frame, total, threshold, step, should_stop)
     except Exception:
         _log.exception("find_next_cut failed")
         return None
@@ -62,7 +63,7 @@ def find_next_cut(video_path, start_frame, direction=1,
         cap.release()
 
 
-def _search_forward(cap, start, total, threshold, step):
+def _search_forward(cap, start, total, threshold, step, should_stop):
     """Read sequentially forward, comparing consecutive frames."""
     seek_to = max(0, start)
     cap.set(cv2.CAP_PROP_POS_FRAMES, seek_to)
@@ -72,7 +73,7 @@ def _search_forward(cap, start, total, threshold, step):
         return None
 
     idx = seek_to + 1
-    while idx < total:
+    while idx < total and not should_stop():
         ret, frame = cap.read()
         if not ret:
             break
@@ -88,7 +89,7 @@ def _search_forward(cap, start, total, threshold, step):
     return None
 
 
-def _search_backward(cap, start, total, threshold, step):
+def _search_backward(cap, start, total, threshold, step, should_stop):
     """Search backward using chunked sequential reads."""
     CHUNK = 200
     end = min(start, total - 1)
@@ -102,6 +103,8 @@ def _search_backward(cap, start, total, threshold, step):
             ret, frame = cap.read()
             if not ret:
                 break
+            if should_stop():
+                return None
             if (i - begin) % step == 0 or i == end:
                 frames.append((i, frame))
 

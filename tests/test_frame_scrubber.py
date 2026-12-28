@@ -92,10 +92,12 @@ def test_very_short_videos(frames, expected):
 def test_new_video_announces_only_its_own_range(scrubber):
     scrubber._set_range(2000, 2500)
     scrubber.emitted.clear()
-    scrubber._show_soon(2000)
+    frames = []
+    scrubber.frame_requested.connect(frames.append)
     scrubber.configure(100, 25.0)
     assert scrubber.emitted == [(0, 99)]
-    assert not scrubber._debounce_timer.isActive()
+    assert frames == [0]
+    assert scrubber.playhead() == 0
 
 
 def test_dragging_cannot_make_an_empty_range(scrubber):

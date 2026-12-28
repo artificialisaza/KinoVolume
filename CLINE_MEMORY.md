@@ -44,7 +44,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
 | `ui/preview/texture_tiles.py` | splits very large pictures into tiles the graphics card accepts |
 | `ui/preview/frame_viewer.py` | the Mask Selection view: overlays and dragging |
-| `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py` | In/Out slider and boxes |
+| `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py`, `ui/widgets/transport_bar.py` | timeline: playhead, In/Out marks, buttons, boxes |
+| `ui/preview/playback.py` | play, step, mark, shortcuts, cut search |
+| `models/frame_service.py` | background decoder; newest request wins, late pictures are skipped |
 | `ui/preview/slice_preview.py` | the 2D result view |
 | `ui/widgets/preview_toolbar.py` | floating toolbar |
 | `ui/fill_export_dialog.py` | choices for "Export this view…" |

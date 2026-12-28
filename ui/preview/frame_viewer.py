@@ -29,6 +29,9 @@ class FrameViewer(QWidget):
     color_sampled = Signal(int, int, int)
     # Emitted when point-prompt mode picks a position: (x, y) in frame coords
     point_sampled = Signal(int, int)
+    # Emitted before a press on the picture does anything: drawing, dragging
+    # and picking need a picture that stands still
+    interaction_started = Signal()
 
     DRAG_THRESHOLD = 10  # pixels (in widget coords) to detect grab
 
@@ -66,6 +69,7 @@ class FrameViewer(QWidget):
         self._drawing_canvas = None
 
         self.setMinimumSize(320, 240)
+        self.setFocusPolicy(Qt.ClickFocus)
         self.setMouseTracking(True)
 
     def configure_for_mode(self, mode, project_state):
@@ -421,6 +425,7 @@ class FrameViewer(QWidget):
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton or self._frame_shape is None:
             return
+        self.interaction_started.emit()
         mx, my = event.position().x(), event.position().y()
         fx, fy = self.widget_to_frame(mx, my)
 

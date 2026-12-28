@@ -5,6 +5,7 @@ folder must never be touched by a test run.
 """
 
 import os
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -35,6 +36,24 @@ def isolated_user_files(tmp_path, monkeypatch):
         "utils.settings.SETTINGS_FILE", str(home / ".kinovolume_settings.json"),
     )
     return home
+
+
+def wait(condition, timeout=5.0):
+    """Let the interface run until *condition* holds; fail after *timeout* s."""
+    end = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < end, "waited too long"
+        run_interface(0.001)
+
+
+def run_interface(seconds):
+    """Like ``QTest.qWait``, which keeps Python's other threads from running."""
+    end = time.monotonic() + seconds
+    while True:
+        QApplication.processEvents()
+        if time.monotonic() >= end:
+            return
+        time.sleep(0.001)
 
 
 def encode_index(index, width=VIDEO_WIDTH, height=VIDEO_HEIGHT):
