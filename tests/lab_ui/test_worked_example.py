@@ -128,13 +128,34 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     boxes = [(entry.source, entry.end - entry.start) for entry in lab.sections.canvas.sections]
     assert sorted(boxes) == sorted([(other, 40), (source.id, 50)])
 
+    # 8. The shot length chart; its tallest bar opens the longest shot
+    QTest.mouseClick(next(button for button in lab.findChildren(type(window._btn_lab))
+                          if button.text() == "Charts"), Qt.LeftButton)
+    wait(lambda: not lab.charts._old and not lab.charts._timer.isActive())
+    canvas = lab.charts.canvas
+    run_interface(0.2)
+    tallest = min(range(len(canvas.marks())), key=lambda index: canvas.box_of(index).top())
+    longest = max(session.project.in_source("shots", canvas.marks()[tallest].source),
+                  key=lambda shot: shot.end - shot.start)
+    place = canvas.box_of(tallest).center().toPoint()
+    QTest.mouseClick(canvas, Qt.LeftButton, pos=place)
+    chosen, = session.selected()
+    assert chosen.end - chosen.start == longest.end - longest.start
+    QTest.mouseDClick(canvas, Qt.LeftButton, pos=place)
+    assert lab.pages.currentIndex() == 0
+    assert session.window[0] <= chosen.start < chosen.end <= session.window[1]
+    lab.show_page(3)
+    lab.charts.keep()
+    lab.show_page(2)
+
     # 9. Save, close, open again
     path = str(tmp_path / "work.kvlab")
     monkeypatch.setattr("ui.lab.workspace.QFileDialog.getSaveFileName", lambda *_: (path, ""))
     QTest.mouseClick(next(button for button in lab.findChildren(type(window._btn_lab))
                           if button.text() == "Save"), Qt.LeftButton)
     counts = {name: len(getattr(session.project, name)) for name in
-              ("shots", "annotations", "measurements", "groups", "sources")}
+              ("shots", "annotations", "measurements", "groups", "sources", "charts")}
+    assert counts["charts"] == 1
     assert not session.has_changes()
     lab.new()
     assert not session.project.sources

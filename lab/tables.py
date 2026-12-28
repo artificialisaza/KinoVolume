@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from lab import LabError
-from lab.measure import covered, common
+from lab.measure import merged
 from lab.shots import is_partial
 from lab.units import percent, seconds, timecode
 
@@ -240,18 +240,24 @@ def matrix(project, unit="shot", features=None, yes_no=False, sources=None, comb
     for source in project.sources.values():
         if sources is not None and source.id not in sources:
             continue
-        for number, (item_id, start, end) in enumerate(_units(project, source, unit), 1):
-            record = {"unit_id": item_id, **_film(source), "number": number,
+        units = _units(project, source, unit)
+        bounds = np.array([span for _, *span in units], np.int64).reshape(-1, 2)
+        shares = []
+        for track_spans, name, spans in coded:
+            seen = _shares(track_spans.get(source.id, ()), bounds) > 0
+            shares.append((name, seen, _shares(spans.get(source.id, ()), bounds).tolist()))
+        for name, spans in themed:
+            if source.id in spans:
+                shares.append((name, np.ones(len(units), bool),
+                               _shares(spans[source.id], bounds).tolist()))
+        for place, (item_id, start, end) in enumerate(units):
+            record = {"unit_id": item_id, **_film(source), "number": place + 1,
                       "start_s": seconds(start, source.fps),
                       "duration_s": seconds(end - start, source.fps),
                       **_means(features, names, source.id, start, end, combine)}
-            here = [(start, end)]
-            for track_spans, name, spans in coded:
-                if _share(track_spans.get(source.id, ()), here) > 0:
-                    record[name] = _cell(_share(spans.get(source.id, ()), here), yes_no)
-            for name, spans in themed:
-                if source.id in spans:
-                    record[name] = _cell(_share(spans[source.id], here), yes_no)
+            for name, seen, values in shares:
+                if seen[place]:
+                    record[name] = values[place] > 0 if yes_no else values[place]
             records.append(record)
     return Table.of("matrix", ("unit_id", *_FILM, "number", "start_s", "duration_s", *columns),
                     records)
@@ -309,12 +315,20 @@ def _unique(name, taken):
     return result
 
 
-def _share(spans, unit):
-    return covered(common(spans, unit)) / covered(unit)
+def _shares(spans, bounds):
+    """How much of each unit the spans cover, 0 to 1.  *bounds*: a start and end per unit."""
+    known = np.array(merged(spans), np.int64).reshape(-1, 2)
+    if not len(known):
+        return np.zeros(len(bounds))
+    before = np.concatenate([[0], np.cumsum(known[:, 1] - known[:, 0])])
 
-
-def _cell(share, yes_no):
-    return share > 0 if yes_no else share
+    def until(frames):
+        """Frames in the spans before each of these."""
+        place = np.searchsorted(known[:, 0], frames, "right")
+        inside = np.maximum(place - 1, 0)
+        over = np.maximum(known[inside, 1] - frames, 0)
+        return before[place] - np.where(place > 0, over, 0)
+    return (until(bounds[:, 1]) - until(bounds[:, 0])) / (bounds[:, 1] - bounds[:, 0])
 
 
 def _feature_names(features):

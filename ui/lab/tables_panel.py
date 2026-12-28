@@ -30,10 +30,16 @@ _FIRST = {
     "themes": ("theme", "code", "film_title", "start_timecode", "duration_s",
                "share_of_film_percent", "member_type", "label", "note"),
     "matrix": None}                                     # everything but these:
+_NO_HEAT = ("number", "start_s")
+_HEAT = (34, 34, 40), (150, 62, 62)                     # white can be read on both
 _NOT_FIRST = ("unit_id", "source_id")
 _TITLES = {"film_title": "Film", "start_timecode": "Start", "end_timecode": "End",
            "duration_s": "Duration (s)", "start_s": "Start (s)", "end_s": "End (s)",
            "share_of_film_percent": "Of film (%)", "value": "Value", "theme": "Group"}
+
+_COMBINE = (("Mean", "mean"), ("Median", "median"), ("Lowest", "lowest"), ("Highest", "highest"),
+            ("Variation", "variation"))
+_SCALES = (("Own units", "none"), ("0 to 1", "0-1"), ("z", "z"))
 
 
 def title_of(column):
@@ -69,10 +75,14 @@ class TableModel(QAbstractTableModel):
         self._sorted = None, Qt.AscendingOrder
         self._words = ()
         self._ids = []
+        self.names = {}                 # columns that have another name in a copy
+        self.heat = False
+        self._ranges = {}               # column -> its lowest and highest number
 
     def show(self, table):
         self.beginResetModel()
         self._table = table
+        self._ranges = {}
         name = next((name for name in ("item_id", "shot_id", "unit_id")
                      if name in table.columns), None)
         self._ids = table.column(name) if name else [None] * len(table.rows)
@@ -132,7 +142,8 @@ class TableModel(QAbstractTableModel):
     def visible(self, columns):
         """The filtered table with some columns, for copying."""
         places = [self._table.columns.index(name) for name in columns]
-        return tables.Table(self._table.name, tuple(columns), [
+        return tables.Table(self._table.name, tuple(self.names.get(name, name)
+                                                    for name in columns), [
             [self._table.rows[row][place] for place in places] for row in self._rows])
 
     def rowCount(self, parent=None):
@@ -143,13 +154,18 @@ class TableModel(QAbstractTableModel):
 
     def headerData(self, section, orientation, role=Qt.DisplayRole):
         if orientation == Qt.Horizontal and section < len(self._table.columns):
+            name = self._table.columns[section]
             if role == Qt.DisplayRole:
-                return title_of(self._table.columns[section])
+                return self.title(name)
             if role == Qt.ToolTipRole:
-                return f"“{self._table.columns[section]}” in exported tables"
+                return f"“{self.names.get(name, name)}” in exported tables"
         elif orientation == Qt.Vertical and role == Qt.DisplayRole:
             return section + 1
         return None
+
+    def title(self, name):
+        """The column as people call it, with its scale if it has another one."""
+        return title_of(name) + self.names.get(name, name)[len(name):]
 
     def data(self, index, role=Qt.DisplayRole):
         if not index.isValid():
@@ -163,9 +179,22 @@ class TableModel(QAbstractTableModel):
             return int(Qt.AlignRight | Qt.AlignVCenter)
         if role == Qt.DecorationRole:
             return self._color(index, value)
+        if role == Qt.BackgroundRole and self.heat:
+            return self._warmth(index.column(), value)
         if role == _CHOICE:
             return self._choices(index)
         return None
+
+    def _warmth(self, column, value):
+        """A lighter ground for a higher number of its column; none without a number."""
+        if self._table.columns[column] in _NO_HEAT or not tables.is_number(value):
+            return None
+        if column not in self._ranges:
+            known = [row[column] for row in self._table.rows if tables.is_number(row[column])]
+            self._ranges[column] = min(known), max(known)
+        low, high = self._ranges[column]
+        part = float(value - low) / float(high - low) if high > low else 0.0
+        return QColor(*(round(cold + (warm - cold) * part) for cold, warm in zip(*_HEAT)))
 
     def _color(self, index, value):
         name, project = self._table.columns[index.column()], self._session.project
@@ -277,6 +306,8 @@ class DataTable(QWidget):
         self.view.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.view.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.view.setAlternatingRowColors(True)
+        # In the light look of a system the other rows would be white, with white words
+        self.view.setStyleSheet("QTableView { alternate-background-color: #262626 }")
         self.view.setWordWrap(False)
         self.view.setAccessibleName(f"Table of {name}")
         self.view.verticalHeader().setDefaultSectionSize(22)
@@ -325,6 +356,7 @@ class DataTable(QWidget):
         column.addWidget(self.view, 1)
         self.shown = None               # names of columns; None: as at first
         self._widths = {}
+        self._names = {}
         self._old = True                # what is shown isn't the latest
         self._busy = False
         self._timer = QTimer(self, singleShot=True, interval=_DELAY)
@@ -353,13 +385,16 @@ class DataTable(QWidget):
         if table is None:
             return
         place = self.view.verticalScrollBar().value()
-        before = self.model.columns
+        before = self.model.columns, self._names
         self._busy = True
         try:
             self.model.show(table)
         finally:
             self._busy = False
-        if table.columns != before:
+        self._names = dict(self.model.names)
+        if (table.columns, self._names) != before:
+            if self._names != before[1]:
+                self._widths = {}
             self._lay_out()
         self._tell_count()
         self._mark(scroll=False)
@@ -385,7 +420,7 @@ class DataTable(QWidget):
         for index, name in enumerate(self.model.columns):
             self.view.setColumnHidden(index, name not in shown)
             if name in shown and not self._widths.get(name):
-                texts = [title_of(name) + "    ", *(
+                texts = [self.model.title(name) + "    ", *(
                     self.model.data(self.model.index(row, index)) or ""
                     for row in range(min(_LOOKED_AT, self.model.rowCount())))]
                 self._widths[name] = min(_WIDEST, 18 + max(
@@ -524,13 +559,31 @@ class TablesPanel(QTabWidget):
         self.unit.setToolTip("What a row of the matrix is")
         self.yes_no = QCheckBox("Yes / no")
         self.yes_no.setToolTip("Whether a word occurs, instead of the share of the time")
+        self.combine = QComboBox()
+        self.combine.setAccessibleName("Value of a row")
+        self.combine.setToolTip("What becomes of the values of the frames in a row, such as "
+                                "those of brightness")
+        for title, key in _COMBINE:
+            self.combine.addItem(title, key)
+        self.scale = QComboBox()
+        self.scale.setAccessibleName("Scale of the columns")
+        self.scale.setToolTip(
+            "To compare columns with different units.\n0 to 1: from the lowest to the highest "
+            "value of the column.\nz: standard deviations from the mean of the column.\n"
+            "Blank cells stay blank and don't count")
+        for title, key in _SCALES:
+            self.scale.addItem(title, key)
+        self.heat = QCheckBox("Heat map")
+        self.heat.setToolTip("Lighter red for higher values, for each column by itself.\n"
+                             "A cell without colour has no value")
         self.tables = {
             "observations": DataTable("observations", session, self._observations,
                                       extra=(self.every_value,)),
             "shots": DataTable("shots", session, lambda: tables.shots(
                 session.project, session.series())),
             "themes": DataTable("themes", session, self._themes, extra=(self.of_theme,)),
-            "matrix": DataTable("matrix", session, self._matrix, extra=(self.unit, self.yes_no))}
+            "matrix": DataTable("matrix", session, self._matrix, extra=(
+                self.unit, self.combine, self.scale, self.yes_no, self.heat))}
         for name, title in (("observations", "Observations"), ("shots", "Shots"),
                             ("themes", "Groups"), ("matrix", "Matrix")):
             self.addTab(self.tables[name], title)
@@ -540,7 +593,9 @@ class TablesPanel(QTabWidget):
         self.every_value.toggled.connect(lambda _: self.tables["observations"].renew())
         self.of_theme.toggled.connect(lambda _: self.tables["themes"].renew())
         self.yes_no.toggled.connect(lambda _: self.tables["matrix"].renew())
-        self.unit.activated.connect(lambda _: self.tables["matrix"].renew())
+        for box in (self.unit, self.combine, self.scale):
+            box.activated.connect(lambda _: self.tables["matrix"].renew())
+        self.heat.toggled.connect(self._on_heat)
         session.features_changed.connect(self.tables["shots"].later)
         session.features_changed.connect(self.tables["matrix"].later)
         session.highlight_changed.connect(self.tables["themes"].later)
@@ -578,8 +633,19 @@ class TablesPanel(QTabWidget):
                             [row for row in table.rows if row[place] in shown])
 
     def _matrix(self):
-        return tables.matrix(self.session.project, self.unit.currentData() or "shot",
-                             self.session.series(), self.yes_no.isChecked())
+        table = tables.matrix(self.session.project, self.unit.currentData() or "shot",
+                              self.session.series(), self.yes_no.isChecked(),
+                              combine=self.combine.currentData())
+        scaled = tables.scaled(table, self.scale.currentData())
+        # Inside the panel a column keeps its name, so that hidden columns stay hidden
+        self.tables["matrix"].model.names = {
+            old: new for old, new in zip(table.columns, scaled.columns) if old != new}
+        return tables.Table(table.name, table.columns, scaled.rows)
+
+    def _on_heat(self, on):
+        table = self.tables["matrix"]
+        table.model.heat = on
+        table.view.viewport().update()
 
     def _fill_units(self):
         entries = [("Shot", "shot"),
@@ -599,14 +665,17 @@ class TablesPanel(QTabWidget):
     def state(self):
         return {"tab": self.currentIndex(), "every_value": self.every_value.isChecked(),
                 "of_theme": self.of_theme.isChecked(), "yes_no": self.yes_no.isChecked(),
-                "unit": self.unit.currentData(),
+                "unit": self.unit.currentData(), "combine": self.combine.currentData(),
+                "scale": self.scale.currentData(), "heat": self.heat.isChecked(),
                 **{name: table.state() for name, table in self.tables.items()}}
 
     def restore(self, state):
         self.every_value.setChecked(bool(state.get("every_value")))
         self.of_theme.setChecked(bool(state.get("of_theme")))
         self.yes_no.setChecked(bool(state.get("yes_no")))
-        self.unit.setCurrentIndex(max(0, self.unit.findData(state.get("unit"))))
+        self.heat.setChecked(bool(state.get("heat")))
+        for box, name in ((self.unit, "unit"), (self.combine, "combine"), (self.scale, "scale")):
+            box.setCurrentIndex(max(0, box.findData(state.get(name))))
         for name, table in self.tables.items():
             table.restore(state.get(name) if isinstance(state.get(name), dict) else {})
         self.setCurrentIndex(min(max(int(state.get("tab") or 0), 0), self.count() - 1))

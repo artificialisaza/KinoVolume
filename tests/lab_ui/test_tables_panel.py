@@ -186,3 +186,34 @@ def test_shots_of_a_film_that_is_gone_are_gone(session, panel):
     session.history.delete(session.source_id)
     fresh(panel.current())
     assert panel.current().model.total == 0
+
+
+def test_the_matrix_is_scaled_and_coloured(session, panel):
+    source = session.source_id
+    session.history.add(*[Shot(source=source, start=a, end=b)
+                          for a, b in ((0, 10), (10, 40), (40, 90))], text="Shots")
+    panel.setCurrentIndex(3)
+    table = panel.current()
+    table.show_column("start_s", False)
+    panel.scale.setCurrentIndex(panel.scale.findData("0-1"))
+    panel.scale.activated.emit(1)
+    fresh(table)
+    assert cells(table, "duration_s") == ["0.000", "0.5000", "1.000"]
+    assert "start_s" not in table.shown_columns()           # stays hidden
+    place = table.model.columns.index("duration_s")
+    assert table.model.headerData(place, Qt.Horizontal) == "Duration (s) (0-1)"
+    table.copy()
+    assert "duration_s (0-1)" in QApplication.clipboard().text().splitlines()[0]
+    ground = [table.model.index(row, place).data(Qt.BackgroundRole) for row in range(3)]
+    assert ground == [None] * 3
+    panel.heat.setChecked(True)
+    ground = [table.model.index(row, place).data(Qt.BackgroundRole).red() for row in range(3)]
+    assert ground[0] < ground[1] < ground[2]
+    number = table.model.columns.index("number")
+    assert table.model.index(0, number).data(Qt.BackgroundRole) is None
+    state = panel.state()
+    panel.restore({})
+    assert panel.scale.currentData() == "none" and not panel.heat.isChecked()
+    panel.restore(state)
+    fresh(table)
+    assert panel.scale.currentData() == "0-1" and cells(table, "duration_s")[1] == "0.5000"

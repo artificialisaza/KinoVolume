@@ -15,6 +15,7 @@ from lab import store
 from lab.features import FEATURES
 from lab.results import volume_values
 from lab.shots import Detection
+from ui.lab.charts_panel import ChartsPanel
 from ui.lab.choices import open_section
 from ui.lab.film_page import FilmPage
 from ui.lab.groups_panel import GroupsPanel
@@ -51,6 +52,7 @@ class LabWorkspace(QWidget):
         self.page = FilmPage(self.session)
         self.strips = StripsView(self.session)
         self.sections = SectionsView(self.session)
+        self.charts = ChartsPanel(self.session)
         self.tables = TablesPanel(self.session)
         self.inspector = Inspector(self.session)
         self.groups = GroupsPanel(self.session)
@@ -67,7 +69,8 @@ class LabWorkspace(QWidget):
         self._build()
         self.keys = Keys(self.session, self.page)
         self.keys.open_item = self.open_item
-        for canvas in (*self.page.canvases(), self.strips.canvas, self.sections.canvas):
+        for canvas in (*self.page.canvases(), self.strips.canvas, self.sections.canvas,
+                       self.charts.canvas):
             canvas.on_key = self.keys
         self.tables.set_key_handler(self.keys)
         for view in (self.page.picture, self.page.volume.canvas, self.page.side, self.page.top,
@@ -75,6 +78,7 @@ class LabWorkspace(QWidget):
             view.activated.connect(self.open_item)
         self.strips.opened.connect(self.open_section)
         self.sections.opened.connect(self.open_section)
+        self.charts.opened.connect(self.open_section)
         self.session.message.connect(self.tell)
         self.session.saved_changed.connect(self._show_title)
         self.session.shots_changed.connect(self.cuts_changed)
@@ -116,7 +120,7 @@ class LabWorkspace(QWidget):
         self._right.setMinimumWidth(260)
         self._right.setAutoFillBackground(True)
         self.pages = QStackedWidget()
-        for page in (self.page, self.strips, self.sections):
+        for page in (self.page, self.strips, self.sections, self.charts):
             self.pages.addWidget(page)
         self._middle = QSplitter(Qt.Vertical)
         self._middle.addWidget(self.pages)
@@ -182,7 +186,9 @@ class LabWorkspace(QWidget):
         for index, (text, tip) in enumerate((
                 ("One film", "Look at one film and measure it"),
                 ("Films", "All films under each other, with the sections of the groups"),
-                ("Sections", "Sections of any films side by side, as volumes"))):
+                ("Sections", "Sections of any films side by side, as volumes"),
+                ("Charts", "Shot lengths, measures, colours and words, drawn for a text or a "
+                           "slide"))):
             button = self._button(text, tip)
             button.setCheckable(True)
             self._page_buttons.addButton(button, index)
@@ -260,7 +266,8 @@ class LabWorkspace(QWidget):
         self._page_buttons.button(index).setChecked(True)
         self.page.player.pause()
         self.pages.setCurrentIndex(index)
-        (self.page.picture, self.strips.canvas, self.sections.canvas)[index].setFocus()
+        (self.page.picture, self.strips.canvas, self.sections.canvas,
+         self.charts.canvas)[index].setFocus()
 
     def hideEvent(self, event):
         super().hideEvent(event)
@@ -527,7 +534,8 @@ class LabWorkspace(QWidget):
             "splitters": {name: splitter.sizes() for name, splitter in self._splitters.items()
                           if all(splitter.sizes())},
             "film": self.page.state(), "tables": self.tables.state(),
-            "sections": self.sections.state(), "compare": self.groups.compare.state(),
+            "sections": self.sections.state(), "charts": self.charts.state(),
+            "compare": self.groups.compare.state(),
             "curves": list(self.page.timeline.features),
             "source": session.source_id, "window": list(session.window),
             "cursor": [session.cursor.frame, session.cursor.x, session.cursor.y],
@@ -570,6 +578,7 @@ class LabWorkspace(QWidget):
         self.page.restore(state.get("film") or {})
         self.tables.restore(state.get("tables") or {})
         self.sections.restore(state.get("sections") or {})
+        self.charts.restore(state.get("charts") or {})
         self.groups.compare.restore(state.get("compare") or {})
 
     def _restore_panels(self, state):
