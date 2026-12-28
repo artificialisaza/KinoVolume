@@ -27,3 +27,6 @@ exclude = ["packaging*", "resources*", "testing_vid*", "docs*"]
 [build-system]
 requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+markers = ["slow: timing measurements"]

@@ -296,7 +296,8 @@ Outputs:
 
 Important current behavior:
 
-- Cuboid Fill does **not** currently export a mesh file in the main workflow.
+- Drag **Frames** and **Spacing** over the 3D view to change how many frames are shown and how far apart they stand. **Keep total length** decides whether more frames make the volume denser or longer.
+- **Export this view…** saves the planes as they are shown, as GLB or OBJ.
 - Cuboid Fill does **not** currently expose the printable unfold export.
 - When transparency is needed, frame slices are saved as PNG so the alpha channel is preserved.
 
@@ -645,7 +646,6 @@ Like most GPL software, KinoVolume is distributed without warranty. Third-party 
 
 - Full shot-detection batch generation is not complete yet.
 - The frame scrubber does include previous/next hard-cut search, but there is no finished scene-list workflow for batch exports.
-- Cuboid Fill and Slit-tear currently provide in-app 3D previews without automatic mesh export in the main generation pipeline.
 - AI segmentation depends on ONNX Runtime and downloaded model files.
 - Signed distribution requires a valid Apple Developer identity and notarization credentials on the build machine.
 

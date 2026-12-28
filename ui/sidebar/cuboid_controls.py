@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from processing.object_detector import is_onnxruntime_available, is_model_available
+from ui.widgets.fill_sliders import FillSliders
 
 
 # Minimum width/height of the mask in pixels.  Each border must leave at
@@ -177,36 +178,9 @@ class CuboidControls(QGroupBox):
         fill3d_layout = QVBoxLayout(self.fill_3d_group)
         fill3d_layout.setSpacing(4)
 
-        # Frame density (every N frames / all frames)
-        density_row = QHBoxLayout()
-        density_row.addWidget(QLabel("Frames:"))
-        self.fill_density_combo = QComboBox()
-        self.fill_density_combo.addItems(["Every N frames", "All frames"])
-        self.fill_density_combo.setToolTip("How many internal frames to display in 3D")
-        density_row.addWidget(self.fill_density_combo)
-        self.fill_density_spin = QSpinBox()
-        self.fill_density_spin.setRange(2, 10000)
-        self.fill_density_spin.setValue(10)
-        self.fill_density_spin.setPrefix("N=")
-        self.fill_density_spin.setFixedWidth(70)
-        self.fill_density_spin.setToolTip("Show one frame every N frames")
-        density_row.addWidget(self.fill_density_spin)
-        fill3d_layout.addLayout(density_row)
-
-        # Frame spacing (0.5×, 1×, 2×, etc.)
-        spacing_row = QHBoxLayout()
-        spacing_row.addWidget(QLabel("Spacing:"))
-        self.fill_spacing_combo = QComboBox()
-        self.fill_spacing_combo.addItems(["0.25×", "0.5×", "1×", "2×", "3×", "5×", "8×", "12×", "20×"])
-        self.fill_spacing_combo.setCurrentIndex(2)  # default to "1×"
-        self.fill_spacing_combo.setFixedWidth(70)
-        self.fill_spacing_combo.setToolTip(
-            "Distance between frames in 3D.\n"
-            "0.25× = dense/continuous, 0.5× = tight, 1× = touching, 20× = wide gaps."
-        )
-        spacing_row.addWidget(self.fill_spacing_combo)
-        spacing_row.addStretch()
-        fill3d_layout.addLayout(spacing_row)
+        # Starting values; the same sliders over the 3D view change them live
+        self.fill_sliders = FillSliders()
+        fill3d_layout.addWidget(self.fill_sliders)
 
         self.fill_3d_group.setVisible(False)  # only visible when Fill mode is selected
         layout.addWidget(self.fill_3d_group)
@@ -395,9 +369,7 @@ class CuboidControls(QGroupBox):
             spin.valueChanged.connect(self._on_border_changed)
 
         self.fill_combo.currentIndexChanged.connect(self._on_fill_mode_changed)
-        self.fill_density_combo.currentTextChanged.connect(self._on_fill_density_changed)
-        self.fill_density_spin.valueChanged.connect(self._on_fill_density_spin_changed)
-        self.fill_spacing_combo.currentTextChanged.connect(self._on_fill_spacing_changed)
+        self.fill_sliders.changed.connect(self._store_fill_settings)
         self.extraction_combo.currentIndexChanged.connect(self._on_extraction_changed)
         self.preview_check.toggled.connect(self._on_preview_toggled)
 
@@ -443,22 +415,15 @@ class CuboidControls(QGroupBox):
             self._state.chroma_enabled = False
         self.settings_changed.emit()
 
-    def show_fill_settings(self, density_mode, step, spacing):
-        """Follow the fill settings applied in the 3D view."""
-        self.fill_density_combo.setCurrentText(density_mode)
-        self.fill_density_spin.setValue(step)
-        self.fill_spacing_combo.setCurrentText(spacing)
+    def show_fill_settings(self, count, spacing, keep_length):
+        """Follow the sliders of the 3D view, or the settings of a loaded result."""
+        self.fill_sliders.set_values(count, spacing, keep_length)
+        self._store_fill_settings(count, spacing, keep_length)
 
-    def _on_fill_density_changed(self, text):
-        self.fill_density_spin.setVisible(text == "Every N frames")
-        self._state.cuboid_fill_density_mode = text
-        self._state.cuboid_fill_density_n = self.fill_density_spin.value()
-
-    def _on_fill_density_spin_changed(self, value):
-        self._state.cuboid_fill_density_n = value
-
-    def _on_fill_spacing_changed(self, text):
-        self._state.cuboid_fill_spacing = text
+    def _store_fill_settings(self, count, spacing, keep_length):
+        self._state.fill_count = count
+        self._state.fill_spacing = spacing
+        self._state.fill_lock_length = keep_length
 
     # --- Extraction mode ---
 
@@ -670,6 +635,7 @@ class CuboidControls(QGroupBox):
         last = self._state.last_frame
         sampling = self._state.sampling_rate
         num_frames = max(1, (last - initial) // sampling + 1)
+        self.fill_sliders.set_total(num_frames)
 
         self.output_label.setText(
             f"Mask: {mask_w} × {mask_h} px\n"

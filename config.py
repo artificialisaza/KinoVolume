@@ -6,6 +6,7 @@ MIN_WINDOW_HEIGHT = 750
 PREVIEW_TEXTURE_MAX = 2048  # max dimension for 3D preview textures
 DEFAULT_IMAGE_FORMAT = "png"
 SUPPORTED_VIDEO_FORMATS = [".mp4", ".avi", ".mov", ".mkv", ".webm"]
+FILL_TEXTURE_BUDGET = 1_500_000_000  # bytes of pictures kept for the Fill view
 MEMORY_WARN_THRESHOLD_MB = 1024  # warn if estimated usage exceeds this
 RINGS_MAX_OUTPUT_DIAMETER = 3072  # cap rings output image resolution
 SLITSCAN_MAX_OUTPUT = 12288  # max pixels along time axis for slitscan output

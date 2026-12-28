@@ -22,7 +22,7 @@ handed to an agent that has never seen this project.
 | [005](005-honest-preview-quality.md) | Make "Full" quality stick and show real limits | P2 | M | MED | 001, 002 | DONE, screen check pending |
 | [006](006-fill-export-parity.md) | Make the exported Fill cuboid match the preview | P1 | L | MED | 001, 002 | DONE, check in other 3D programs pending |
 | [007](007-playhead-and-playback.md) | Add a playhead, playback and I/O marking | P1 | L | MED | 001, 003 | DONE, screen check pending |
-| [008](008-live-fill-sliders.md) | Live sliders for Fill frame count and spacing | P1 | L | MED | 005, 006 | TODO |
+| [008](008-live-fill-sliders.md) | Live sliders for Fill frame count and spacing | P1 | L | MED | 005, 006 | DONE, screen check pending |
 | [009](009-orthogonal-live-frames.md) | Choose orthogonal display frames inside the 3D view | P1 | L | MED | 002, 007 | TODO |
 | [010](010-background-export-and-efficiency.md) | Move exports off the interface and finish useful efficiency work | P2 | L | MED | 006, 008 | TODO |
 | [011](011-camera-navigation.md) | Smooth navigation, spin controls and working clip plane | P1 | L | MED | 002 | TODO |

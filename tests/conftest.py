@@ -114,6 +114,18 @@ def make_frames(tmp_path):
     return _make
 
 
+def show_fill(preview, frames_dir, dims, count=None, spacing=1.0, keep_length=True):
+    """Show a Fill volume (all frames unless *count*) and wait for its pictures."""
+    preview.set_fill_settings(count or dims["depth"], spacing, keep_length)
+    preview.display_cuboid_fill(frames_dir, dims)
+    finish_loading(preview)
+
+
+def finish_loading(preview):
+    wait(lambda: not preview.fill_is_loading())
+    run_interface(0.12)  # new planes are drawn in batches
+
+
 class FakeInteractor(pv.Plotter):
     """Off-screen stand-in: a real QtInteractor segfaults without a display."""
 

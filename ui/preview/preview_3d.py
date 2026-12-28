@@ -8,17 +8,19 @@ from PIL import Image
 import pyvista as pv
 from pyvistaqt import QtInteractor
 
-from PySide6.QtCore import QPoint, QTimer, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider, QSpinBox,
-    QVBoxLayout, QWidget,
+    QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider, QVBoxLayout,
+    QWidget,
 )
 
-from config import PREVIEW_TEXTURE_MAX
+from config import FILL_TEXTURE_BUDGET, PREVIEW_TEXTURE_MAX
 from export.fill_scene import layout_from_settings, list_frames
+from ui.preview.fill_volume import FillVolume
 from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
+from ui.widgets.fill_sliders import FillSliders
 from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
 
@@ -38,6 +40,9 @@ _SAFE_TEXTURE_LIMIT = 8192
 # "Full" asks first above this amount of picture data
 _FULL_WARN_BYTES = 2 * 1024**3
 
+_SLIDER_MS = 16        # the fill sliders redraw at most this often
+_LOADED_MS = 100       # newly loaded planes are shown in batches
+
 
 class Preview3D(QWidget):
     """Embeddable 3D preview widget for textured cuboid display."""
@@ -49,8 +54,8 @@ class Preview3D(QWidget):
     # The user picked another preview quality ("Low" ... "Ultra", "Full").
     quality_changed = Signal(str)
 
-    # Fill settings applied in the panel: density mode, N, spacing.
-    fill_settings_changed = Signal(str, int, str)
+    # Moved in the panel: frames shown (0 = default), spacing, keep length.
+    fill_settings_changed = Signal(int, float, bool)
 
     # "Export this view..." was clicked.
     export_view_clicked = Signal()
@@ -256,88 +261,56 @@ class Preview3D(QWidget):
         self._quality_note.setVisible(False)
         overlay_body_layout.addWidget(self._quality_note)
 
-        # Frame density row (visible only for cuboid fill)
-        self._density_row = QWidget()
-        density_layout = QHBoxLayout(self._density_row)
-        density_layout.setContentsMargins(0, 0, 0, 0)
-        density_layout.setSpacing(4)
-        dl = QLabel("Frames:")
-        density_layout.addWidget(dl)
-        self._density_combo = QComboBox()
-        self._density_combo.addItems(["Every N frames", "All frames"])
-        self._density_combo.setFixedWidth(120)
-        self._density_combo.setToolTip("How many internal frames to display")
-        density_layout.addWidget(self._density_combo)
-        self._density_spin = QSpinBox()
-        self._density_spin.setRange(2, 10000)
-        self._density_spin.setValue(10)
-        self._density_spin.setPrefix("N=")
-        self._density_spin.setFixedWidth(70)
-        self._density_spin.setToolTip("Show one frame every N frames")
-        density_layout.addWidget(self._density_spin)
-        self._density_row.setVisible(False)
-        overlay_body_layout.addWidget(self._density_row)
-
-        # Frame spacing row (visible only for cuboid fill)
-        self._spacing_row = QWidget()
-        spacing_layout = QHBoxLayout(self._spacing_row)
-        spacing_layout.setContentsMargins(0, 0, 0, 0)
-        spacing_layout.setSpacing(4)
-        sl = QLabel("Spacing:")
-        spacing_layout.addWidget(sl)
-        self._spacing_combo = QComboBox()
-        self._spacing_combo.addItems([
-            "0.25×", "0.5×", "1×", "2×", "3×", "5×", "8×", "12×", "20×",
-        ])
-        self._spacing_combo.setFixedWidth(70)
-        self._spacing_combo.setToolTip(
-            "Distance between frames.\n"
-            "1× = literal stacking, 20× = wide gaps."
-        )
-        spacing_layout.addWidget(self._spacing_combo)
-        self._spacing_row.setVisible(False)
-        overlay_body_layout.addWidget(self._spacing_row)
-
-        # Single Apply button (visible only for cuboid fill)
-        self._apply_row = QWidget()
-        apply_layout = QHBoxLayout(self._apply_row)
-        apply_layout.setContentsMargins(0, 0, 0, 0)
-        apply_layout.setSpacing(4)
+        # Fill only: sliders, loading and export
+        self._fill_row = QWidget()
+        fill_layout = QVBoxLayout(self._fill_row)
+        fill_layout.setContentsMargins(0, 0, 0, 0)
+        fill_layout.setSpacing(4)
+        self._fill_sliders = FillSliders()
+        self._fill_sliders.changed.connect(self._on_fill_sliders)
+        self._loading_row = QWidget()
+        loading_layout = QHBoxLayout(self._loading_row)
+        loading_layout.setContentsMargins(0, 0, 0, 0)
+        self._loading_label = QLabel()
+        loading_layout.addWidget(self._loading_label)
+        loading_layout.addStretch()
+        self._loading_btn = QPushButton()
+        self._loading_btn.setFocusPolicy(Qt.NoFocus)
+        self._loading_btn.clicked.connect(self._on_loading_clicked)
+        loading_layout.addWidget(self._loading_btn)
+        self._loading_row.setVisible(False)
+        # Above the sliders: the panel grows upwards, so they stay put.
+        fill_layout.addWidget(self._loading_row)
+        fill_layout.addWidget(self._fill_sliders)
         self._export_btn = QPushButton("Export this view…")
         self._export_btn.setToolTip(
             "Save these planes, with this spacing and orientation, as a 3D file")
         self._export_btn.clicked.connect(self.export_view_clicked)
-        apply_layout.addWidget(self._export_btn)
-        apply_layout.addStretch()
-        self._fill_apply_btn = QPushButton("Apply")
-        self._fill_apply_btn.setFixedWidth(60)
-        self._fill_apply_btn.setToolTip("Reload 3D preview with updated frames / spacing settings")
-        self._fill_apply_btn.clicked.connect(self._on_fill_apply)
-        apply_layout.addWidget(self._fill_apply_btn)
-        self._apply_row.setVisible(False)
-        overlay_body_layout.addWidget(self._apply_row)
+        fill_layout.addWidget(self._export_btn, alignment=Qt.AlignLeft)
+        self._fill_row.setVisible(False)
+        overlay_body_layout.addWidget(self._fill_row)
 
         overlay_layout.addWidget(self._overlay_body)
-        self._overlay.adjustSize()
-
-        self._density_combo.currentTextChanged.connect(self._on_density_mode_changed)
+        self._overlay.installEventFilter(self)
 
         self._dims = None
         self._mesh_actors = []
-        self._fill_data = None
+        self._scene_kind = None  # "fill" for a Fill volume, None for the others
         self._bg_transparent = False  # track transparent background for captures
         # Cuboid-fill depth ordering.  The stacked frame planes are translucent
         # and VTK renders translucent actors in their add-order rather than
         # depth-sorted, which made the old "Standard" blend composite correctly
         # only when viewed from the back.  For a true "Standard" we keep the
         # planes sorted back-to-front relative to the camera so every layer is
-        # visible from any angle.  ``_fill_planes`` holds one actor per
-        # frame in ascending-Z (creation) order; ``_fill_sort_dir`` is
-        # the render order currently applied ("asc" / "desc" / None).
-        self._fill_planes = []
+        # visible from any angle.  The planes themselves belong to FillVolume.
+        self._fill = FillVolume(self.plotter, FILL_TEXTURE_BUDGET, parent=self)
+        self._fill.plane_added.connect(self._on_plane_added)
+        self._fill.changed.connect(self._on_planes_loaded)
         self._fill_layout = None  # what is on screen; the export uses the same
         self._fill_paths = []
-        self._fill_sort_dir = None
+        self._fill_dimensions = None
+        self._slider_timer = self._single_shot(_SLIDER_MS, self._show_fill_layout)
+        self._loaded_timer = self._single_shot(_LOADED_MS, self._draw_loaded_planes)
 
         # Re-sort the fill planes when the camera orbits past the stack so the
         # back-to-front order stays correct during interaction.  Harmless in
@@ -358,10 +331,23 @@ class Preview3D(QWidget):
         self._full_approved = False      # user accepted a very large "Full" scene
         self._gpu_texture_limit = None
 
+    def _single_shot(self, milliseconds, action):
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(milliseconds)
+        timer.timeout.connect(action)
+        return timer
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._position_overlay()
         self._toolbar.reposition()
+
+    def eventFilter(self, watched, event):
+        # The panel's contents changed: rows come and go with the scene.
+        if watched is self._overlay and event.type() == QEvent.LayoutRequest:
+            self._position_overlay()
+        return super().eventFilter(watched, event)
 
     def _position_overlay(self):
         self._overlay.adjustSize()
@@ -450,6 +436,9 @@ class Preview3D(QWidget):
     def _redraw(self):
         """Draw the current scene again from the same place."""
         if self._last_display_call is None:
+            return
+        if self._scene_kind == "fill":
+            self._show_fill_layout()
             return
         saved_cam = self.plotter.camera_position
         saved_opacity = self._opacity_slider.value()
@@ -551,6 +540,12 @@ class Preview3D(QWidget):
 
     def _update_quality_note(self):
         """Say whether the picture on screen is complete."""
+        why = ""
+        if self._scene_kind == "fill":
+            detail = self._fill.detail()
+            self._largest_texture = detail and detail[:2]
+            if detail and detail[2]:
+                why = " to fit in memory"
         self._quality_note.setVisible(self._largest_texture is not None)
         if self._largest_texture is None:
             return
@@ -559,7 +554,7 @@ class Preview3D(QWidget):
             text = f"Showing {shown[0]} × {shown[1]} (full)"
         else:
             side = 0 if original[0] - shown[0] > original[1] - shown[1] else 1
-            text = f"Reduced from {original[side]} to {shown[side]} px"
+            text = f"Reduced from {original[side]} to {shown[side]} px{why}"
         self._quality_note.setText(text)
         self._quality_note.setToolTip(
             "The largest picture in this view. Saved images and exported files "
@@ -623,34 +618,31 @@ class Preview3D(QWidget):
         self._full_approved = False
         return True
 
-    def _start_scene(self, images=(), fill_data=None, pixels=0):
+    def _start_scene(self, images=(), kind=None):
         """Common first step of every ``display_*`` method.
 
         *images* are the original pictures, used to judge memory at Full.
-        *pixels* is their total size, for a scene that loads them one by one.
-        *fill_data* is given only by the fill view and shows its controls.
+        *kind* is "fill" for the fill view, which has its own controls.
         """
-        self._approve_full(
-            pixels or sum(img.shape[0] * img.shape[1] for img in images))
+        self._approve_full(sum(img.shape[0] * img.shape[1] for img in images))
+        if kind != "fill":
+            self._fill.clear()
+            self._slider_timer.stop()
         self.plotter.clear()
         self._mesh_actors.clear()
         self._largest_texture = None
-        self._fill_data = fill_data
-        self._fill_planes = []
-        self._fill_sort_dir = None
-        is_fill = fill_data is not None
-        for row in (self._density_row, self._spacing_row, self._blend_row,
-                    self._apply_row):
-            row.setVisible(is_fill)
-        if not is_fill:
+        self._scene_kind = kind
+        for row in (self._fill_row, self._blend_row):
+            row.setVisible(kind == "fill")
+        if kind != "fill":
             self._opacity_slider.setValue(100)
 
     def _finish_scene(self):
         """Common last step of every ``display_*`` method."""
         self._update_quality_note()
         self._reset_camera()
-        if self._wireframe_on:
-            self._apply_wireframe()
+        if self._wireframe_on or self._scene_kind == "fill":
+            self._apply_wireframe()  # fill planes may be kept from another scene
         self._apply_opacity()
 
     def display_cuboid(self, face_images, dimensions):
@@ -730,86 +722,105 @@ class Preview3D(QWidget):
 
         self._finish_scene()
 
-    def display_cuboid_fill(self, slices_dir, dimensions, step=None):
+    def display_cuboid_fill(self, slices_dir, dimensions):
         """Show the frames of a filled cuboid as a stack of planes.
 
         Args:
             slices_dir: folder of numbered frame images
             dimensions: dict {"width", "height", "depth"} (depth = total frames)
-            step: show about one frame in *step*; ``None`` uses the panel.
+
+        The planes appear as they are read.  Showing the same frames again
+        reuses the ones already loaded.
         """
-        if not self._capturing:
-            self._last_display_call = (
-                "display_cuboid_fill", (slices_dir, dimensions), {"step": step},
-            )
-
+        self._last_display_call = (
+            "display_cuboid_fill", (slices_dir, dimensions), {})
         paths = list_frames(slices_dir, expected=int(dimensions["depth"]))
-        mode = self._density_combo.currentText() if step is None else "Every N frames"
-        layout = layout_from_settings(
-            dimensions, len(paths), mode, step or self._density_spin.value(),
-            self._spacing_combo.currentText(), picture_flipped=self._time_inverted)
-
-        pixels = layout.width * layout.height * len(layout.frame_indices)
-        self._start_scene(fill_data=(slices_dir, dimensions), pixels=pixels)
-        self._fill_layout = layout
+        if self._fill.load(paths, dimensions["width"], dimensions["height"]):
+            self._start_scene(kind="fill")
         self._fill_paths = paths
-        self._dims = (layout.width, layout.height, layout.depth)
+        self._fill_dimensions = dimensions
+        self._fill_sliders.set_total(len(paths))
         self._export_btn.setEnabled(bool(paths))
-
-        W, H = layout.width, layout.height
-        left, right = (1, 0) if layout.picture_flipped else (0, 1)
-        faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-        uvs = np.array([[left, 0], [right, 0], [right, 1], [left, 1]], dtype=np.float32)
-        for index, z in zip(layout.frame_indices, layout.z):
-            verts = np.array([[0, 0, z], [W, 0, z], [W, H, z], [0, H, z]],
-                             dtype=np.float32)
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = uvs
-            try:
-                with Image.open(paths[index]) as frame:
-                    picture = self._fit_single(np.array(frame))
-            except OSError:
-                logger.warning("A fill frame can't be read: %s",
-                               os.path.basename(paths[index]))
-                picture = np.zeros((1, 1, 4), np.uint8)  # an empty plane
-            actor = self.plotter.add_mesh(
-                mesh, texture=pv.numpy_to_texture(picture), smooth_shading=False)
-            self._mesh_actors.append(actor)
-            self._fill_planes.append(actor)
-
-        # VTK reports the new camera only after the first paint.  The default
-        # camera looks along +Z, so back to front is "desc" for "Standard".
-        if self._blend_combo.currentText() == "Standard":
-            self._sort_fill_planes("desc")
-
+        self._dims = None  # the camera is placed anew below
+        self._show_fill_layout(render=False)
         self._finish_scene()
-        # Check again once the view has been painted.
-        QTimer.singleShot(50, lambda: self._update_fill_plane_order(render=True))
+        self._loaded_timer.start()  # checks the order once the view is painted
 
     def fill_view(self):
         """What the Fill view shows now: ``(frame paths, layout, opacities)``."""
         return self._fill_paths, self._fill_layout, self._plane_opacities()
 
-    def _on_density_mode_changed(self, text):
+    def set_fill_settings(self, count, spacing, keep_length):
+        """Set the sliders for the next ``display_cuboid_fill``."""
+        self._fill_sliders.set_values(count, spacing, keep_length)
 
+    def fill_is_loading(self):
+        return self._fill.is_loading()
 
-        self._density_spin.setVisible(text == "Every N frames")
+    def _on_fill_sliders(self, count, spacing, keep_length):
+        self.fill_settings_changed.emit(count, spacing, keep_length)
+        if self._scene_kind == "fill" and not self._slider_timer.isActive():
+            self._slider_timer.start()
 
-    def _on_fill_apply(self):
-        """Re-render cuboid fill with current frame density + spacing settings."""
-        if self._fill_data is None:
+    def _show_fill_layout(self, render=True):
+        """Place the planes as the sliders and "Invert time" say."""
+        if self._scene_kind != "fill":
             return
-        self.fill_settings_changed.emit(
-            self._density_combo.currentText(), self._density_spin.value(),
-            self._spacing_combo.currentText())
-        slices_dir, dimensions = self._fill_data
-        self.display_cuboid_fill(slices_dir, dimensions)
+        layout = layout_from_settings(
+            self._fill_dimensions, len(self._fill_paths), *self._fill_sliders.values(),
+            picture_flipped=self._time_inverted)
+        old = self._dims
+        self._fill_layout = layout
+        self._dims = (layout.width, layout.height, layout.depth)
+        self._fill.set_limits(self._current_max_tex, self._texture_limit())
+        self._fill.set_layout(layout)
+        if old is not None and old[2] != layout.depth:
+            # The same view of a volume whose centre has moved.
+            position, focus, up = self.plotter.camera_position
+            shift = np.array([0.0, 0.0, (layout.depth - old[2]) / 2])
+            self.plotter.camera_position = [
+                tuple(position + shift), tuple(focus + shift), up]
+        self._update_loading_row()
+        if render:
+            self.plotter.reset_camera_clipping_range()
+            self._update_quality_note()
+            self._apply_opacity()
 
-    def set_fill_settings(self, density_mode, step, spacing):
-        """Fill in the panel for the next ``display_cuboid_fill``."""
-        self._density_combo.setCurrentText(density_mode)
-        self._density_spin.setValue(step)
-        self._spacing_combo.setCurrentText(spacing)
+    def _on_plane_added(self, actor):
+        if self._wireframe_on:
+            actor.GetProperty().SetRepresentationToWireframe()
+
+    def _on_planes_loaded(self):
+        if not self._loaded_timer.isActive():
+            self._loaded_timer.start()
+
+    def _draw_loaded_planes(self):
+        if self._scene_kind != "fill":
+            return
+        self._update_loading_row()
+        self._update_quality_note()
+        self._update_fill_plane_order(render=False)
+        # Without this, planes that came after the camera was set are cut off.
+        self.plotter.reset_camera_clipping_range()
+        self.plotter.render()
+
+    def _update_loading_row(self):
+        loaded, wanted = self._fill.progress()
+        visible = loaded < wanted
+        self._loading_label.setText(f"Loading {loaded}/{wanted}")
+        stopped = visible and not self._fill.is_loading()
+        if stopped:
+            self._loading_label.setText(f"Stopped at {loaded}/{wanted}")
+        self._loading_btn.setText("Continue" if stopped else "Stop")
+        if visible == self._loading_row.isHidden():
+            self._loading_row.setVisible(visible)
+
+    def _on_loading_clicked(self):
+        if self._fill.is_loading():
+            self._fill.stop_loading()
+        else:
+            self._fill.resume_loading()
+        self._update_loading_row()
 
     def _reset_camera(self):
         """Set camera to 3/4 view showing front, top, and right faces."""
@@ -871,7 +882,7 @@ class Preview3D(QWidget):
 
     def _apply_wireframe(self):
         """Draw all current meshes as wireframe or as surfaces."""
-        for actor in self._mesh_actors:
+        for actor in self._mesh_actors + self._fill.actors(hidden=True):
             prop = actor.GetProperty()
             if self._wireframe_on:
                 prop.SetRepresentationToWireframe()
@@ -1010,7 +1021,7 @@ class Preview3D(QWidget):
 
     def _blend_style(self):
         """The active blend; only the fill view offers a choice."""
-        if self._fill_data is None:
+        if self._scene_kind != "fill":
             return "Standard", None
         return self._parse_blend(self._blend_combo.currentText())
 
@@ -1018,7 +1029,8 @@ class Preview3D(QWidget):
         """Opacity of each mesh, from the slider and the blend style."""
         base_opacity = self._opacity_slider.value() / 100.0
         style, direction = self._blend_style()
-        n = len(self._mesh_actors)
+        n = (len(self._fill_layout.frame_indices) if self._scene_kind == "fill"
+             else len(self._mesh_actors))
         opacities = []
         for idx in range(n):
             if style == "Depth fade" and n > 1:
@@ -1042,6 +1054,8 @@ class Preview3D(QWidget):
     def _apply_opacity(self):
         """Apply current slider opacity to all mesh actors, respecting blend mode."""
         opacities = self._plane_opacities()
+        if self._scene_kind == "fill":
+            self._fill.set_opacities(opacities)
         for actor, opacity in zip(self._mesh_actors, opacities):
             actor.GetProperty().SetOpacity(opacity)
         min_opacity = min(opacities, default=1.0)
@@ -1086,7 +1100,7 @@ class Preview3D(QWidget):
         Only the cuboid-fill planes are ever touched; all other preview modes
         have no fill planes.
         """
-        if not self._fill_planes:
+        if self._scene_kind != "fill":
             return
 
         blend_now = self._blend_combo.currentText()
@@ -1101,13 +1115,11 @@ class Preview3D(QWidget):
                 cam_fp = cam.GetFocalPoint()
                 # Guard against the uninitialised VTK camera (0, 0, 1) → (0, 0, 0)
                 # that is present before the widget receives its first paint event.
-                # If we sort based on that stale position we undo the deterministic
-                # initial sort already applied in display_cuboid_fill.
                 if (abs(cam_pos[0]) < 1e-6 and abs(cam_pos[1]) < 1e-6
                         and abs(cam_pos[2] - 1.0) < 1e-6
                         and abs(cam_fp[0]) < 1e-6 and abs(cam_fp[1]) < 1e-6
                         and abs(cam_fp[2]) < 1e-6):
-                    return  # camera not yet initialised — keep current order
+                    cam_pos = (0.0, 0.0, -1.0)  # not painted yet: the default view
                 view_z = cam_fp[2] - cam_pos[2]
             except Exception:
                 return
@@ -1124,20 +1136,8 @@ class Preview3D(QWidget):
             desired = "asc"
 
 
-        if self._fill_sort_dir != desired:
-            self._sort_fill_planes(desired)
-            if render:
-                self.plotter.render()
-
-    def _sort_fill_planes(self, direction):
-        """Make VTK draw the planes by ascending or descending z."""
-        ordered = self._fill_planes if direction == "asc" else self._fill_planes[::-1]
-        renderer = self.plotter.renderer
-        for actor in self._fill_planes:
-            renderer.RemoveActor(actor)
-        for actor in ordered:
-            renderer.AddActor(actor)
-        self._fill_sort_dir = direction
+        if self._fill.set_order(desired) and render:
+            self.plotter.render()
 
     def display_cylinder(self, face_images, dimensions):
         """Render a textured cylinder from surface + cap images.
@@ -1947,5 +1947,6 @@ class Preview3D(QWidget):
         self._finish_scene()
 
     def close(self):
+        self._fill.close()
         self.plotter.close()
         super().close()

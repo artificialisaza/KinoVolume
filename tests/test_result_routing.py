@@ -9,6 +9,7 @@ from PySide6.QtGui import QMouseEvent
 from models.result import (
     result_kind, result_mode, result_views, scene_id, tag_result,
 )
+from tests.conftest import show_fill
 
 MODES = ["Cuboid", "Cylinder", "Rings", "Slice", "Slit-scan", "Slit-tear"]
 
@@ -172,30 +173,30 @@ def test_dragging_one_mask_leaves_the_other_alone(window, numbered_video, mode,
 # --- view settings between scenes -------------------------------------------
 
 def _is_wireframe(preview):
-    return all(a.GetProperty().GetRepresentation() == 1 for a in preview._mesh_actors)
+    return all(a.GetProperty().GetRepresentation() == 1 for a in preview._fill.actors())
 
 
 def test_redrawing_the_same_scene_keeps_view_settings(preview3d, make_frames):
     frames_dir, dims = make_frames()
     preview3d.begin_scene("a")
-    preview3d.display_cuboid_fill(frames_dir, dims, step=1)
+    show_fill(preview3d, frames_dir, dims)
     preview3d._toggle_wireframe()
     preview3d._invert_time()
     assert _is_wireframe(preview3d) and preview3d._time_inverted
     assert preview3d.begin_scene("a") is False
-    preview3d.display_cuboid_fill(frames_dir, dims, step=1)
+    show_fill(preview3d, frames_dir, dims)
     assert _is_wireframe(preview3d) and preview3d._time_inverted
 
 
 def test_a_new_scene_starts_clean(preview3d, make_frames):
     frames_dir, dims = make_frames()
     preview3d.begin_scene("a")
-    preview3d.display_cuboid_fill(frames_dir, dims, step=1)
+    show_fill(preview3d, frames_dir, dims)
     preview3d._toggle_wireframe()
     preview3d._invert_time()
     preview3d._toggle_auto_rotate()
     assert preview3d.begin_scene("b") is True
-    preview3d.display_cuboid_fill(frames_dir, dims, step=1)
+    show_fill(preview3d, frames_dir, dims)
     assert not _is_wireframe(preview3d)
     assert not preview3d._time_inverted and not preview3d._auto_rotate_on
     assert not preview3d._rotate_timer.isActive()

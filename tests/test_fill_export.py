@@ -13,6 +13,7 @@ from PIL import Image
 
 from export.fill_mesh import HARD_EDGES, export_fill
 from export.fill_scene import build_layout, list_frames
+from tests.conftest import finish_loading, show_fill, wait
 
 
 def _layout(frames_dir, dims, count=None, **options):
@@ -48,14 +49,14 @@ def _colour_order(preview):
 
 def test_first_frame_is_nearest_and_mirrored(preview3d, make_frames):
     frames_dir, dims = make_frames(count=5)  # red is on the left in the film
-    preview3d.display_cuboid_fill(frames_dir, dims, step=1)
+    show_fill(preview3d, frames_dir, dims)
     camera_z = preview3d.plotter.camera_position[0][2]
-    depths = [abs(actor.GetBounds()[4] - camera_z) for actor in preview3d._mesh_actors]
+    depths = [abs(actor.GetBounds()[4] - camera_z) for actor in preview3d._fill.actors()]
     assert depths == sorted(depths)
     assert _colour_order(preview3d) == "green left"
     preview3d._invert_time()
     assert _colour_order(preview3d) == "red left"
-    depths = [actor.GetBounds()[4] for actor in preview3d._fill_planes]
+    depths = [actor.GetBounds()[4] for actor in preview3d._fill.actors()]
     assert depths == sorted(depths)  # the order never changes
 
 
@@ -190,12 +191,11 @@ def test_file_looks_like_the_preview(preview3d, tmp_path, make_frames,
     frames_dir, dims = make_frames(count=9, alpha=alpha)
     if flipped:
         preview3d._time_inverted = True
-    preview3d.set_fill_settings("Every N frames", 3, "2×")
-    preview3d.display_cuboid_fill(frames_dir, dims)
+    show_fill(preview3d, frames_dir, dims, count=3, spacing=2.0)
     paths, layout, _ = preview3d.fill_view()
     path = export_fill(str(tmp_path / f"a.{extension}"), paths, layout)
 
-    for actor in preview3d._mesh_actors:
+    for actor in preview3d._fill.actors():
         actor.prop.lighting = False
     shown = preview3d.plotter.screenshot(return_img=True).astype(int)
     camera, focus, up = (np.array(v) for v in preview3d.plotter.camera_position)
@@ -257,11 +257,12 @@ def _export_view(window, monkeypatch, path, **choices):
     window._preview_3d._export_btn.click()
 
 
-def test_exports_what_the_panel_applied(window, monkeypatch, tmp_path):
+def test_exports_what_the_sliders_show(window, monkeypatch, tmp_path):
     window._on_preview_toggle(2)
     view = window._preview_3d
-    view.set_fill_settings("Every N frames", 3, "3×")
-    view._fill_apply_btn.click()
+    view._fill_sliders.count_spin.setValue(20)
+    view._fill_sliders.spacing_spin.setValue(3.0)
+    wait(lambda: len(view.fill_view()[1].z) == 20)
     view._invert_time()
     view._opacity_slider.setValue(50)
     _export_view(window, monkeypatch, tmp_path / "view.glb")
@@ -294,25 +295,27 @@ def test_all_frames_keep_the_depth(window, monkeypatch, tmp_path):
 def test_panel_settings_survive_leaving_3d(window):
     window._on_preview_toggle(2)
     view = window._preview_3d
-    view.set_fill_settings("Every N frames", 4, "5×")
-    view._fill_apply_btn.click()
-    assert window.cuboid_controls.fill_density_spin.value() == 4
+    view._fill_sliders.count_spin.setValue(15)
+    view._fill_sliders.spacing_spin.setValue(5.0)
+    assert window.cuboid_controls.fill_sliders.values() == (15, 5.0, True)
+    assert (window.state.fill_count, window.state.fill_spacing) == (15, 5.0)
     window._on_preview_toggle(0)
     window._on_preview_toggle(2)
-    assert len(view._mesh_actors) == 15
-    assert view._spacing_combo.currentText() == "5×"
+    assert len(view.fill_view()[1].z) == 15
+    assert view._fill_sliders.spacing_spin.value() == 5.0
 
 
 def test_plane_order_is_ready_before_the_page_is_shown(window):
     window._on_preview_toggle(2)  # the window itself was never shown
-    assert len(window._preview_3d._fill_planes) == 6
+    finish_loading(window._preview_3d)
+    assert len(window._preview_3d._fill.actors()) == 6
     window._preview_3d._blend_combo.setCurrentText("X-ray (far)")
-    assert window._preview_3d._fill_sort_dir == "asc"
+    assert window._preview_3d._fill.order() == "asc"
     assert window._preview_3d.fill_view()[2] == [0.4] * 6
 
 
 def test_automatic_export_uses_the_sidebar_and_reports_problems(window, tmp_path):
-    window.cuboid_controls.fill_density_spin.setValue(20)
+    window.state.fill_count = 3
     window._export_mesh(window._last_result)
     assert len(pygltflib.GLTF2().load(str(tmp_path / "cuboid_fill.glb")).nodes) == 3
     window._last_result["frames_dir"] = str(tmp_path / "gone")
@@ -320,12 +323,12 @@ def test_automatic_export_uses_the_sidebar_and_reports_problems(window, tmp_path
     assert window.said == ["There are no frame images to export."]
 
 
-def test_full_quality_guard_counts_the_planes_shown(preview3d, make_frames, monkeypatch):
-    asked = []
-    monkeypatch.setattr(preview3d, "_ask_full", lambda gb: asked.append(gb))
-    frames_dir, dims = make_frames(count=20)
+def test_full_quality_keeps_to_the_memory_budget(preview3d, make_frames, monkeypatch):
+    monkeypatch.setattr(preview3d, "_ask_full", lambda gb: pytest.fail("asked"))
+    frames_dir, dims = make_frames(count=20, width=640, height=480)
     preview3d.set_quality("Full")
-    # The size is known from the settings, before any picture is loaded.
-    preview3d.display_cuboid_fill(frames_dir, {**dims, "width": 9000, "height": 9000}, step=2)
-    assert asked == [pytest.approx(10 * 4 * 9000**2 / 1024**3)]
-    assert preview3d.quality() == "Ultra"
+    preview3d._fill._budget = 20 * 4 * 320 * 240
+    show_fill(preview3d, frames_dir, dims)
+    assert preview3d._quality_note.text().endswith("px to fit in memory")
+    assert preview3d._fill.loaded_bytes() <= preview3d._fill._budget
+    assert preview3d.quality() == "Full"

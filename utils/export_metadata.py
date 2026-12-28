@@ -97,6 +97,9 @@ def _build_state_snapshot(state):
             "fill_mode": state.cuboid_fill_mode,
             "preview_enabled": bool(state.cuboid_preview_enabled),
             "extraction_mode": state.extraction_mode,
+            "fill_count": int(state.fill_count),
+            "fill_spacing": float(state.fill_spacing),
+            "fill_lock_length": bool(state.fill_lock_length),
         }
     elif mode == "Cylinder":
         snapshot["mode_settings"] = {

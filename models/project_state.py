@@ -48,9 +48,9 @@ class ProjectState(QObject):
         self.cuboid_border_bottom = 0
         self.cuboid_fill_mode = "Void"
         self.cuboid_preview_enabled = True
-        self.cuboid_fill_density_mode = "Every N frames"  # "Every N frames" or "All frames"
-        self.cuboid_fill_density_n = 10       # show every N frames in 3D
-        self.cuboid_fill_spacing = "1×"       # spacing preset ("0×", "1×", "2×", …)
+        self.fill_count = 0           # planes shown in 3D; 0 = about every 10th frame
+        self.fill_spacing = 1.0       # 0.1 to 20
+        self.fill_lock_length = True  # more planes don't make the volume longer
 
         # Chroma-key settings
         self.chroma_enabled = False

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 # Depth at spacing 1x, as a share of the picture's longest side.
 _DEPTH_SHARE = 0.4
+_DEFAULT_STEP = 10
 
 _FRAME_EXTENSIONS = {".png": "png", ".tiff": "tiff", ".tif": "tiff"}
 
@@ -75,18 +76,39 @@ def build_layout(width, height, n_total, count, depth_factor=1.0,
     )
 
 
-def spacing_factor(label):
-    """``"3×"`` → 3.0"""
-    try:
-        return float(str(label).rstrip("×"))
-    except ValueError:
-        return 1.0
+def default_count(n_total):
+    """How many planes a new volume starts with: about every tenth frame."""
+    return count_from_step(n_total, _DEFAULT_STEP)
 
 
-def layout_from_settings(dimensions, n_frames, density_mode, step, spacing,
+def length_factor(n_total, count, spacing, keep_length=True):
+    """The depth factor behind the count and spacing sliders.
+
+    With *keep_length*, *spacing* scales the whole volume and the count only
+    changes how densely it is filled.  Without it, *spacing* scales the gap
+    between two planes, so more planes make a longer volume.  Both agree at
+    the default count.
+    """
+    if keep_length:
+        return spacing
+    return spacing * _gaps_ratio(n_total, count)
+
+
+def convert_spacing(n_total, count, spacing, keep_length):
+    """*spacing* restated after switching to *keep_length*, for the same picture."""
+    ratio = _gaps_ratio(n_total, count)
+    return spacing * ratio if keep_length else spacing / ratio
+
+
+def _gaps_ratio(n_total, count):
+    shown = min(max(2, count), max(2, n_total))
+    return (shown - 1) / max(1, default_count(n_total) - 1)
+
+
+def layout_from_settings(dimensions, n_frames, count, spacing, keep_length=True,
                          picture_flipped=False):
-    """The layout for the density and spacing menus."""
-    step = step if density_mode == "Every N frames" else 1
+    """The layout for the sliders.  A *count* of 0 means the default."""
+    count = count or default_count(n_frames)
     return build_layout(
-        float(dimensions["width"]), float(dimensions["height"]), n_frames,
-        count_from_step(n_frames, step), spacing_factor(spacing), picture_flipped)
+        float(dimensions["width"]), float(dimensions["height"]), n_frames, count,
+        length_factor(n_frames, count, spacing, keep_length), picture_flipped)

@@ -676,14 +676,14 @@ class MainWindow(QMainWindow):
             exporter.export_cylinder_gltf(face_images, dims, os.path.join(out_dir, "cylinder.glb"))
 
     def _export_cuboid_fill_mesh(self, result):
-        """Save the fill volume with the density and spacing of the sidebar."""
+        """Save the fill volume with the count and spacing of the sidebar."""
         from export.fill_scene import layout_from_settings, list_frames
 
         state = self.state
         paths = list_frames(result["frames_dir"], result["dimensions"]["depth"])
         layout = layout_from_settings(
-            result["dimensions"], len(paths), state.cuboid_fill_density_mode,
-            state.cuboid_fill_density_n, state.cuboid_fill_spacing)
+            result["dimensions"], len(paths),
+            state.fill_count, state.fill_spacing, state.fill_lock_length)
         extension = "obj" if "OBJ" in state.mesh_format else "glb"
         path = os.path.join(result["output_dir"], f"cuboid_fill.{extension}")
         self._save_fill(result, path, paths, layout)
@@ -866,11 +866,10 @@ class MainWindow(QMainWindow):
         captures_base = result.get("output_dir", "")
         self._preview_3d.set_output_dir(captures_base)
 
-        # Applying settings in the 3D view updates the sidebar too, so the
-        # state is always the latest choice.
+        # The sliders of the 3D view update the sidebar too, so the state is
+        # always the latest choice.
         self._preview_3d.set_fill_settings(
-            self.state.cuboid_fill_density_mode, self.state.cuboid_fill_density_n,
-            self.state.cuboid_fill_spacing)
+            self.state.fill_count, self.state.fill_spacing, self.state.fill_lock_length)
 
         self._preview_3d.display_cuboid_fill(
             result["frames_dir"], result["dimensions"],
@@ -1018,6 +1017,12 @@ class MainWindow(QMainWindow):
             result.setdefault("source_step", int(sampling.get("skip", 1)))
         if "start" in sampling and "end" in sampling:
             result.setdefault("frame_range", f"{sampling['start']}-{sampling['end']}")
+
+        settings = meta.get("state_snapshot", {}).get("mode_settings", {})
+        if result_kind(result) == "cuboid_fill" and "fill_count" in settings:
+            self.cuboid_controls.show_fill_settings(
+                int(settings["fill_count"]), float(settings["fill_spacing"]),
+                bool(settings["fill_lock_length"]))
 
         view = self._preferred_view(result)
         if view is None:

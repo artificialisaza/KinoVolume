@@ -42,6 +42,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `export/unfold_exporter.py` | printable PDF for cuboid and cylinder |
 | `ui/main_window.py` | connects everything; most branching by mode |
 | `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
+| `ui/preview/fill_volume.py` | the Fill planes: one kept actor per frame, background reading, memory budget |
+| `ui/widgets/fill_sliders.py` | Frames, Spacing and "Keep total length"; sidebar and 3D view |
 | `ui/preview/texture_tiles.py` | splits very large pictures into tiles the graphics card accepts |
 | `ui/preview/frame_viewer.py` | the Mask Selection view: overlays and dragging |
 | `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py`, `ui/widgets/transport_bar.py` | timeline: playhead, In/Out marks, buttons, boxes |
@@ -75,15 +77,17 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   the picture back (the order never changes). **The user wants this. Don't "fix" it.**
 - Side faces are saved as (height, frames); top and bottom as (frames, width).
 - A layer is a sample, not a source frame: `source = start + index * skip`.
-- Fill depth is `0.4 * longest side * spacing`, regardless of the number of frames.
+- Fill depth is `0.4 * longest side * spacing`, regardless of the number of frames,
+  while "Keep total length" is on. Off, spacing scales the gap between frames instead.
 - In Void, Orthogonal, planar and inverted Fill, **picture column c stands at
   x = W - c**. In Fill that isn't inverted it stands at x = c.
 - glTF viewers usually look from +Z. The Fill export is therefore turned 180 degrees
   about Y, so the first frame is nearest there too. The other modes aren't turned.
 - The planar export sets depth to 40% of the longest side; its preview uses the real
   number of frames. Deliberate, but the two have different proportions.
-- "Every N frames" in Fill means that many evenly spaced frames, always with the first
-  and last. "Export this view" uses the panel; the automatic export uses the sidebar.
+- Fill shows a chosen number of evenly spaced frames, always with the first and last
+  (0 = about every 10th). "Export this view" uses the sliders over the 3D view; the
+  automatic export uses the sidebar, which follows those sliders.
 - `tests/test_export_matches_preview.py` and `tests/test_fill_export.py` compare rendered
   files with the preview. Run them after touching coordinates on either side.
 
@@ -93,12 +97,11 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 |---|---|
 | Orthogonal vertical plane stands at x = slit, but its picture column is at x = W - slit; same in the export. Ask the user before changing it | 009 |
 | Planar horizontal cut with unequal left and right borders sits on the wrong side (read, not run) | 009 |
-| Fill "Apply" reads and rebuilds everything | 008 |
 | Orthogonal frames must be chosen before generating | 009 |
 | Mesh and PDF exports block the window | 010 |
 | Clip plane calls a PyVista method that doesn't exist; the error is hidden | 011 |
 | Zoom changes the lens angle; Reset doesn't restore it | 011 |
-| Metadata lacks Slit-scan settings, fill density and the video's location | 008, 009 |
+| Metadata lacks Slit-scan settings and the video's location | 009 |
 
 The user reports a crash when typing frame numbers. It was **not** reproduced in 40
 random edits in the full window. Don't claim it's fixed without evidence. A crash log
@@ -129,8 +132,9 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 |---|---|
 | Seek to a random frame, 720p H.264 | 11-92 ms |
 | Next frame in sequence | 1.9 ms |
-| Rebuild Fill, 30 / 120 / 300 planes, 1080p noise PNGs | 2.6 / 9.5 / 35.8 s |
-| Move and show/hide the same planes | 4 / 6 / 32 ms |
+| Load Fill, 30 / 120 / 300 planes, 1080p noise PNGs | 0.7 / 2.2 / 7.0 s; first 24 planes in 0.6 s |
+| Move the loaded planes | 0.2 / 0.4 / 0.8 ms |
+| Draw them at 1600x1000 and read the picture back | 13 / 37 / 62 ms |
 | Largest texture | 16384 px |
 | `cv2.VideoWriter` with `avc1` | works; no ffmpeg on this Mac |
 
@@ -142,8 +146,11 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
   Add faces with `_add_textured_quad` or `_add_textured_surface`; they reduce to the
   chosen quality and split above the graphics limit. Each side is reduced separately.
 - SSAA and depth peeling exclude each other (`_set_render_mode`). Peeling covers 8 layers.
-- Use `_fill_data is not None` for "is Fill", never a row's `isVisible()`: that is false
+- Use `_scene_kind == "fill"` for "is Fill", never a row's `isVisible()`: that is false
   until the page shows.
+- Only `FillVolume` may touch the Fill actors. Its planes arrive after the scene is set
+  up: reset the clipping range when they do, and use `plane_added` for new actors.
+- Fill pictures share 1.5 GB (`FILL_TEXTURE_BUDGET`). "Full" is reduced to fit and says so.
 - When comparing renders, use a new `pv.Plotter` for each scene. A bare plotter reused
   after `clear()` drew with an old camera; the app's own preview doesn't.
 - `Preview3D` is one shared widget: inversion, wireframe and clip flags outlive a scene.

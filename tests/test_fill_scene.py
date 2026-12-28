@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 
 from export.fill_scene import (
-    build_layout, count_from_step, layout_from_settings, list_frames, select_frames,
+    build_layout, convert_spacing, count_from_step, layout_from_settings, list_frames, select_frames,
 )
 
 
@@ -46,11 +46,31 @@ def test_depth_follows_time_and_spacing():
     assert layout.picture_flipped
 
 
-def test_menu_settings():
+def test_slider_settings():
     size = {"width": 100, "height": 50}
-    assert len(layout_from_settings(size, 60, "All frames", 10, "1×").frame_indices) == 60
-    layout = layout_from_settings(size, 60, "Every N frames", 10, "0.5×")
-    assert len(layout.frame_indices) == 6 and layout.depth == pytest.approx(20)
+    assert len(layout_from_settings(size, 60, 0, 1.0).frame_indices) == 6
+    layout = layout_from_settings(size, 60, 60, 0.5)
+    assert len(layout.frame_indices) == 60 and layout.depth == pytest.approx(20)
+
+
+def test_total_length_is_kept_or_grows():
+    size = {"width": 100, "height": 50}
+
+    def depth(count, keep):
+        return layout_from_settings(size, 101, count, 2.0, keep).depth
+    assert depth(3, True) == depth(11, True) == depth(101, True) == pytest.approx(80)
+    assert depth(11, False) == pytest.approx(80)
+    gaps = [depth(n, False) / (n - 1) for n in (3, 11, 41, 101)]
+    assert gaps == pytest.approx([8.0] * 4)
+
+
+@pytest.mark.parametrize("total, count", [(77, 24), (300, 300), (12, 2), (1, 1)])
+def test_switching_the_length_lock_keeps_the_picture(total, count):
+    size = {"width": 100, "height": 50}
+    free = convert_spacing(total, count, 1.7, keep_length=False)
+    assert layout_from_settings(size, total, count, free, False).depth == pytest.approx(
+        layout_from_settings(size, total, count, 1.7, True).depth)
+    assert convert_spacing(total, count, free, keep_length=True) == pytest.approx(1.7)
 
 
 def test_leftovers_of_other_runs_are_ignored(tmp_path):

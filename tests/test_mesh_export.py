@@ -6,6 +6,7 @@ import trimesh
 from PIL import Image
 
 from export.mesh_exporter import MeshExporter
+from tests.conftest import show_fill
 
 W, H, D = 40, 30, 20
 
@@ -55,8 +56,8 @@ def test_cylinder_loads(tmp_path, ext, method):
 
 def test_fill_preview_smoke(preview3d, make_frames):
     frames_dir, dims = make_frames(count=10)
-    preview3d.display_cuboid_fill(frames_dir, dims, step=1)
-    assert len(preview3d._mesh_actors) == 10
+    show_fill(preview3d, frames_dir, dims)
+    assert len(preview3d._fill.actors()) == 10
 
 
 def test_numbered_video_reads_back(numbered_video):
