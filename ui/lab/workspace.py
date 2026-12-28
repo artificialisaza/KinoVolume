@@ -18,6 +18,7 @@ from lab.shots import Detection
 from ui.lab.charts_panel import ChartsPanel
 from ui.lab.choices import open_section
 from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES, ExportDialog
+from ui.lab.figure_dialog import FigureDialog
 from ui.lab.film_page import FilmPage
 from ui.lab.groups_panel import GroupsPanel
 from ui.lab.import_dialog import FILES, ImportDialog
@@ -89,6 +90,7 @@ class LabWorkspace(QWidget):
         self.charts.export_wanted.connect(lambda: self.export(CHARTS))
         self.charts.method_wanted.connect(self.explain)
         self.tables.export_wanted.connect(lambda: self.export(TABLES))
+        self.page.volume.figure_wanted.connect(self.save_view)
         self.inspector.method_wanted.connect(self.explain)
         self.session.message.connect(self.tell)
         self.session.saved_changed.connect(self._show_title)
@@ -324,6 +326,7 @@ class LabWorkspace(QWidget):
         menu.addAction("Import tables or shot lists…", self.ask_import)
         menu.addAction("Export charts…", lambda: self.export(CHARTS))
         menu.addAction("Export tables…", lambda: self.export(TABLES))
+        menu.addAction("Export the 3D view as a picture or video…", self.save_view)
         menu.addAction("Export a research package…", lambda: self.export(PACKAGE))
         menu.addSeparator()
         menu.addAction("What the numbers mean…", self.explain)
@@ -345,6 +348,17 @@ class LabWorkspace(QWidget):
             return
         dialog = ExportDialog(self.session, self.charts, self.tables, self)
         dialog.show_kind(kind)
+        self._open_saving(dialog)
+
+    def save_view(self):
+        """Ask how to save the 3D view of the film that is shown."""
+        if self.session.source is None or not self.session.file_of(self.session.source_id):
+            self.tell("The 3D view can be saved when a film is open and its file is found")
+            return
+        self._open_saving(FigureDialog(
+            self.session, self.page.volume.canvas, self.page.slices, self))
+
+    def _open_saving(self, dialog):
         dialog.saved = self._on_saved
         dialog.failed = lambda title, error: QMessageBox.warning(
             self, f"{title} not saved", f"{title} couldn't be saved.\n\n{error}")

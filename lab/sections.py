@@ -132,6 +132,30 @@ class SharpSlices:
         return self._top.transpose(1, 0, 2)
 
 
+def read_sides(get_frame, window, size, columns, rows, progress=lambda done, total: None):
+    """Slices in full size at some *columns* and *rows* of the film, read in one go.
+
+    Returns them by ``("x", column)`` and ``("y", row)``, with time across.  A layer that
+    can't be read repeats the one before.
+    """
+    found = {("x", x): np.zeros((window.layers, size[1], 3), np.uint8) for x in columns}
+    found |= {("y", y): np.zeros((window.layers, size[0], 3), np.uint8) for y in rows}
+    done = np.zeros(window.layers, bool)
+    for layer in range(window.layers):
+        progress(layer, window.layers)
+        picture = get_frame(window.frame(layer))
+        if picture is None:
+            continue
+        done[layer] = True
+        for (axis, at), pixels in found.items():
+            pixels[layer] = picture[:, at] if axis == "x" else picture[at]
+    layers = _filled(done)
+    if layers is None:
+        raise LabError("No frame of this stretch can be read")
+    return {key: (pixels if done.all() else pixels[layers]).transpose(1, 0, 2)
+            for key, pixels in found.items()}
+
+
 def envelope(values, start, end, columns):
     """The lowest and highest value in each of *columns* equal parts, NaN if unknown.
 

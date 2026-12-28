@@ -1,0 +1,376 @@
+"""Pictures and videos of the 3D view of the Lab, for a text, a slide or a screen.
+
+They show what the view shows, drawn again in the size that is asked for: letters and
+lines stay sharp, and the planes come from the film itself instead of the small pictures
+that the view on the screen uses.  Everything here can run in the background.
+"""
+
+import math
+import os
+from dataclasses import dataclass, replace
+
+import cv2
+import numpy as np
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPolygonF
+
+from config import APP_NAME, APP_VERSION
+from lab import LabError
+from lab.sections import Window, read_sides
+from lab.units import clock
+from models.video_source import VideoSource
+from ui.lab import style
+from ui.lab.boxes import VIEWS, Look
+from ui.lab.canvas import image_of
+from ui.lab.volume_drawing import PAPER, SCREEN, Inks, Scene, VolumeDrawing
+from ui.preview.video_recorder import (
+    MP4, PRORES, VideoRecorder, even, free_name, is_transparent)
+
+_MOST_LAYERS = 4000
+_MARGIN = 20                    # around what is drawn, in pixels of the screen
+_MOST_LOOKS = 60                # to find out how much room a move needs
+_LEGEND_ROW = 20
+_LEGEND_MARGIN = 12
+_DOTS_PER_INCH = 96             # at which a figure is as large as the view on the screen
+_SWING = 30.0                   # degrees to each side
+
+STILL, TURN, SWING = "Stays where it is", "Turns once around", "Swings to both sides"
+CAMERA_MOVES = (STILL, TURN, SWING, *(f"Goes to “{name}”" for name in VIEWS))
+
+
+@dataclass(frozen=True)
+class Ground:
+    """What is behind the block, and the ink that can be read on it."""
+
+    inks: Inks
+    color: QColor | None                # None: transparent
+
+
+GROUNDS = {
+    "White": Ground(PAPER, QColor("#ffffff")),
+    "Dark, as on the screen": Ground(SCREEN, style.BACKGROUND),
+    "Transparent, for light paper": Ground(PAPER, None),
+    "Transparent, for dark slides": Ground(SCREEN, None),
+}
+
+
+@dataclass(frozen=True)
+class View:
+    """What is drawn, from where, and on what.
+
+    *size* is that of the view on the screen, *sheet* the part around it that is drawn.
+    """
+
+    scene: Scene
+    look: Look
+    size: tuple
+    ground: Ground
+    legend: bool = False
+    sheet: QRectF | None = None
+
+    def block(self):
+        return self.scene.block(self.look, *self.size)
+
+    def outline(self):
+        """What would be drawn, without drawing it: a ``VolumeDrawing``."""
+        image = QImage(1, 1, QImage.Format_ARGB32_Premultiplied)
+        with QPainter(image) as painter:
+            drawing = VolumeDrawing(self.scene, self.block(), QRectF(-1e6, -1e6, 2e6, 2e6))
+            drawing.draw(painter, None)
+        return drawing
+
+    def legend_entries(self):
+        """``(colour, meaning)`` of everything in the picture that has a colour."""
+        return self.outline().legend if self.legend else []
+
+    def needed(self):
+        """The part of the sheet that has something on it, with a margin.
+
+        Where the block goes on beyond the view, because one looks from close up, the
+        edge of the view stays the edge.
+        """
+        drawing = self.outline()
+        block = QRectF(QPolygonF([drawing.block.place(*place) for line in drawing.block.edges()
+                                  for place in line]).boundingRect())
+        view, box = QRectF(0, 0, *self.size), drawing.box.adjusted(
+            -_MARGIN, -_MARGIN, _MARGIN, _MARGIN)
+        if block.left() < view.left():
+            box.setLeft(view.left())
+        if block.top() < view.top():
+            box.setTop(view.top())
+        if block.right() > view.right():
+            box.setRight(view.right())
+        if block.bottom() > view.bottom():
+            box.setBottom(view.bottom())
+        return box if box.isValid() else view
+
+
+# -- the planes, from the film --------------------------------------------------------------
+
+class SharpPictures:
+    """Gives the planes like ``boxes.Pictures``, but from the film in full size.
+
+    *looks* are all the directions from which the block will be seen, *times* how many
+    pixels of the picture a pixel of the screen has.  Close it afterwards.
+    """
+
+    def __init__(self, path, view, looks, times, progress=lambda done, total: None):
+        scene, source = view.scene, view.scene.source
+        self._size = source.width, source.height
+        block = view.block()
+        blocks = [scene.block(look, *view.size) for look in looks]
+        zoom = max(look.zoom for look in looks) / view.look.zoom
+        self._across = {axis: max(1, math.ceil(block.length(axis) * times * zoom))
+                        for axis in "txy"}
+        # Twice as many layers as pixels, so that fast changes blend instead of flickering
+        self.window = Window.of(*scene.span, most=min(_MOST_LAYERS, 2 * self._across["t"]))
+        places = []
+        for axis, last, here in (("x", source.width - 1, scene.place[1]),
+                                 ("y", source.height - 1, scene.place[2])):
+            places.append(sorted({0 if each.is_away(axis) else last for each in blocks})
+                          if scene.solid else [here])
+        self._film = VideoSource(path)
+        try:
+            sides = read_sides(self._film.get_frame, self.window, self._size, *places,
+                               progress=progress)
+        except BaseException:
+            self._film.close()
+            raise
+        self._sides = {(axis, at): self._image(pixels, "t", "y" if axis == "x" else "x")
+                       for (axis, at), pixels in sides.items()}
+        self._frame = None, None
+
+    def _image(self, pixels, across, down):
+        """The pixels, made smaller first if there is less room than that.
+
+        The painter looks only at the nearest pixels, which would make edges flicker.
+        """
+        height, width = pixels.shape[:2]
+        size = min(width, self._across[across]), min(height, self._across[down])
+        if size != (width, height):
+            pixels = cv2.resize(np.ascontiguousarray(pixels), size, interpolation=cv2.INTER_AREA)
+        return image_of(pixels)
+
+    def get(self, axis, at):
+        width, height = self._size
+        if axis != "t":
+            start, end = self.window.start, self.window.frame(self.window.layers)
+            return (self._sides[axis, int(at)],
+                    QRectF(start, 0, end - start, height if axis == "x" else width))
+        if self._frame[0] != at:
+            pixels = self._film.get_frame(int(at))
+            if pixels is not None or self._frame[1] is None:
+                self._frame = at, None if pixels is None else self._image(pixels, "x", "y")
+        return self._frame[1], QRectF(0, 0, width, height)
+
+    def close(self):
+        self._film.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
+# -- the drawing ------------------------------------------------------------------------------
+
+def _legend_places(entries, width):
+    """Where each entry goes, in rows that fit into *width*, and how high they all are."""
+    if not entries:
+        return [], 0
+    metrics = QFontMetricsF(style.small(12))
+    places, x, y = [], _LEGEND_MARGIN, 6
+    for _, meaning in entries:
+        wide = min(26 + metrics.horizontalAdvance(meaning) + 18, width - 2 * _LEGEND_MARGIN)
+        if x > _LEGEND_MARGIN and x + wide > width - _LEGEND_MARGIN:
+            x, y = _LEGEND_MARGIN, y + _LEGEND_ROW
+        places.append(QRectF(x, y, wide, _LEGEND_ROW))
+        x += wide
+    return places, y + _LEGEND_ROW + _LEGEND_MARGIN - 4
+
+
+def legend_height(entries, width):
+    return _legend_places(entries, width)[1]
+
+
+def _draw_legend(painter, entries, width, top, inks):
+    painter.setFont(style.small(12))
+    metrics = painter.fontMetrics()
+    for (color, meaning), place in zip(entries, _legend_places(entries, width)[0]):
+        place = place.translated(0, top)
+        painter.fillRect(QRectF(place.x(), place.center().y() - 2, 18, 4), style.color_of(color))
+        painter.setPen(inks.ink)
+        room = place.adjusted(26, 0, 0, 0)
+        painter.drawText(room, Qt.AlignVCenter | Qt.AlignLeft,
+                         metrics.elidedText(meaning, Qt.ElideRight, int(room.width())))
+
+
+def draw(view, pixels, times, pictures, entries=()):
+    """An image of *pixels* (width, height), and what was drawn in it.
+
+    The sheet takes the upper part, the legend the rest.  *times*: how large a pixel of
+    the screen becomes.
+    """
+    image = QImage(*pixels, QImage.Format_ARGB32_Premultiplied)
+    if image.isNull():
+        raise LabError("There isn't enough memory for a picture of this size")
+    image.fill(view.ground.color or Qt.transparent)
+    sheet = view.sheet or QRectF(0, 0, *view.size)
+    with QPainter(image) as painter:
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.TextAntialiasing)
+        painter.scale(times, times)
+        painter.translate(-sheet.topLeft())
+        painter.setClipRect(sheet)
+        drawing = VolumeDrawing(view.scene, view.block(), sheet, view.ground.inks)
+        drawing.draw(painter, pictures)
+        painter.setClipping(False)
+        painter.translate(sheet.topLeft())
+        _draw_legend(painter, entries, sheet.width(), sheet.height(), view.ground.inks)
+    return image, drawing
+
+
+def still(view, times):
+    """``(view, pixels, legend entries)`` of the whole figure, cut to what is on it."""
+    view, entries = replace(view, sheet=view.needed()), view.legend_entries()
+    width = view.sheet.width()
+    pixels = (round(width * times),
+              round((view.sheet.height() + legend_height(entries, width)) * times))
+    return view, tuple(max(1, side) for side in pixels), entries
+
+
+def draw_still(view, times, pictures):
+    view, pixels, entries = still(view, times)
+    return draw(view, pixels, times, pictures, entries)
+
+
+# -- saving -----------------------------------------------------------------------------------
+
+def describe(scene):
+    """What a picture shows, for its file."""
+    source, (start, end) = scene.source, scene.span
+    return (f"{source.title}, frames {start} to {end - 1} "
+            f"({clock(start, source.fps)} to {clock(end, source.fps)})")
+
+
+def save_still(path, folder, name, view, times, progress=lambda done, total: None):
+    """Save the view of the film at *path* as a PNG and return its name."""
+    with SharpPictures(path, view, [view.look], times, progress) as pictures:
+        image, _ = draw_still(view, times, pictures)
+    dots = round(_DOTS_PER_INCH * times / 0.0254)
+    image.setDotsPerMeterX(dots)
+    image.setDotsPerMeterY(dots)
+    image.setText("Description", describe(view.scene))
+    image.setText("Software", f"{APP_NAME} {APP_VERSION}")
+    target = free_name(os.path.join(folder, name + ".png"))
+    if not image.save(target, "PNG"):
+        if os.path.exists(target):
+            os.remove(target)
+        raise LabError("The picture can't be written. Is there room on the disk?")
+    return target
+
+
+@dataclass(frozen=True)
+class Move:
+    """What moves in a video: the shown frame, the camera, or both."""
+
+    camera: str = STILL
+    scan: bool = True
+    length: float = 10.0                # seconds
+    fps: int = 25
+
+    @property
+    def count(self):
+        return max(1, round(self.length * self.fps))
+
+    def look(self, look, share):
+        """From where one looks after this share of the time, 0 to 1."""
+        if self.camera == TURN:
+            return replace(look, yaw=look.yaw + 360 * share)
+        if self.camera == SWING:
+            return replace(look, yaw=look.yaw + _SWING * math.sin(2 * math.pi * share))
+        if self.camera == STILL:
+            return look
+        yaw, pitch = VIEWS[self.camera.partition("“")[2].rstrip("”")]
+        share = share * share * (3 - 2 * share)             # begins and ends softly
+        turn = (yaw - look.yaw + 180) % 360 - 180
+        return replace(look, yaw=look.yaw + turn * share,
+                       pitch=look.pitch + (pitch - look.pitch) * share,
+                       zoom=look.zoom * (1 / look.zoom) ** share,
+                       shift=tuple(side * (1 - share) for side in look.shift))
+
+    def at(self, view, number):
+        """The view in the picture with this number."""
+        last = max(1, self.count - 1)
+        # A turn ends one step before its beginning, so that it can be played in a loop
+        around = self.camera in (TURN, SWING)
+        look = self.look(view.look, number / (self.count if around else last))
+        scene = view.scene
+        if self.scan:
+            start, end = scene.span
+            frame = start + round((end - 1 - start) * number / last)
+            scene = replace(scene, place=(frame, *scene.place[1:]))
+        return replace(view, scene=scene, look=look)
+
+    def looks(self, view):
+        return [self.at(view, number).look for number in range(self.count)]
+
+
+def fitted(view, move, pixels):
+    """``(view, times, legend entries)`` for a video of exactly this many *pixels*.
+
+    The sheet has room for everything that is on it at any time of the move.
+    """
+    entries, count = view.legend_entries(), min(move.count, _MOST_LOOKS)
+    numbers = {round(index * (move.count - 1) / max(1, count - 1)) for index in range(count)}
+    if move.camera == STILL:
+        numbers = {0}
+    needed = QRectF()
+    for number in sorted(numbers):
+        needed = needed.united(move.at(view, number).needed())
+    wide = needed.width()
+    for _ in range(3):                  # a wider sheet can need fewer rows for the legend
+        times = min(pixels[0] / wide,
+                    pixels[1] / (needed.height() + legend_height(entries, wide)))
+        wide = pixels[0] / times
+    size = pixels[0] / times, pixels[1] / times - legend_height(entries, wide)
+    middle = needed.center()
+    sheet = QRectF(middle.x() - size[0] / 2, middle.y() - size[1] / 2, *size)
+    return replace(view, sheet=sheet), times, entries
+
+
+def pixels_of(image, transparent):
+    """The rows of an image as the recorder wants them."""
+    kind, channels = ((QImage.Format_RGBA8888, 4) if transparent else (QImage.Format_RGB888, 3))
+    image = image.convertToFormat(kind)
+    rows = np.frombuffer(image.constBits(), np.uint8).reshape(
+        image.height(), image.bytesPerLine())
+    return rows[:, :image.width() * channels].reshape(
+        image.height(), image.width(), channels).copy()
+
+
+def save_video(path, folder, name, view, move, pixels, kind=MP4,
+               progress=lambda done, total: None):
+    """Draw every picture of a move and save them as a video; returns its name."""
+    transparent = is_transparent(kind)
+    pixels = even(pixels)
+    view, times, entries = fitted(view, move, pixels)
+    window = view.scene.span[1] - view.scene.span[0]
+    reading = min(window, _MOST_LAYERS)                     # about as many as will be read
+    total = reading + move.count
+
+    def read(done, count):
+        progress(round(reading * done / count), total)
+    with SharpPictures(path, view, move.looks(view), times, read) as pictures:
+        ending = {MP4: ".mp4", PRORES: ".mov"}.get(kind, "")
+        recorder = VideoRecorder(os.path.join(folder, name + ending), pixels, move.fps, kind)
+        try:
+            for number in range(move.count):
+                progress(reading + number, total)
+                image, _ = draw(move.at(view, number), pixels, times, pictures, entries)
+                recorder.add(pixels_of(image, transparent))
+            return recorder.finish()
+        except BaseException:
+            recorder.cancel()
+            raise

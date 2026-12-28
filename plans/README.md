@@ -31,7 +31,7 @@ handed to an agent that has never seen this project.
 | [014](014-lab-data-model.md) | Lab foundation, data model and project file | P1 | L | MED | 009 | DONE |
 | [015](015-shots-and-features.md) | Shot list, film statistics and image features over time | P1 | L | MED | 014 | DONE |
 | [016](016-lab-workspace.md) | The Lab tab, linked views, tools and timeline | P1 | XL (split into 016a-016d) | HIGH | 012, 014, 015 | DONE, screen check pending |
-| [017](017-lab-charts-and-data.md) | Lab charts, data matrix, figures and reload | P1 | L | MED | 015, 016 | TODO |
+| [017](017-lab-charts-and-data.md) | Lab charts, data matrix, figures and reload | P1 | L | MED | 015, 016 | DONE, user check of one package and one graph pending |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 

@@ -1,15 +1,19 @@
 """The worked example of plans/LAB_DESIGN.md in the real window, with mouse and keys only."""
 
+import csv
+
 import numpy as np
 import pytest
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 
+from lab import package
 from models.video_source import VideoSource
 from tests.conftest import run_interface, wait
 from tests.lab.conftest import write_film
 from tests.lab_ui.conftest import scenes, settle
+from ui.lab.export_dialog import PACKAGE
 
 
 @pytest.fixture
@@ -163,3 +167,16 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     assert counts == {name: len(getattr(session.project, name)) for name in counts}
     assert lab.pages.currentIndex() == 2 and lab.sections.what.currentData() == theme.id
     assert all(session.file_of(source_id) for source_id in session.project.sources)
+
+    # 10. The research package, and its matrix as a spreadsheet would read it
+    lab.export(PACKAGE)
+    monkeypatch.setattr(type(lab.dialog), "ask_for_folder", lambda _: str(tmp_path))
+    lab.dialog.accept()
+    wait(lambda: lab.notice.isVisible() and "Saved" in lab.notice.words.text(), 60)
+    folder, = [entry for entry in tmp_path.iterdir() if (entry / "README.txt").exists()]
+    assert not package.personal_paths(str(folder))
+    table, = folder.rglob("matrix.csv")
+    with open(table, encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == counts["shots"]
+    assert list(folder.rglob("*.kvlab")) and list(folder.rglob("*.svg"))

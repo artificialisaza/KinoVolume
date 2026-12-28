@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 015.
+> Read this first. Last checked against the code: 2026-12-28, plan 017.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
@@ -195,6 +195,16 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   (`Playback.correct_cuts`).
 - Values in `view_state` come from a file: restore them in guarded parts.
 - The theme's stylesheet sets font sizes, so `setFont` does nothing on tables.
+- `ui/lab/volume_drawing.py` draws the 3D view from a plain `Scene`, for the screen and for
+  files. `ui/lab/figure.py` saves pictures and videos with it, in the background, and reads
+  the planes from the film in full size. The scale bar must keep the length of the time map.
+- Charts: `lab/charts.py` prepares numbers, `lab/figures.py` draws with matplotlib. Import
+  `figures` only when needed (0.5 s). A saved chart holds its settings, never a picture.
+- `lab/package.py` writes files: never over an existing one, nothing left if cancelled, no
+  path of a computer. `lab/imports.py` shows a preview first; a missing row deletes nothing.
+- `LabSession.exports` is a second queue, so files don't wait for a long analysis. Work there
+  gets `package.snapshot(project)`, because the project may change meanwhile.
+- A new measure, statistic or chart needs its page in `lab/methods.py`.
 - `tests/lab_ui/test_worked_example.py` is the acceptance test of the Lab.
 
 ## Threads and the interface

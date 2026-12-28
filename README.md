@@ -68,8 +68,9 @@ The current build includes:
 - Rings
 - Slit-tear
 - Chroma key, edge detection, and AI segmentation inside Cuboid Fill
+- [The Lab](#the-lab), for finding shots, labelling, measuring and comparing films
 
-To do: The app also includes previous/next hard-cut helpers in the frame scrubber. Full shot-detection batch generation is not yet finished.
+To do: generating a volume for every shot of a film in one go.
 
 ## At a glance
 
@@ -611,6 +612,30 @@ There are two ways, both in the 3D toolbar. Videos are saved in the `Captures` f
 
 The thin frame in the view is what the video will show. Files can be MP4 (H.264, opens in QuickTime), numbered PNGs, or PNGs with a transparent background. If `ffmpeg` is already on your computer, ProRes 4444 with transparency is offered too; the app doesn't include it.
 
+## The Lab
+
+The Lab is a third tab beside Mask Selection and the previews. It is for studying films: find the shots, label sections, measure, compare several films and publish the numbers. When you open it, it offers to take in the film and the result you were working on; "Add…" brings in other films.
+
+**Look.** One stretch of film is shown as a frame, two slices through time and a 3D volume. All share one crosshair: click anywhere and the others follow. The timeline below holds shots, your tracks and your groups.
+
+**Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: on a five-minute stretch of *Night of the Living Dead* about 97 of 100 found cuts were right and about 95 of 100 real ones were found, but that is one film. Cuts you correct or confirm survive a new analysis.
+
+**Label and measure.** Make tracks with your own words and give each a colour and a key. Measure points, lines, angles, regions, time spans and the speed of a movement. A group collects similar sections of several films, highlights them everywhere and shows them side by side at the same time scale.
+
+**Compare.** Tables and nine linked charts, from shot lengths to a matrix of all measures. Clicking a bar or a point opens that shot. "What the numbers mean…" in the Project menu gives the formula, the limits and the source of each one.
+
+**Take it with you**, all in the Project menu:
+
+| Command | What you get |
+| --- | --- |
+| Export charts… | SVG and PDF with real text, or PNG at 300 or 600 dpi |
+| Export tables… | CSV, TSV or JSON. A blank cell means "not known", never 0 |
+| Export the 3D view… | A picture up to 4 times as large as on screen, with scale bar, names and legend, or a video in which the frame travels or the camera moves |
+| Export a research package… | One folder with the project, all tables, charts, codebook and program versions, without films and without paths of your computer |
+| Import tables or shot lists… | Lab tables that you changed in a spreadsheet, shot lists of other programs, and EDL files. You see what will change first |
+
+A project is one `.kvlab` file. It stores where films are only in the settings of your computer; if a film was moved, "Find…" links it again. Your notes are part of a package, so read them once more before you publish.
+
 ## Output folder structure
 
 By default, the app saves into a timestamped subfolder inside your selected output directory:
@@ -727,8 +752,8 @@ Like most GPL software, KinoVolume is distributed without warranty. Third-party 
 
 ## Current limitations
 
-- Full shot-detection batch generation is not complete yet.
-- The frame scrubber does include previous/next hard-cut search, but there is no finished scene-list workflow for batch exports.
+- The Lab finds the shots of a film, but volumes can't be generated for all of them in one go yet.
+- Shot detection finds hard cuts and fades to black. Dissolves, wipes and fades to white have to be marked by hand.
 - AI segmentation depends on ONNX Runtime and downloaded model files.
 - Signed distribution requires a valid Apple Developer identity and notarization credentials on the build machine.
 

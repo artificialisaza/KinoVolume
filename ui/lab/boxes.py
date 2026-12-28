@@ -6,6 +6,7 @@ Positions are places in the film: ``(frame, x, y)``.
 """
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
@@ -18,6 +19,23 @@ VIEWS = {"Angle": (35.0, 24.0), "Front (x, y)": (0.0, 0.0), "Side (time, y)": (9
 _ZOOM = 0.2, 40.0
 _FLAT = 0.02                    # a plane seen this much from its edge is left out
 _NEXT = {"t": ("x", "y"), "x": ("t", "y"), "y": ("t", "x")}
+
+
+@dataclass(frozen=True)
+class Look:
+    """From where one looks, as plain data."""
+
+    yaw: float
+    pitch: float
+    zoom: float = 1.0
+    shift: tuple = (0.0, 0.0)
+
+    def axes(self):
+        """Where right, up and away in the block point: rows of (right, up, away) on screen."""
+        a, b = math.radians(self.yaw), math.radians(self.pitch)
+        return np.array([[math.cos(a), -math.sin(a) * math.sin(b), -math.sin(a) * math.cos(b)],
+                         [0.0, math.cos(b), -math.sin(b)],
+                         [math.sin(a), math.cos(a) * math.sin(b), math.cos(a) * math.cos(b)]])
 
 
 class BoxCamera(QObject):
@@ -63,12 +81,11 @@ class BoxCamera(QObject):
         self.shift = tuple(place + (old - place) * factor for old, place in zip(self.shift, at))
         self.changed.emit()
 
+    def look(self):
+        return Look(self.yaw, self.pitch, self.zoom, self.shift)
+
     def axes(self):
-        """Where right, up and away in the block point: rows of (right, up, away) on screen."""
-        a, b = math.radians(self.yaw), math.radians(self.pitch)
-        return np.array([[math.cos(a), -math.sin(a) * math.sin(b), -math.sin(a) * math.cos(b)],
-                         [0.0, math.cos(b), -math.sin(b)],
-                         [math.sin(a), math.cos(a) * math.sin(b), math.cos(a) * math.cos(b)]])
+        return Look(self.yaw, self.pitch).axes()
 
 
 class Block:
@@ -98,6 +115,10 @@ class Block:
 
     def place(self, frame, x, y):
         return QPointF(*self.places([(frame, x, y)])[0])
+
+    def length(self, axis):
+        """How long the block is on the screen when one looks at it from the side."""
+        return self.size["xyt".index(axis)] * self._scale
 
     def is_away(self, axis):
         """Whether going along an axis leads away from the viewer."""
