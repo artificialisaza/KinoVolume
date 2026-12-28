@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 013.
+> Read this first. Last checked against the code: 2026-12-28, plan 014.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
@@ -64,6 +64,10 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/record_panel.py` | records the view live |
 | `ui/preview/captions.py` | title, credit, timecode, time ruler and fades, drawn on a picture |
 | `ui/preview/moves_panel.py`, `safe_frame.py`, `ui/widgets/move_timeline.py` | the strip for camera moves, and the frame of the video |
+| `lab/model.py`, `lab/history.py` | the research data: frozen items; every change with undo |
+| `lab/store.py` | `.kvlab` files: whole or not at all, backups, autosave, migrations |
+| `lab/units.py`, `lab/measure.py` | frames to time with exact fractions; the measurements |
+| `lab/tables.py`, `lab/films.py` | tables, matrix and CSV; recognising a film and finding its file |
 | `ui/locate_video.py` | asks for a missing film |
 | `ui/widgets/view_panels.py` | the Views, Spin and Cut open panels |
 | `ui/preview/frame_strip.py` | the strip that chooses whole frames for the orthogonal view |
@@ -155,6 +159,19 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   is only the fallback. It works in the packaged app (checked with PyInstaller 6.21).
 - Read the window with `read_window`. Three channels take the graphics card about four
   times as long as four.
+
+## The Lab
+
+- `lab/` knows nothing of Qt, VTK or `ui`. Widgets show and collect; every number comes
+  from here. `plans/LAB_DESIGN.md` has the words and the unit rules.
+- Change a project only through `History`; never put something into its dictionaries.
+- Spans are half-open. The app's In and Out marks include the last frame: add 1.
+- Changing the format needs a new `VERSION`, a function in `MIGRATIONS` and a new golden
+  file. Changing a formula raises the number in its method name.
+- `lab.units.timecode` counts like editing software. The timeline's own `timecode` follows
+  the clock, so at 23.976 and 29.97 fps the two differ by 3.6 s per hour.
+- Uneven frame rates show only when reading frames in a row, never after a jump.
+- Paths of films stay in the settings of this computer (`lab_films`), never in the file.
 
 ## Threads and the interface
 

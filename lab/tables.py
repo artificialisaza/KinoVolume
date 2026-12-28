@@ -1,0 +1,377 @@
+"""Plain tables of a project, and CSV files that spreadsheets and R read alike.
+
+Units are in the names of the columns.  Blank means "not known", never zero.
+"""
+
+import csv
+import io
+import math
+import os
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+
+import numpy as np
+
+from lab import LabError
+from lab.measure import covered, common
+from lab.units import percent, seconds, timecode
+
+# Free text of the researcher: a spreadsheet must not run it as a formula
+_FREE_TEXT = ("label", "note")
+_FORMULA = re.compile(r"'*[=+@-]")
+
+_FILM = ("source_id", "film_title")
+_SPAN = ("start_frame", "end_frame", "start_s", "end_s", "duration_s",
+         "start_timecode", "end_timecode")
+
+OBSERVATIONS = (
+    "item_id", "type", *_FILM, "track", "category", *_SPAN, "measure", "value", "unit",
+    "uncertainty", "method", "x", "y", "width", "height", "label", "note", "tags",
+    "created", "modified")
+SHOTS = ("shot_id", *_FILM, "number", *_SPAN, "transition", "origin", "confidence",
+         "label", "note", "tags")
+THEMES = ("theme_id", "theme", "code", "color", "member", "member_type", "item_id", *_FILM,
+          *_SPAN, "share_of_film_percent", "label", "note")
+FILMS = ("source_id", "film_title", "file_name", "director", "year", "archive", "fps",
+         "frame_count", "duration_s", "width_px", "height_px", "pixel_aspect",
+         "times_are_approximate", "fingerprint", "note")
+
+
+@dataclass
+class Table:
+    """Rows in a fixed order of columns."""
+
+    name: str
+    columns: tuple
+    rows: list                     # each as long as columns
+
+    @classmethod
+    def of(cls, name, columns, records):
+        return cls(name, tuple(columns),
+                   [[record.get(column) for column in columns] for record in records])
+
+    def records(self):
+        return [dict(zip(self.columns, row)) for row in self.rows]
+
+    def column(self, name):
+        index = self.columns.index(name)
+        return [row[index] for row in self.rows]
+
+
+# -- the tables ---------------------------------------------------------------------
+
+
+def _film(source):
+    return {"source_id": source.id, "film_title": source.title}
+
+
+def _span(start, end, source):
+    fps = source.fps
+    return {"start_frame": start, "end_frame": end, "start_s": seconds(start, fps),
+            "end_s": seconds(end, fps), "duration_s": seconds(end - start, fps),
+            "start_timecode": timecode(start, fps), "end_timecode": timecode(end, fps)}
+
+
+def _common(item):
+    return {"label": item.label, "note": item.note, "tags": "; ".join(item.tags),
+            "created": item.created, "modified": item.modified}
+
+
+def _by_film(project, *names):
+    """Items with their film, film by film and in order of time."""
+    for source in project.sources.values():
+        items = [item for name in names for item in project.in_source(name, source.id)]
+        for item in sorted(items, key=lambda item: (item.start, item.end)):
+            yield source, item
+
+
+def observations(project):
+    """One row per value: a section has one row, a measurement one for each result.
+
+    Rows with the same ``item_id`` belong together.
+    """
+    records = []
+    for source, item in _by_film(project, "annotations", "measurements"):
+        base = {"item_id": item.id, **_film(source), **_span(item.start, item.end, source),
+                **_common(item)}
+        if hasattr(item, "track"):
+            category = project.categories.get(item.category)
+            records.append({**base, "type": "annotation",
+                            "track": project.tracks[item.track].name,
+                            "category": category.name if category else None})
+            continue
+        shape = item.geometry
+        base |= {"type": item.kind, "method": item.method,
+                 **{name: shape.get(name) for name in ("x", "y", "width", "height")}}
+        records.append({**base, "measure": item.kind, "value": item.value, "unit": item.unit,
+                        "uncertainty": item.uncertainty})
+        for name, (value, unit, uncertainty) in item.more.items():
+            records.append({**base, "measure": f"{item.kind}.{name}", "value": value,
+                            "unit": unit, "uncertainty": uncertainty})
+    return Table.of("observations", OBSERVATIONS, records)
+
+
+def films(project):
+    return Table.of("films", FILMS, [
+        {"source_id": s.id, "film_title": s.title, "file_name": s.name, "director": s.director,
+         "year": s.year, "archive": s.archive, "fps": float(s.fps),
+         "frame_count": s.frame_count, "duration_s": seconds(s.frame_count, s.fps),
+         "width_px": s.width, "height_px": s.height, "pixel_aspect": float(s.pixel_aspect),
+         "times_are_approximate": s.variable_rate, "fingerprint": s.fingerprint,
+         "note": s.note} for s in project.sources.values()])
+
+
+def shots(project, features=None):
+    """One row per shot, with the mean of each feature.  *features*: see :func:`matrix`."""
+    names = _feature_names(features)
+    records, numbers = [], defaultdict(int)
+    for source, shot in _by_film(project, "shots"):
+        numbers[source.id] += 1
+        records.append({
+            "shot_id": shot.id, **_film(source), "number": numbers[source.id],
+            **_span(shot.start, shot.end, source), "transition": shot.transition,
+            "origin": shot.origin, "confidence": shot.confidence, **_common(shot),
+            **_means(features, names, source.id, shot.start, shot.end)})
+    return Table.of("shots", (*SHOTS, *names), records)
+
+
+def themes(project):
+    """One row for each section of each theme, across all films."""
+    records = []
+    for group in project.groups.values():
+        for number, member in enumerate(group.members, 1):
+            source = project.sources[member.source]
+            start, end = project.span_of(member)
+            item = project.find(member.ref) if member.ref else None
+            records.append({
+                "theme_id": group.id, "theme": group.name, "code": group.code,
+                "color": group.color, "member": number, "member_type": member.type,
+                "item_id": member.ref or None, **_film(source), **_span(start, end, source),
+                "share_of_film_percent": percent(end - start, source.frame_count),
+                "label": item.label if item else "", "note": item.note if item else ""})
+    return Table.of("themes", THEMES, records)
+
+
+def timeseries(project, features, step=1):
+    """One row per *step* frames of each film, one column per feature (its mean)."""
+    if step < 1:
+        raise LabError("A time step is at least one frame")
+    names = _feature_names(features)
+    records = []
+    for source in project.sources.values():
+        if source.id not in (features or {}):
+            continue
+        columns = [_binned(features[source.id].get(name), source.frame_count, step)
+                   for name in names]
+        for number, values in enumerate(zip(*columns)):
+            start = number * step
+            records.append({
+                **_film(source), "frame": start, "time_s": seconds(start, source.fps),
+                **dict(zip(names, values))})
+    return Table.of("timeseries", (*_FILM, "frame", "time_s", *names), records)
+
+
+def _binned(values, count, step):
+    """The mean of every *step* values, None where nothing is known."""
+    padded = np.full(-(-count // step) * step, np.nan)
+    if values is not None:
+        padded[:min(count, len(values))] = values[:count]
+    bins = padded.reshape(-1, step)
+    known = ~np.isnan(bins)
+    number = known.sum(axis=1)
+    total = np.where(known, bins, 0.0).sum(axis=1)
+    return [float(t / n) if n else None for t, n in zip(total, number)]
+
+
+# -- matrix -------------------------------------------------------------------------
+
+
+def matrix(project, unit="shot", features=None, yes_no=False, sources=None):
+    """One row per unit of analysis, one column per feature, category and theme.
+
+    *unit* is "shot", the id of a track (one row for each of its sections) or a
+    number of seconds.  *features* is source id -> name -> one value per frame, with
+    NaN where there is none.
+
+    A cell of a category is the share of the unit that it covers, 0 to 1, or with
+    *yes_no* whether it occurs.  It stays blank if the track has nothing in the
+    whole unit: nobody has coded it.  A theme is blank in films where it has no
+    section at all.
+    """
+    names = _feature_names(features)
+    coded = _category_spans(project)
+    themed = _theme_spans(project)
+    columns = [*names, *(name for _, name, _ in coded), *(name for name, _ in themed)]
+    records = []
+    for source in project.sources.values():
+        if sources is not None and source.id not in sources:
+            continue
+        for number, (item_id, start, end) in enumerate(_units(project, source, unit), 1):
+            record = {"unit_id": item_id, **_film(source), "number": number,
+                      "start_s": seconds(start, source.fps),
+                      "duration_s": seconds(end - start, source.fps),
+                      **_means(features, names, source.id, start, end)}
+            here = [(start, end)]
+            for track_spans, name, spans in coded:
+                if _share(track_spans.get(source.id, ()), here) > 0:
+                    record[name] = _cell(_share(spans.get(source.id, ()), here), yes_no)
+            for name, spans in themed:
+                if source.id in spans:
+                    record[name] = _cell(_share(spans[source.id], here), yes_no)
+            records.append(record)
+    return Table.of("matrix", ("unit_id", *_FILM, "number", "start_s", "duration_s", *columns),
+                    records)
+
+
+def _units(project, source, unit):
+    if unit == "shot":
+        return [(shot.id, shot.start, shot.end) for shot in project.in_source("shots", source.id)]
+    if unit in project.tracks:
+        return [(item.id, item.start, item.end)
+                for item in project.in_source("annotations", source.id) if item.track == unit]
+    if isinstance(unit, (int, float)) and unit > 0:
+        result, number, start = [], 1, 0
+        while start < source.frame_count:
+            # From the start each time, so that rounding doesn't add up
+            end = max(start + 1, min(source.frame_count, round(number * unit * source.fps)))
+            result.append((f"{source.id}:{number}", start, end))
+            start, number = end, number + 1
+        return result
+    raise LabError(f"“{unit}” can't be a row of the matrix")
+
+
+def _category_spans(project):
+    """For each category: spans of its whole track and its own, by film."""
+    result, taken = [], set()
+    for track in project.tracks.values():
+        whole, single = defaultdict(list), defaultdict(lambda: defaultdict(list))
+        for item in project.annotations.values():
+            if item.track == track.id and item.category:
+                whole[item.source].append((item.start, item.end))
+                single[item.category][item.source].append((item.start, item.end))
+        for category in track.categories:
+            name = _unique(f"{track.name}={project.categories[category].name}", taken)
+            result.append((whole, name, single[category]))
+    return result
+
+
+def _theme_spans(project):
+    result, taken = [], set()
+    for group in project.groups.values():
+        spans = defaultdict(list)
+        for member in group.members:
+            spans[member.source].append(project.span_of(member))
+        result.append((_unique(f"theme={group.name}", taken), spans))
+    return result
+
+
+def _unique(name, taken):
+    """Two themes may have the same name, two columns not."""
+    number, result = 1, name
+    while result in taken:
+        number += 1
+        result = f"{name} ({number})"
+    taken.add(result)
+    return result
+
+
+def _share(spans, unit):
+    return covered(common(spans, unit)) / covered(unit)
+
+
+def _cell(share, yes_no):
+    return share > 0 if yes_no else share
+
+
+def _feature_names(features):
+    names = []
+    for series in (features or {}).values():
+        names += [name for name in series if name not in names]
+    return names
+
+
+def _means(features, names, source_id, start, end):
+    series = (features or {}).get(source_id, {})
+    return {name: _mean(series.get(name), start, end) for name in names}
+
+
+def _mean(values, start, end):
+    """Of the known values.  Every frame lasts equally long, so this weighs by time."""
+    if values is None:
+        return None
+    part = np.asarray(values[start:end], dtype=np.float64)
+    part = part[~np.isnan(part)]
+    return float(part.mean()) if len(part) else None
+
+
+# -- CSV ----------------------------------------------------------------------------
+
+
+def to_csv(table, delimiter=","):
+    """The table as text; numbers are written in full."""
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=delimiter, lineterminator="\r\n")
+    writer.writerow(table.columns)
+    free = [column in _FREE_TEXT for column in table.columns]
+    for row in table.rows:
+        writer.writerow([_text(value, is_free) for value, is_free in zip(row, free)])
+    return out.getvalue()
+
+
+def write_csv(table, path, delimiter=","):
+    """UTF-8 with a mark at the start, without which Excel spoils accents."""
+    partial = path + ".partial"
+    try:
+        with open(partial, "w", encoding="utf-8-sig", newline="") as file:
+            file.write(to_csv(table, delimiter))
+        os.replace(partial, path)
+    except OSError as error:
+        raise LabError(f"The table can't be saved: {error.strerror or error}") from None
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+
+
+def _text(value, free):
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return ""
+    if isinstance(value, (bool, np.bool_)):
+        return "yes" if value else "no"
+    if isinstance(value, (float, np.floating)):
+        return repr(float(value))
+    text = str(value)
+    return "'" + text if free and _FORMULA.match(text) else text
+
+
+def read_csv(path, delimiter=None):
+    """A table from a CSV or TSV file.  Every cell is text; blank ones are None."""
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as file:
+            text = file.read()
+    except UnicodeDecodeError:          # from an older spreadsheet
+        with open(path, encoding="cp1252", errors="replace", newline="") as file:
+            text = file.read()
+    except OSError as error:
+        raise LabError(f"The table can't be opened: {error.strerror or error}") from None
+    if delimiter is None:
+        first = text.split("\n", 1)[0]
+        delimiter = max(",;\t", key=first.count)
+    rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    if not rows:
+        raise LabError("The table is empty")
+    columns = tuple(rows[0])
+    free = [column in _FREE_TEXT for column in columns]
+    result = []
+    for row in rows[1:]:
+        if not any(row):
+            continue
+        row += [""] * (len(columns) - len(row))
+        result.append([_untext(value, is_free) for value, is_free in zip(row, free)])
+    return Table(os.path.splitext(os.path.basename(path))[0], columns, result)
+
+
+def _untext(text, free):
+    if free and text.startswith("'") and _FORMULA.match(text):
+        text = text[1:]
+    return text or None
