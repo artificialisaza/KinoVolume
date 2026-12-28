@@ -155,4 +155,4 @@ def preview3d(fake_interactor):
     from ui.preview.preview_3d import Preview3D
     widget = Preview3D()
     yield widget
-    widget.plotter.close()
+    widget.close()  # also stops its timers

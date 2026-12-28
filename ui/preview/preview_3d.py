@@ -7,25 +7,35 @@ import numpy as np
 from PIL import Image
 import pyvista as pv
 from pyvistaqt import QtInteractor
+from vtkmodules.vtkRenderingCore import vtkCellPicker
 
 from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider, QVBoxLayout,
-    QWidget,
+    QApplication, QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider,
+    QVBoxLayout, QWidget,
 )
 
 from config import FILL_TEXTURE_BUDGET, PREVIEW_TEXTURE_MAX
 from export.fill_scene import layout_from_settings, list_frames
 from models.time_map import TimeMap
+from ui.preview import camera_math
+from ui.preview.camera_controller import CameraController
+from ui.preview.clipping import Clipping
 from ui.preview.fill_volume import FillVolume
 from ui.preview.frame_planes import FramePlanes, picture_limit
 from ui.preview.frame_strip import FrameStrip
+from ui.preview.navigation import Navigation, NavigationSettings
+from ui.preview.playback import TYPING_WIDGETS
 from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
 from ui.widgets.fill_sliders import FillSliders
 from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
+from ui.widgets.view_panels import (
+    VIEW_BUTTONS, ClipPanel, SpinPanel, ViewsPanel, panel_style,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +58,18 @@ _EXPORT_TIPS = {
     "fill": "Save these planes, with this spacing and orientation, as a 3D file",
     "orthogonal": "Save the two slices and the frames shown here as a 3D file",
 }
+
+_ZOOM_STEP = 1.3       # of the zoom buttons and keys
+
+_NAVIGATION_HELP = (
+    ("Turn", "Drag, or scroll with two fingers"),
+    ("Move", "Shift + drag or scroll, or drag with the middle button"),
+    ("Zoom", "Pinch, mouse wheel, or drag with the right button"),
+    ("Tilt", "⌘ + drag (Ctrl on other systems)"),
+    ("Centre", "Double-click a point of the volume"),
+    ("Views", "1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom"),
+    ("", "0 three-quarter, F fit, P parallel"),
+)
 
 _SLIDER_MS = 16        # the fill sliders redraw at most this often
 _LOADED_MS = 100       # newly loaded planes are shown in batches
@@ -150,36 +172,50 @@ class Preview3D(QWidget):
         self._toolbar.set_pan_visible(False)       # VTK handles 3D pan natively
         self._toolbar.set_info_visible(True)       # show navigation help button
         self._toolbar.set_view3d_visible(True)     # straighten / invert / reset
-        self._toolbar.zoom_in_clicked.connect(self._do_zoom_in)
-        self._toolbar.zoom_out_clicked.connect(self._do_zoom_out)
+        self._toolbar.zoom_in_clicked.connect(lambda: self.camera.zoom_by(_ZOOM_STEP))
+        self._toolbar.zoom_out_clicked.connect(lambda: self.camera.zoom_by(1 / _ZOOM_STEP))
         self._toolbar.bg_color_changed.connect(self._set_bg_color)
         self._toolbar.capture_clicked.connect(self._capture)
         self._toolbar.info_clicked.connect(self._show_info_popup)
-        self._toolbar.straighten_clicked.connect(self._straighten_view)
+        self._toolbar.straighten_clicked.connect(self._straighten)
         self._toolbar.invert_time_clicked.connect(self._invert_time)
-        self._toolbar.reset_view_clicked.connect(self._reset_camera)
+        self._toolbar.reset_view_clicked.connect(lambda: self.show_view("home"))
         self._toolbar.wireframe_clicked.connect(self._toggle_wireframe)
-        self._toolbar.auto_rotate_clicked.connect(self._toggle_auto_rotate)
-        self._toolbar.clip_plane_clicked.connect(self._toggle_clip_plane)
+        self._toolbar.views_toggled.connect(self._show_views_panel)
+        self._toolbar.spin_toggled.connect(self.set_spinning)
+        self._toolbar.clip_toggled.connect(self.set_clipping)
         self._scene_id = None
         self._time_inverted = False
         self._wireframe_on = False
-        self._auto_rotate_on = False
-        self._clip_plane_on = False
+
+        # --- Camera: only this controller moves it ---
+        self.camera = CameraController(
+            self._camera_pose, self._place_camera, self._draw, parent=self)
+        settings = NavigationSettings()
+        self.navigation = Navigation(
+            self.plotter.interactor, self.camera, settings, parent=self)
+        self.navigation.picked.connect(self._centre_on_pixel)
+        self._clipping = Clipping()
+
+        # --- Panels on the left, opened from the toolbar ---
+        self._views_panel = ViewsPanel(settings, self)
+        self._views_panel.view_chosen.connect(self.show_view)
+        self._views_panel.parallel_changed.connect(self.camera.set_parallel)
+        self._views_panel.closed.connect(lambda: self._show_views_panel(False))
+        self._spin_panel = SpinPanel(self.camera, self)
+        self._spin_panel.closed.connect(lambda: self.set_spinning(False))
+        self._clip_panel = ClipPanel(self._clipping, self._looking_along, self)
+        self._clip_panel.changed.connect(self._draw_clipped)
+        self._clip_panel.closed.connect(lambda: self.set_clipping(False))
+        self._panels = (self._views_panel, self._spin_panel, self._clip_panel)
+        for panel in self._panels:
+            panel.installEventFilter(self)
+        self._add_shortcuts()
 
         # --- Floating overlay container (bottom-right) ---
         self._overlay = FloatingPanel(self, over_3d=True)
         self._overlay.setObjectName("preview3dOverlay")
-        self._overlay.setStyleSheet(
-            "#preview3dOverlay QLabel { background: transparent; color: #ccc; font-size: 11px; }"
-            "#preview3dOverlay QSlider { background: transparent; }"
-            "#preview3dOverlay QSlider::groove:horizontal { height: 4px; background: #444; border-radius: 2px; }"
-            "#preview3dOverlay QSlider::handle:horizontal { background: #703030; width: 10px; margin: -4px 0; border-radius: 5px; }"
-            "#preview3dOverlay QSlider::sub-page:horizontal { background: #703030; border-radius: 2px; }"
-            "#preview3dOverlay QComboBox { background: #323232; font-size: 11px; border: 1px solid #555; padding: 2px 4px; }"
-            "#preview3dOverlay QSpinBox { background: #323232; font-size: 11px; border: 1px solid #555; padding: 2px 4px; }"
-            "#preview3dOverlay QPushButton { background: #323232; font-size: 11px; border: 1px solid #555; padding: 2px 6px; }"
-        )
+        self._overlay.setStyleSheet(panel_style("preview3dOverlay"))
         overlay_layout = QVBoxLayout(self._overlay)
         overlay_layout.setContentsMargins(8, 6, 8, 6)
         overlay_layout.setSpacing(4)
@@ -355,17 +391,6 @@ class Preview3D(QWidget):
         self._frame_list = []  # survives a redraw of the same scene
         self._frames_timer = self._single_shot(_SLIDER_MS, self._draw_frames)
 
-        # Re-sort the fill planes when the camera orbits past the stack so the
-        # back-to-front order stays correct during interaction.  Harmless in
-        # every other preview mode (the callback no-ops when not in fill mode).
-        for _evt in ("InteractionEvent", "EndInteractionEvent"):
-            try:
-                self.plotter.iren.add_observer(_evt, self._on_camera_interaction)
-            except Exception:
-                pass
-
-
-
         # State for re-rendering at different quality levels / full-quality capture
         self._current_max_tex = PREVIEW_TEXTURE_MAX
         self._last_display_call = None   # (method_name, args, kwargs)
@@ -393,7 +418,19 @@ class Preview3D(QWidget):
                 or watched is self.frame_strip and event.type() in (
                     QEvent.Show, QEvent.Hide, QEvent.Resize)):
             self._position_overlay()
+        elif watched in self._panels and event.type() == QEvent.LayoutRequest:
+            self._position_panels()
         return super().eventFilter(watched, event)
+
+    def _position_panels(self):
+        """Stack the open panels in the top left corner."""
+        y = 10
+        for panel in self._panels:
+            if not panel.isHidden():
+                panel.adjustSize()
+                panel.move(10, y)
+                panel.raise_()
+                y += panel.height() + 8
 
     def _position_overlay(self):
         self._overlay.adjustSize()
@@ -435,14 +472,6 @@ class Preview3D(QWidget):
                 self._quality_combo.blockSignals(False)
                 self._current_max_tex = _QUALITY_PRESETS[preset]
                 return
-
-    def _do_zoom_in(self):
-        self.plotter.camera.zoom(1.3)
-        self.plotter.render()
-
-    def _do_zoom_out(self):
-        self.plotter.camera.zoom(1 / 1.3)
-        self.plotter.render()
 
     def _set_bg_color(self, color):
         """Change the 3D plotter background colour.  ``None`` = interface default."""
@@ -487,11 +516,11 @@ class Preview3D(QWidget):
         if self._scene_kind == "fill":
             self._show_fill_layout()
             return
-        saved_cam = self.plotter.camera_position
+        pose = self.camera.goal()
         saved_opacity = self._opacity_slider.value()
         method_name, args, kwargs = self._last_display_call
         getattr(self, method_name)(*args, **kwargs)
-        self.plotter.camera_position = saved_cam
+        self.camera.jump(pose)
         self._opacity_slider.setValue(saved_opacity)
 
     # ------------------------------------------------------------------
@@ -623,11 +652,10 @@ class Preview3D(QWidget):
         )
         label = QLabel(
             "<b>3D Navigation</b><br><br>"
-            "<b>Rotate:</b>&nbsp;&nbsp; Left-click + drag<br>"
-            "<b>Pan:</b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Shift + left-click drag,<br>"
-            "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;or middle-click + drag<br>"
-            "<b>Zoom:</b>&nbsp;&nbsp;&nbsp;&nbsp; Scroll wheel<br>"
-            "<b>Reset:</b>&nbsp;&nbsp;&nbsp;&nbsp; \u2018Reset Camera\u2019 button",
+            "<table cellspacing='4'>"
+            + "".join(f"<tr><td><b>{what}</b></td><td>{how}</td></tr>"
+                      for what, how in _NAVIGATION_HELP)
+            + "</table>",
             popup,
         )
         label.setContentsMargins(10, 8, 10, 8)
@@ -656,10 +684,9 @@ class Preview3D(QWidget):
         self._scene_id = scene
         self._time_inverted = False
         self._wireframe_on = False
-        if self._auto_rotate_on:
-            self._toggle_auto_rotate()
-        if self._clip_plane_on:
-            self._toggle_clip_plane()
+        self.set_spinning(False)
+        self.set_clipping(False)
+        self._clipping.reset()
         self._frame_list = []
         self._frames_slider.setValue(100)
         # A quality change must not redraw the scene we are leaving.
@@ -681,6 +708,7 @@ class Preview3D(QWidget):
         self.plotter.clear()
         self._mesh_actors.clear()
         self._largest_texture = None
+        self.navigation.enabled = True
         self._scene_kind = kind
         for row in (self._fill_row, self._blend_row):
             row.setVisible(kind == "fill")
@@ -695,7 +723,8 @@ class Preview3D(QWidget):
     def _finish_scene(self):
         """Common last step of every ``display_*`` method."""
         self._update_quality_note()
-        self._reset_camera()
+        self._place_home()
+        self._toolbar.set_clip_enabled(True)
         if self._wireframe_on or self._scene_kind == "fill":
             self._apply_wireframe()  # fill planes may be kept from another scene
         self._apply_opacity()
@@ -831,10 +860,8 @@ class Preview3D(QWidget):
         self._fill.set_layout(layout)
         if old is not None and old[2] != layout.depth:
             # The same view of a volume whose centre has moved.
-            position, focus, up = self.plotter.camera_position
-            shift = np.array([0.0, 0.0, (layout.depth - old[2]) / 2])
-            self.plotter.camera_position = [
-                tuple(position + shift), tuple(focus + shift), up]
+            self.camera.set_dims(self._dims)
+            self.camera.shift((0.0, 0.0, (layout.depth - old[2]) / 2))
         self._update_loading_row()
         if render:
             self.plotter.reset_camera_clipping_range()
@@ -844,6 +871,7 @@ class Preview3D(QWidget):
     def _on_plane_added(self, actor):
         if self._wireframe_on:
             actor.GetProperty().SetRepresentationToWireframe()
+        self._clipping.apply([actor], self._dims)
 
     def _on_planes_loaded(self):
         if not self._loaded_timer.isActive():
@@ -877,48 +905,122 @@ class Preview3D(QWidget):
             self._fill.resume_loading()
         self._update_loading_row()
 
-    def _reset_camera(self):
-        """Set camera to 3/4 view showing front, top, and right faces."""
+    # ------------------------------------------------------------------
+    # Camera
+    # ------------------------------------------------------------------
+
+    def _camera_pose(self):
+        camera = self.plotter.camera
+        return camera_math.CameraPose(
+            camera.GetPosition(), camera.GetFocalPoint(), camera.GetViewUp(),
+            camera.GetViewAngle(), bool(camera.GetParallelProjection()))
+
+    def _place_camera(self, pose):
+        """Set the real camera.  Only :attr:`camera` calls this."""
+        camera = self.plotter.camera
+        camera.SetPosition(pose.position)
+        camera.SetFocalPoint(pose.focal)
+        camera.SetViewUp(pose.up)
+        camera.SetViewAngle(pose.view_angle)
+        camera.SetParallelProjection(pose.parallel)
+        camera.SetParallelScale(pose.parallel_scale)
+        self.plotter.renderer.camera_set = True
+        self.plotter.reset_camera_clipping_range()
+        self._update_fill_plane_order(render=False)
+        self._views_panel.show_parallel(pose.parallel)
+
+    def _draw(self):
+        self.plotter.render()
+
+    def _place_home(self):
+        """Put a new scene in the three-quarter view, without drawing."""
         if self._dims is None:
             return
-        W, H, D = self._dims
-        cx, cy, cz = W / 2, H / 2, D / 2
-        diag = np.sqrt(W**2 + H**2 + D**2)
-        cam_pos = (cx + diag * 0.7, cy + diag * 0.5, cz - diag * 1.2)
-        self.plotter.camera_position = [cam_pos, (cx, cy, cz), (0, 1, 0)]
-        self.plotter.reset_camera_clipping_range()
+        self.camera.set_dims(self._dims)
+        self.camera.jump(camera_math.home(self._dims), draw=False)
         self._position_overlay()
 
-    def _straighten_view(self):
-        """Snap the camera to the nearest axis-aligned orientation.
+    def _aspect(self):
+        view = self.plotter.interactor
+        return view.width() / max(1, view.height())
 
-        Preserves the current distance from the focal point but rotates
-        the viewpoint so the object appears upright and aligned —
-        like pressing "north-up" on a GPS map.
-        """
-        if self._dims is None:
-            return
-        cam_pos, focal, up = self.plotter.camera_position
-        cam_pos = np.array(cam_pos, dtype=float)
-        focal = np.array(focal, dtype=float)
-        direction = cam_pos - focal
-        dist = np.linalg.norm(direction)
-        if dist < 1e-6:
-            return
+    def show_view(self, name):
+        """Go to a view of ``VIEW_BUTTONS``."""
+        if self._dims is not None:
+            self.camera.view(name, self._aspect())
 
-        # Normalise and snap to nearest axis
-        normed = direction / dist
-        # Find the dominant axis
-        abs_dir = np.abs(normed)
-        axis = int(np.argmax(abs_dir))
-        snapped = np.zeros(3)
-        snapped[axis] = np.sign(normed[axis]) * 1.0
+    def _straighten(self):
+        if self._dims is not None:
+            self.camera.straighten()
 
-        new_cam = focal + snapped * dist
-        self.plotter.camera_position = [
-            tuple(new_cam), tuple(focal), (0, 1, 0),
-        ]
+    def _looking_along(self):
+        """The direction from the viewer into the volume."""
+        return -self.camera.pose().axes()[2]
+
+    def _centre_on_pixel(self, x, y):
+        """Look at what is under this pixel of the 3D widget."""
+        view = self.plotter.interactor
+        width, height = self.plotter.render_window.GetSize()
+        picker = vtkCellPicker()
+        picker.SetTolerance(0.0005)
+        if picker.Pick(x * width / max(1, view.width()),
+                       height - y * height / max(1, view.height()),
+                       0, self.plotter.renderer):
+            self.camera.centre_on(picker.GetPickPosition())
+
+    def _add_shortcuts(self):
+        """Keys that work in the whole window while this view is on screen."""
+        actions = {key: lambda n=name: self.show_view(n)
+                   for name, (_, key) in VIEW_BUTTONS.items()}
+        actions["P"] = lambda: self.camera.set_parallel(
+            not self.camera.goal().parallel)
+        for key in "+", "=":
+            actions[key] = lambda: self.camera.zoom_by(_ZOOM_STEP)
+        actions["-"] = lambda: self.camera.zoom_by(1 / _ZOOM_STEP)
+        for key, action in actions.items():
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.activated.connect(lambda act=action: self._on_key(act))
+
+    @staticmethod
+    def _on_key(action):
+        if not isinstance(QApplication.focusWidget(), TYPING_WIDGETS):
+            action()
+
+    def _show_views_panel(self, visible):
+        self._views_panel.setVisible(visible)
+        self._toolbar.show_views(visible)
+        self._position_panels()
+
+    def set_spinning(self, spinning):
+        """Start or stop spinning, with its panel."""
+        spinning = spinning and self._dims is not None
+        self._spin_panel.setVisible(spinning)
+        self._toolbar.show_spin(spinning)
+        self.camera.set_spinning(spinning)
+        self._position_panels()
+
+    def set_clipping(self, on):
+        """Cut the volume open or close it again, with its panel."""
+        before = self._clip_panel.isHidden()
+        self._clipping.on = on = on and self._dims is not None
+        if on:
+            self._clip_panel.refresh()
+        self._clip_panel.setVisible(on)
+        self._toolbar.show_clip(on)
+        self._position_panels()
+        if before == on:
+            self._draw_clipped()
+
+    def _apply_clipping(self):
+        self._clipping.apply(
+            self._mesh_actors + self._fill.actors(hidden=True)
+            + list(self._frames.actors().values()),
+            self._dims)
+
+    def _draw_clipped(self):
+        self._apply_clipping()
         self.plotter.reset_camera_clipping_range()
+        self._draw()
 
     def _invert_time(self):
         """Flip the volume horizontally (mirror X) to invert time direction."""
@@ -944,71 +1046,6 @@ class Preview3D(QWidget):
             else:
                 prop.SetRepresentationToSurface()
         self._frames.set_wireframe(self._wireframe_on)
-
-    def _toggle_auto_rotate(self):
-        """Start or stop a slow turntable rotation."""
-        self._auto_rotate_on = not self._auto_rotate_on
-        if self._auto_rotate_on:
-            if not hasattr(self, "_rotate_timer"):
-                self._rotate_timer = QTimer(self)
-                self._rotate_timer.setInterval(30)  # ~33 fps
-                self._rotate_timer.timeout.connect(self._auto_rotate_step)
-            self._rotate_timer.start()
-        else:
-            if hasattr(self, "_rotate_timer"):
-                self._rotate_timer.stop()
-
-    def _auto_rotate_step(self):
-        """Rotate the camera around the focal point in a turntable orbit."""
-        try:
-            import math
-            cam = self.plotter.camera
-            fp = list(cam.focal_point)
-            pos = list(cam.position)
-            # Compute horizontal offset from focal point
-            dx = pos[0] - fp[0]
-            dz = pos[2] - fp[2]
-            radius = math.sqrt(dx * dx + dz * dz)
-            if radius < 1e-6:
-                return
-            angle = math.atan2(dz, dx) + math.radians(1)
-            cam.position = (
-                fp[0] + radius * math.cos(angle),
-                pos[1],
-                fp[2] + radius * math.sin(angle),
-            )
-            cam.focal_point = fp
-            cam.up = (0, 1, 0)
-            self.plotter.render()
-        except Exception:
-            if hasattr(self, "_rotate_timer"):
-                self._rotate_timer.stop()
-            self._auto_rotate_on = False
-
-    def _toggle_clip_plane(self):
-        """Toggle an interactive clipping plane widget on/off."""
-        self._clip_plane_on = not self._clip_plane_on
-        if self._clip_plane_on:
-            if self._dims is None:
-                self._clip_plane_on = False
-                return
-            W, H, D = self._dims
-            origin = (W / 2, H / 2, D / 2)
-            normal = (0, 0, 1)
-            try:
-                self.plotter.add_clip_plane_widget(
-                    normal=normal,
-                    origin=origin,
-                    interaction_event="always",
-                    normal_rotation=True,
-                )
-            except Exception:
-                self._clip_plane_on = False
-        else:
-            try:
-                self.plotter.clear_plane_widgets()
-            except Exception:
-                pass
 
     def _on_opacity_changed(self, value):
         """Apply opacity from slider to all tracked mesh actors."""
@@ -1120,6 +1157,7 @@ class Preview3D(QWidget):
         for actor, opacity in zip(self._mesh_actors, opacities):
             actor.GetProperty().SetOpacity(opacity)
         self._frames.set_opacity(self._frames_slider.value() / 100.0)
+        self._apply_clipping()  # late planes and changed sizes come through here
         if self._frames.actors():
             opacities = opacities + [self._frames_slider.value() / 100.0]
         min_opacity = min(opacities, default=1.0)
@@ -1139,15 +1177,6 @@ class Preview3D(QWidget):
         self._update_fill_plane_order(render=False)
         self.plotter.render()
 
-
-    def _on_camera_interaction(self, *args):
-        """Re-sort the fill planes when the camera orbits past the volume.
-
-        Bound to the interactor's InteractionEvent / EndInteractionEvent.  It is
-        a cheap no-op except on the rare frame where the camera crosses the
-        stack's mid-plane and the back-to-front order actually flips.
-        """
-        self._update_fill_plane_order(render=True)
 
     def _update_fill_plane_order(self, render=True):
         """Sort the cuboid-fill frame planes back-to-front for the camera.
@@ -1433,7 +1462,7 @@ class Preview3D(QWidget):
         # Y is flipped: frame y=0 is top, 3D y=H is top
         hy = H - float(ortho_pos)
         # The horizontal plane is an XZ-plane face.  The default camera set in
-        # _reset_camera() has a negative-X right-vector, so XZ faces appear
+        # camera_math.home() has a negative-X right-vector, so XZ faces appear
         # horizontally mirrored on screen.  Mirror the texture on X to undo
         # this — the same correction already applied to the display frames
         # (see FramePlanes) and to "Horizontal" masks in display_slitscan_planar.
@@ -1758,7 +1787,10 @@ class Preview3D(QWidget):
                 shape_opacity=0,
             )
 
-        self._reset_camera()
+        self._place_home()
+        self.navigation.enabled = False  # the spheres need VTK's own handling
+        self._toolbar.set_clip_enabled(False)
+        self.plotter.render()
 
     def _on_mask_sphere_moved(self, point_idx, new_center):
         """Handle a sphere widget being dragged in the 3D mask selector."""
@@ -2031,6 +2063,7 @@ class Preview3D(QWidget):
         self._finish_scene()
 
     def close(self):
+        self.camera.stop()
         self._fill.close()
         self.plotter.close()
         super().close()

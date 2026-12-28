@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 010.
+> Read this first. Last checked against the code: 2026-12-28, plan 011.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
@@ -50,6 +50,11 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/main_window.py` | connects everything; most branching by mode |
 | `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
 | `ui/preview/fill_volume.py` | the Fill planes: one kept actor per frame, background reading, memory budget |
+| `ui/preview/camera_math.py` | camera poses and moves; plain numbers, no Qt or VTK |
+| `ui/preview/camera_controller.py` | the only thing that moves the 3D camera: smoothing, views, spin |
+| `ui/preview/navigation.py` | mouse, wheel and trackpad over the 3D view; nothing reaches VTK |
+| `ui/preview/clipping.py` | cutting the 3D view open with planes on the mappers |
+| `ui/widgets/view_panels.py` | the Views, Spin and Cut open panels |
 | `ui/preview/frame_strip.py` | the strip that chooses whole frames for the orthogonal view |
 | `ui/preview/frame_planes.py` | those frames as planes; outline and number until the picture is there |
 | `ui/preview/orthogonal_frames.py` | joins strip, decoder, cache and view; the only place that knows all of them |
@@ -107,12 +112,26 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - `tests/test_export_matches_preview.py` and `tests/test_fill_export.py` compare rendered
   files with the preview. Run them after touching coordinates on either side.
 
+## Camera
+
+- Every camera change goes through `Preview3D.camera` (`CameraController`), or recorded
+  paths won't repeat. Never call `camera.zoom` or set VTK's camera elsewhere.
+- Movement comes from elapsed time, never from a count of ticks. The timer stops at rest.
+- Clipping is applied to every actor in `_apply_opacity`, and to Fill planes that load
+  late. A new actor that skips this stays whole.
+- `begin_scene` clears spin, clip, wireframe and inverted time; `_redraw` keeps the pose.
+
+## Threads and the interface
+
+A worker that often calls something that briefly releases Python's lock (a Qt signal is
+enough) can keep the interface from ever getting a turn. `ExportJob._report` limits its
+reports and sleeps 1 ms for this reason. Do the same in any new worker made of Python
+loops. The processors were measured (11 runs): longest wait 24 ms, so they're left alone.
+
 ## Known faults at this commit
 
-| Fault | Plan |
-|---|---|
-| Clip plane calls a PyVista method that doesn't exist; the error is hidden | 011 |
-| Zoom changes the lens angle; Reset doesn't restore it | 011 |
+- Slit-tear in 3D: curtains stand at x = px, so a line drawn on the left should appear
+  on the right, in preview and export. Seen in the code, not rendered; no plan covers it.
 
 The user reports a crash when typing frame numbers. It was **not** reproduced in 40
 random edits in the full window. Don't claim it's fixed without evidence. A crash log

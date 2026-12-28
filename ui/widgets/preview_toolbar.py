@@ -181,8 +181,9 @@ class PreviewToolbar(FloatingPanel):
     invert_time_clicked = Signal()
     reset_view_clicked = Signal()
     wireframe_clicked = Signal()
-    auto_rotate_clicked = Signal()
-    clip_plane_clicked = Signal()
+    views_toggled = Signal(bool)
+    spin_toggled = Signal(bool)
+    clip_toggled = Signal(bool)
 
     PAN_STEP = 30  # pixels per arrow click
 
@@ -202,6 +203,9 @@ class PreviewToolbar(FloatingPanel):
             "}"
             "QPushButton#previewToolbarBtn:hover {"
             "  background: rgba(80,80,80,180);"
+            "}"
+            "QPushButton#previewToolbarBtn:checked {"
+            "  background: #703030;"
             "}"
             "QPushButton#previewToolbarBtn:pressed {"
             "  background: rgba(100,100,100,220);"
@@ -314,7 +318,9 @@ class PreviewToolbar(FloatingPanel):
         info_row = QHBoxLayout(self._info_widget)
         info_row.setContentsMargins(0, 0, 0, 0)
         info_row.setSpacing(2)
+        self._views_btn = _IconBtn("views", "Views, projection and zoom speed")
         self._info_btn = _IconBtn("info", "How to navigate the 3D view")
+        info_row.addWidget(self._views_btn)
         info_row.addWidget(self._info_btn)
         self._info_widget.setVisible(False)
         body_layout.addWidget(self._info_widget)
@@ -341,11 +347,13 @@ class PreviewToolbar(FloatingPanel):
         extras_row.setContentsMargins(0, 0, 0, 0)
         extras_row.setSpacing(2)
         self._wireframe_btn = _IconBtn("wireframe", "Toggle wireframe / solid view")
-        self._auto_rotate_btn = _IconBtn("auto-rotate", "Toggle turntable auto-rotation")
-        self._clip_plane_btn = _IconBtn("clip-plane", "Toggle cross-section clipping plane")
+        self._auto_rotate_btn = _IconBtn("auto-rotate", "Spin the volume")
+        self._clip_plane_btn = _IconBtn("clip-plane", "Cut the volume open")
         extras_row.addWidget(self._wireframe_btn)
         extras_row.addWidget(self._auto_rotate_btn)
         extras_row.addWidget(self._clip_plane_btn)
+        for button in (self._views_btn, self._auto_rotate_btn, self._clip_plane_btn):
+            button.setCheckable(True)
         self._view3d_extras.setVisible(False)
         body_layout.addWidget(self._view3d_extras)
 
@@ -368,8 +376,10 @@ class PreviewToolbar(FloatingPanel):
         self._invert_time_btn.clicked.connect(self.invert_time_clicked)
         self._reset_view_btn.clicked.connect(self.reset_view_clicked)
         self._wireframe_btn.clicked.connect(self.wireframe_clicked)
-        self._auto_rotate_btn.clicked.connect(self.auto_rotate_clicked)
-        self._clip_plane_btn.clicked.connect(self.clip_plane_clicked)
+        # "clicked", so that the show_ methods below don't answer themselves
+        self._views_btn.clicked.connect(self.views_toggled)
+        self._auto_rotate_btn.clicked.connect(self.spin_toggled)
+        self._clip_plane_btn.clicked.connect(self.clip_toggled)
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -417,6 +427,18 @@ class PreviewToolbar(FloatingPanel):
         self._view3d_extras.setVisible(visible)
         self.adjustSize()
         self.reposition()
+
+    def show_views(self, on):
+        self._views_btn.setChecked(on)
+
+    def show_spin(self, on):
+        self._auto_rotate_btn.setChecked(on)
+
+    def show_clip(self, on):
+        self._clip_plane_btn.setChecked(on)
+
+    def set_clip_enabled(self, enabled):
+        self._clip_plane_btn.setEnabled(enabled)
 
     def reposition(self):
         """Anchor top-right of parent with 10 px margin."""

@@ -195,9 +195,9 @@ def test_a_new_scene_starts_clean(preview3d, make_frames):
     show_fill(preview3d, frames_dir, dims)
     preview3d._toggle_wireframe()
     preview3d._invert_time()
-    preview3d._toggle_auto_rotate()
+    preview3d.set_spinning(True)
     assert preview3d.begin_scene("b") is True
     show_fill(preview3d, frames_dir, dims)
     assert not _is_wireframe(preview3d)
-    assert not preview3d._time_inverted and not preview3d._auto_rotate_on
-    assert not preview3d._rotate_timer.isActive()
+    assert not preview3d._time_inverted and not preview3d.camera.is_spinning()
+    assert not preview3d.camera.is_moving()

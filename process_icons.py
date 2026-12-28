@@ -59,3 +59,13 @@ print("Done!")
 
 # Info icon
 tint_icon(f"{temp_dir}/info.png", "info.png")
+
+# Views icon: a cube in outline
+big = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+pen = ImageDraw.Draw(big)
+top, middle = [(64, 14), (108, 38), (64, 62), (20, 38)], (64, 62)
+for line in ([*top, top[0]], [(20, 38), (20, 88), (64, 114), (108, 88), (108, 38)],
+             [middle, (64, 114)]):
+    pen.line(line, fill=(224, 224, 224, 255), width=8, joint="curve")
+big.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "views.png"))
+print("  saved resources/icons/views.png")

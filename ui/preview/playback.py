@@ -19,7 +19,7 @@ from ui.widgets.transport_bar import SPEEDS
 logger = logging.getLogger(__name__)
 
 # Widgets that use letters, digits, arrows or Space themselves
-_TYPING_WIDGETS = (QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QMenu)
+TYPING_WIDGETS = (QAbstractSpinBox, QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QMenu)
 
 # Widgets that use only the arrows, Home and End
 _ARROW_WIDGETS = (QAbstractSlider, QAbstractItemView)
@@ -132,7 +132,7 @@ class Playback(QObject):
         """Leave the keys to boxes and menus while one of them has the focus."""
         focused = QApplication.focusWidget()
         usable = (self._active and self._path is not None and self._scrubber.isEnabled()
-                  and not isinstance(focused, _TYPING_WIDGETS))
+                  and not isinstance(focused, TYPING_WIDGETS))
         arrows = usable and not isinstance(focused, _ARROW_WIDGETS)
         for shortcut in self._shortcuts:
             key = shortcut.key()[0].key()

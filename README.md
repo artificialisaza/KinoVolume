@@ -547,6 +547,27 @@ PDF options:
 
 After a generation, the app automatically switches to the most relevant result preview for that mode.
 
+### Moving around in the 3D view
+
+| Input | What it does |
+| --- | --- |
+| Two-finger scroll, or left drag | Turn the volume |
+| Pinch, mouse wheel, or right drag | Zoom; pinch and wheel go towards the pointer |
+| Shift with scroll or drag, or middle drag | Move sideways |
+| ⌘ (Ctrl on Windows and Linux) + drag | Tilt |
+| ⌘ or Ctrl + two-finger scroll | Zoom |
+| Double-click | Centre on that point |
+| `1` `2` `3` `4` `5` `6` | Front, back, left, right, top, bottom |
+| `0`, `F` | Three-quarter view, fit to the window |
+| `P` | Parallel view on or off: sizes don't shrink with distance, useful when measuring by eye |
+| `+`, `-` | Zoom in and out |
+
+Three toolbar buttons open small panels:
+
+- **Views and navigation**: the views above, zoom speed, zoom direction, and "Two-finger scroll zooms" if you prefer that. These choices are remembered.
+- **Spin**: speed and direction (−180 to 180 degrees per second), axis, and Swing for turning back and forth. It shows how long one turn takes, which helps when planning a video. Holding the volume with the mouse pauses the spin.
+- **Cut open**: hides part of the volume along time, width, height, or the direction you look in. Slab keeps only a slice. It changes the view only: **exported files stay whole**.
+
 ## Output folder structure
 
 By default, the app saves into a timestamped subfolder inside your selected output directory:
