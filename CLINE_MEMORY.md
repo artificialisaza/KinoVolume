@@ -191,6 +191,18 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   planes have no shader property at all and nothing about rendering changes.
 - `VideoJob.run()` doesn't let Qt work: finish loading first in tests.
 
+## Shape of time
+
+- `export/time_shape.py` is the only place that knows where a frame stands: `placed(shape, …)`
+  gives centres and turns. View, GLB/OBJ, Blender and print all ask `FillLayout`; its `box` and
+  `length` are those of the bent volume. A straight one goes the old way and must stay identical.
+- Every kind is made of how much the line has turned at each part of it, so an amount of 0 is a
+  straight line and moves can go there step by step (`bend`, 0 to 1, times the amount).
+- `_TIGHTEST` keeps bends wider than half a picture. A tighter wish makes the line longer.
+- Positions along time are still `z` of the straight volume: scan, "Cut open" and keyframes don't
+  know about the shape. Only `placed(z)` turns them into places.
+- The planes of a cut have a turn *and* a distance; for Blender both are channels of the scene.
+
 ## Looks
 
 - `look.take(view)` and `look.put(view, look)` are the only way in and out. A new control of the

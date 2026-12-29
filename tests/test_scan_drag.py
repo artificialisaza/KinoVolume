@@ -43,7 +43,7 @@ def pixel(view, point):
 
 
 def handle(view):
-    return pixel(view, view.scan.marks.handle_point(view.scan._moving_z()))
+    return pixel(view, view.scan.handle_at(view.scan._moving_z()))
 
 
 def turned(view, yaw, pitch):
@@ -54,9 +54,9 @@ def turned(view, yaw, pitch):
 @pytest.mark.parametrize("yaw, pitch", [(0, 0), (-60, 20), (100, -40)])
 def test_a_drag_along_the_axis_crosses_the_volume(view, yaw, pitch):
     turned(view, yaw, pitch)
-    player, marks = view.scan.player, view.scan.marks
+    player = view.scan.player
     player.go_to(0)
-    start, end = (pixel(view, marks.handle_point(z)) for z in view.scan._z[[0, -1]])
+    start, end = (pixel(view, view.scan.handle_at(z)) for z in view.scan._z[[0, -1]])
     pose = view.camera.pose()
     mouse(view, QMouseEvent.MouseButtonPress, start)
     for part in np.linspace(0, 1, 9)[1:]:

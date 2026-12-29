@@ -7,8 +7,10 @@ It uses the example film that comes with KinoVolume.  Run it again when the wind
 different, and look at the pictures before you commit them.
 """
 
+import math
 import os
 import sys
+from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -19,10 +21,16 @@ from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
+from export.time_shape import KINDS, TimeShape
+from ui.preview import camera_math
 from utils.language import tr
 
 _DANCE = (0, 199)
 _TILE = 420, 300
+_FLAT = "Rings", "Slice", "Slit-scan", "Slit-tear"
+#: kind of line, how much, where to look from (turn, height)
+_SHAPES = (("arc", 270, 20, 40), ("twist", 180, 55, 15), ("stairs", 720, 30, 22),
+           ("snail", 720, 10, 55), ("wave", 55, 35, 45), ("path", 100, 30, 50))
 
 
 class OffScreen(pv.Plotter):
@@ -68,7 +76,7 @@ def tile(picture, name):
     wide, high = _TILE
     result = QImage(wide, high + 34, QImage.Format_RGB32)
     ground = picture.pixelColor(2, 2)
-    result.fill(ground if name in ("Cuboid", "Cylinder") else QColor("#1e1e1e"))
+    result.fill(ground if name not in _FLAT else QColor("#1e1e1e"))
     small = picture.scaled(wide - 24, high - 24, Qt.KeepAspectRatio, Qt.SmoothTransformation)
     painter = QPainter(result)
     painter.drawImage((wide - small.width()) // 2, 12 + (high - 24 - small.height()) // 2, small)
@@ -79,6 +87,40 @@ def tile(picture, name):
     painter.drawText(QRect(0, high - 4, wide, 30), Qt.AlignCenter, tr(name))
     painter.end()
     return result
+
+
+def page_of(tiles, name):
+    """Saves a page with three tiles in each row."""
+    wide, high = tiles[0].width(), tiles[0].height()
+    rows = math.ceil(len(tiles) / 3)
+    page = QImage(3 * wide + 20, rows * (high + 10) - 10, QImage.Format_RGB32)
+    page.fill(QColor("#101010"))
+    painter = QPainter(page)
+    for number, picture in enumerate(tiles):
+        painter.drawImage(number % 3 * (wide + 10), number // 3 * (high + 10), picture)
+    painter.end()
+    save(page, name)
+
+
+def shapes(app, view):
+    """The same volume along six lines of time."""
+    start, planes, tiles = view.camera.goal(), view.planes(), []
+    view.set_planes(_DANCE[1] - _DANCE[0] + 1, 1.0, True)
+    for kind, amount, turn, height in _SHAPES:
+        view.set_time_shape(replace(TimeShape.of(kind), amount=amount))
+        view.show_view("front")
+        run(app, 1)
+        view.camera.jump(camera_math.orbit(view.camera.goal(), turn, height))
+        view.show_view("fit")
+        run(app, 1)
+        view.camera.zoom_by(1.35)
+        run(app, 1)
+        tiles.append(tile(volume_image(view, 1000, 700), KINDS[kind].text))
+    page_of(tiles, "shapes")
+    view.set_time_shape(TimeShape())
+    view.set_planes(*planes)
+    view.camera.jump(start)
+    run(app, 1)
 
 
 def make(app, window, mode, settings=None):
@@ -96,7 +138,7 @@ def make(app, window, mode, settings=None):
 
 
 def main():
-    from ui.preview import camera_math, preview_3d
+    from ui.preview import preview_3d
     preview_3d.QtInteractor = OffScreen
     from processing.visible_parts import Show
     from ui.main_window import MainWindow
@@ -125,6 +167,7 @@ def main():
     save(whole_window(window).copy(QRect(
         window.preview_stack.mapTo(window, QPoint(0, 0)), window.preview_stack.size())), "volume")
     tiles.append(tile(volume_image(view, 1000, 700), "Cuboid"))
+    shapes(app, view)
     make(app, window, "Cylinder", {"cylinder_center_x": 240, "cylinder_center_y": 190,
                                    "cylinder_radius": 130})
     view.camera.jump(camera_math.orbit(view.camera.goal(), 50, 12))
@@ -140,14 +183,7 @@ def main():
         path = result.get(key) or next(value for value in result.values() if isinstance(
             value, str) and value.endswith((".png", ".tiff")))
         tiles.append(tile(QImage(path), mode))
-    wide, high = tiles[0].width(), tiles[0].height()
-    page = QImage(3 * wide + 20, 2 * high + 10, QImage.Format_RGB32)
-    page.fill(QColor("#101010"))
-    painter = QPainter(page)
-    for number, picture in enumerate(tiles):
-        painter.drawImage(number % 3 * (wide + 10), number // 3 * (high + 10), picture)
-    painter.end()
-    save(page, "modes")
+    page_of(tiles, "modes")
 
     scrubber = window.frame_scrubber
     make(app, window, "Cuboid", {"cuboid_fill_mode": "Fill"})

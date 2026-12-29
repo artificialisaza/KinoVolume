@@ -3,7 +3,8 @@
 Each frame gives an outline: what is cut out, or what "Show" leaves.  The outlines are
 stacked in time and the space between two of them is filled, so that a walk becomes one
 curved body and not a row of cards.  The body stands as the volume stands on screen: time
-goes away from the viewer, the picture is upright.  No Qt here.
+goes away from the viewer, the picture is upright.  If time is bent, the body is made on
+a straight line first and its surface is bent then.  No Qt here.
 
 Inside, all lengths are cells of a grid ``[time][height][width]`` with the height counted
 upwards, and the field holds how deep each cell lies inside the body (negative outside).
@@ -16,6 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from export.time_shape import STAIRS, TWIST
 from processing.visible_parts import Show, Strengths, cut_out
 from utils.language import tr
 
@@ -108,10 +110,15 @@ def suggested(paths, show):
     return show if (show is not None and show.on) or has_outlines(paths) else Show.of("moves")
 
 
+def can_stand(shape):
+    """Whether a floor can follow the line of time, which it can't if the line climbs."""
+    return shape.is_straight or not (shape.upwards or shape.kind in (TWIST, STAIRS))
+
+
 def fitting(layout, how):
     """*how* with cells large enough for the memory."""
     cells = 1.0
-    for side in (layout.width, layout.height, layout.depth):
+    for side in (layout.width, layout.height, layout.length):
         cells *= side * _scale(layout, how) / how.detail + 2 * _margin(how)
     if cells <= _MOST_CELLS:
         return how
@@ -120,7 +127,7 @@ def fitting(layout, how):
 
 def _scale(layout, how):
     """Millimetres for each pixel of the film."""
-    return how.size / max(layout.width, layout.height, layout.depth, 1e-9)
+    return how.size / max(*layout.box, 1e-9)
 
 
 def _margin(how):
@@ -135,6 +142,8 @@ def make(outlines, layout, how, progress=lambda done, total: None, colors=False)
     """
     if not outlines.paths or not layout.frame_indices:
         raise NothingSolid(tr("There are no frames."))
+    if not can_stand(layout.shape):
+        how = replace(how, stand=NOTHING)
     how = fitting(layout, how)
     scale, margin = _scale(layout, how), _margin(how)
     field = _field(outlines, layout, how, scale, progress)
@@ -149,13 +158,15 @@ def make(outlines, layout, how, progress=lambda done, total: None, colors=False)
     lift = 0
     if how.stand != NOTHING:
         field, lift = _on_floor(field, how)
+        _keep_inside(field, layout, margin)
     points, triangles = _surface(field)
     pieces = len(_pieces(field)[1])
     body_colors = None
     if colors:
         body_colors = _colors(points, triangles, outlines, layout, how, scale,
                               field if film is None else film, lift, progress)
-    # The grid is (width, height up, time away from the viewer).  On the plate of a printer
+    points = _bent(points, layout, how.detail / scale, margin, lift)
+    # These are (width, height up, time away from the viewer).  On the plate of a printer
     # the height is the third number: a turn, not a mirror.
     turned = np.column_stack((points[:, 0], -points[:, 2], points[:, 1])) * how.detail
     return Body(np.float32(turned - turned.min(axis=0)), triangles, pieces, left_out,
@@ -167,7 +178,7 @@ def make(outlines, layout, how, progress=lambda done, total: None, colors=False)
 def _field(outlines, layout, how, scale, progress):
     margin, cell = _margin(how), how.detail / scale     # cell: film pixels
     wide, high, deep = (max(1, round(side / cell))
-                        for side in (layout.width, layout.height, layout.depth))
+                        for side in (layout.width, layout.height, layout.length))
     field = np.full((deep + 2 * margin, high + 2 * margin, wide + 2 * margin), -float(_FAR),
                     np.float32)
     last, depths = len(outlines.paths) - 1, {}
@@ -202,7 +213,19 @@ def _field(outlines, layout, how, scale, progress):
     for side in (field[0], field[-1], field[:, 0], field[:, -1], field[:, :, 0],
                  field[:, :, -1]):
         np.minimum(side, -0.5, out=side)        # it must be closed
+    _keep_inside(field, layout, margin)
     return field
+
+
+def _keep_inside(field, layout, margin):
+    """Bent time has room for the pictures and no more: beyond, frames would meet."""
+    shape = layout.shape
+    if shape.is_straight or shape.kind == TWIST:
+        return
+    if shape.upwards:
+        field = field.swapaxes(1, 2)
+    np.minimum(field[:, :, :margin + 1], -0.5, out=field[:, :, :margin + 1])
+    np.minimum(field[:, :, -margin - 1:], -0.5, out=field[:, :, -margin - 1:])
 
 
 def _depth(outline, margin):
@@ -371,6 +394,19 @@ def _surface(field):
     if np.einsum("ij,ij->", a, np.cross(b, c)) < 0:
         triangles = triangles[:, ::-1]
     return points, triangles.copy()
+
+
+def _bent(points, layout, cell, margin, lift):
+    """Points of the grid where they are in the volume, in cells."""
+    if layout.shape.is_straight:
+        return points
+    x, y, z = ((points - (0, lift, 0) - margin + 0.5) * cell).T
+    layers = max(1, round(layout.length / cell))
+    z = z / (layers * cell)                 # part of the time; a little more at both ends
+    placed = layout.placed(z * layout.depth)
+    beyond = (z - np.clip(z, 0, 1)) * layout.length
+    return (placed.at(x - layout.width / 2, y - layout.height / 2)
+            + placed.turns[:, :, 2] * beyond[:, None]) / cell
 
 
 def _colors(points, triangles, outlines, layout, how, scale, film, lift, progress):

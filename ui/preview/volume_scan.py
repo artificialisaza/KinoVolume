@@ -10,12 +10,13 @@ from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication
 
+from export import time_shape
 from models.result import result_kind
 from ui.preview import camera_math, scan_model
 from ui.preview.captions import FilmPlace
 from ui.preview.frame_scrubber import timecode
 from ui.preview.playback import key_is_free
-from ui.preview.scan_drag import AxisDrag, is_inside
+from ui.preview.scan_drag import AxisDrag, LineDrag, is_inside
 from ui.preview.scan_film import FilmPart, ScanFilm
 from ui.preview.scan_marks import ScanMarks
 from ui.preview.scan_model import ScanLook, nearest_plane, scan_opacities
@@ -25,6 +26,7 @@ from utils.language import tr
 
 _HANDLE_REACH = 16   # pixels around the handle that still grab it
 _COVERS = 0.5        # planes more solid than this hide the frame behind them
+_LINE = 400          # points of a bent line of time
 
 
 class VolumeScan(QObject):
@@ -68,7 +70,7 @@ class VolumeScan(QObject):
         view.installEventFilter(self)
 
     def _forget_place(self):
-        self._dims = None
+        self._dims = None        # width and height of a frame, and the depth of a straight volume
         self._layout = None
         self._z = np.zeros(1)    # where each plane stands without a scan
         self._new_scene = True
@@ -123,9 +125,9 @@ class VolumeScan(QObject):
         """The travelling frame comes from the film, not from the volume."""
         return self._part is not None
 
-    def set_fill(self, layout, dims):
+    def set_fill(self, layout):
         """The planes of a Fill volume, now and after every change of theirs."""
-        self._layout, self._dims = layout, dims
+        self._layout, self._dims = layout, (layout.width, layout.height, layout.depth)
         self._z = np.asarray(layout.z, float)
         self._set_count(len(layout.z))
 
@@ -152,10 +154,15 @@ class VolumeScan(QObject):
             self.look.radius = max(2.0, (count - 1) / 6)
         self.look.radius = min(max(self.look.radius, 1.0), max(1.0, count - 1.0))
         if self.on:
-            self.marks.start(self._dims)
+            self._start_marks()
             self._film_frame = None
             self._place()
             self.shown.emit()  # the panel's sliders count planes
+
+    def _start_marks(self):
+        ends = [0.0, self._dims[2]]
+        self.marks.start(*self._dims[:2], self._placed(
+            ends if self._is_straight() else np.linspace(*ends, _LINE)))
 
     # --- on and off ------------------------------------------------------------------
 
@@ -163,7 +170,7 @@ class VolumeScan(QObject):
         if self.on or not self.is_available() or self._dims is None:
             return
         self.on = True
-        self.marks.start(self._dims)
+        self._start_marks()
         self._film_frame = None
         if self._part is not None:
             self._open_film()
@@ -234,12 +241,15 @@ class VolumeScan(QObject):
         return self._part is None and self._fill.show.on
 
     def halved(self):
-        """Actors of the planes that are cut in half."""
+        """The planes that are cut in half: actor -> ``(point, normal)`` of the cut."""
         cut = self.cut_planes()
         if cut is None:
-            return ()
-        frames = np.asarray(self._layout.frame_indices)[cut]
-        return set(self._fill.actors_of(frames.tolist()))
+            return {}
+        # Opens the side that the three-quarter view looks at
+        placed, frames = self.places(lifted=False), self._layout.frame_indices
+        return {actor: (placed.centres[plane], -placed.turns[plane, :, 0])
+                for plane in np.flatnonzero(cut)
+                for actor in self._fill.actors_of([frames[plane]])}
 
     def cut_planes(self):
         """Which planes are cut in half, as an array of bools, or None."""
@@ -254,6 +264,11 @@ class VolumeScan(QObject):
     def order(self):
         """For ``FillVolume.set_order``."""
         pose = self._camera.pose()
+        if not self._is_straight():
+            centres = self._placed(self._fanned() if self.on else self._z).centres
+            order = time_shape.far_to_near(centres, pose.position, -pose.axes()[2],
+                                           pose.parallel)
+            return tuple(self._layout.frame_indices[plane] for plane in order)
         if pose.parallel:
             return "desc" if pose.axes()[2][2] < 0 else "asc"
         z = self._fanned() if self.on else self._z
@@ -273,10 +288,10 @@ class VolumeScan(QObject):
         return [actor] if actor is not None else []
 
     def _is_first_in_front(self):
-        pose = self._camera.pose()
-        if pose.parallel:
-            return bool(pose.axes()[2][2] < 0)
-        return bool(pose.position[2] < self._moving_z())
+        pose, moving = self._camera.pose(), self._placed([self._moving_z()])
+        back = (pose.axes()[2] if pose.parallel
+                else np.subtract(pose.position, moving.centres[0]))
+        return bool(back @ moving.turns[0, :, 2] < 0)
 
     def show_handle(self, on):
         """Whether the rail and its handle are drawn.  Returns how it was."""
@@ -287,15 +302,36 @@ class VolumeScan(QObject):
 
     # --- placing ---------------------------------------------------------------------------
 
+    def _is_straight(self):
+        return self._layout is None or self._layout.shape.is_straight
+
+    def _placed(self, z):
+        """Where frames at *z* of the straight volume stand, as a ``Placed``."""
+        if self._layout is None:
+            return time_shape.straight(*self._dims[:2], z)
+        return self._layout.placed(z)
+
     def _fanned(self):
         return scan_model.fan(self._z, self.player.position, self.look.fan)
 
     def arrangement(self):
-        """Where the planes of a Fill volume stand: ``(x, z)``, an array for each."""
+        """Where the planes of a Fill volume stand: ``(x, z)``, an array for each.
+
+        That is on a straight line of time; :meth:`places` follows a bent one.
+        """
         if not self.on:
             return np.zeros(len(self._z)), self._z
         lift = scan_model.lift(len(self._z), self.player.position, self.look.lift)
         return lift * self._dims[0], self._fanned()
+
+    def places(self, lifted=True):
+        """Where the planes of a Fill volume really stand, as a ``Placed``."""
+        x, z = self.arrangement()
+        return self._placed(z).lifted(x) if lifted else self._placed(z)
+
+    def handle_at(self, z):
+        """Where the handle is while a frame at *z* travels."""
+        return self.marks.handle_point(self._placed([z]))
 
     def whole_plane(self):
         """The plane that shows everything although only parts are visible, or None."""
@@ -342,7 +378,7 @@ class VolumeScan(QObject):
             else:
                 z = self._z[self._film_frame - self._part.time_map.start]
             x = scan_model.lift(1, 0, look.lift)[0] * width
-        self.marks.place(x, z, handle, self.label())
+        self.marks.place(self._placed([z]).lifted([x]), self._placed([handle]), self.label())
         self.marks.show(look.outline, look.number, self._handle)
 
     def _choose_picture(self):
@@ -478,9 +514,20 @@ class VolumeScan(QObject):
         if point is None:
             return False
         self.player.pause()
-        self._drag = AxisDrag(self._camera.pose(), viewport, point, self._dims[2], x, y)
+        pose = self._camera.pose()
+        if self._is_straight():
+            self._drag = AxisDrag(pose, viewport, point, self._dims[2], x, y)
+        else:
+            self._drag = self._line_through(point, pose, viewport, x, y)
         self._light(True)
         return True
+
+    def _line_through(self, point, pose, viewport, x, y):
+        """A drag along the way that this point of the moving frame takes."""
+        here, z = self._moving_z(), np.linspace(0, self._dims[2], _LINE)
+        now = self._placed([here])
+        across, up = (point - now.centres[0]) @ now.turns[0][:, :2]
+        return LineDrag(pose, viewport, self._placed(z).at(across, up), z, here, x, y)
 
     def drag(self, x, y):
         if self._drag is not None:
@@ -504,24 +551,23 @@ class VolumeScan(QObject):
     def _grabbed_point(self, x, y, viewport):
         """The point of the volume that a press here would hold, or None."""
         pose = self._camera.pose()
-        z = self._moving_z()
-        handle = self.marks.handle_point(z)
+        moving = self._placed([self._moving_z()])
+        handle = self.handle_at(self._moving_z())
         pixels, away = camera_math.project(pose, handle, viewport)
         if away[0] > 0 and np.hypot(*(pixels[0] - (x, y))) <= _HANDLE_REACH:
             return handle
         if self._is_hidden():
             return None
         width, height = self._dims[:2]
-        left = 1.05 * self.look.lift * width
-        corners = np.array([[left, 0, z], [left + width, 0, z],
-                            [left + width, height, z], [left, height, z]])
+        corners = moving.lifted(1.05 * self.look.lift * width).corners(width, height)[0]
         pixels, away = camera_math.project(pose, corners, viewport)
         if away.min() <= 0 or not is_inside(x, y, pixels):
             return None
         start, direction = camera_math.ray(pose, x, y, viewport)
-        if abs(direction[2]) < 1e-9:
+        facing = moving.turns[0, :, 2]
+        if abs(direction @ facing) < 1e-9:
             return None
-        return start + direction * (z - start[2]) / direction[2]
+        return start + direction * ((moving.centres[0] - start) @ facing) / (direction @ facing)
 
     def _is_hidden(self):
         """Solid planes stand between the viewer and the moving frame."""

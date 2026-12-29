@@ -634,6 +634,26 @@ In a Cuboid Fill, **Show** (bottom right of the 3D view) chooses which parts of 
 
 This compares pictures; it doesn't know what a person is. Smoke, flicker, scratches and the edge of an unsteady old print count as movement too, and a very plain wall may hide a slow camera. For clean figures, generate with AI Segment.
 
+### Bending time
+
+In a Cuboid Fill, **Time** (below "Show") chooses the line along which the frames stand. "Straight" is the volume as always.
+
+| Time | The line | Bend |
+| --- | --- | --- |
+| Arc | Turns to one side, like the pages of an open book | up to 360°, a closed wheel |
+| Twist | Straight, but the frames turn around it like a corkscrew | up to 4 turns |
+| Spiral staircase | Goes round and climbs | up to 6 rounds |
+| Snail | Goes round and gets farther from the middle, where the film begins | up to 6 rounds |
+| Wave | Swings from side to side, 1 to 12 times | up to 90° |
+| Drawn line | Any line that you draw with the mouse | 0 to 100 % |
+
+- The **…** button has "Turn upwards", "The other way round", the number of waves and the sheet to draw on.
+- **Bends are never so tight that neighbouring frames cut through each other**; the line gets longer instead. "Spacing" makes it longer still, so there is more air between the frames. A drawn line that crosses itself does have frames that cut through each other.
+- The scan follows the line, and "Cut open" along time cuts along it too.
+- The camera move **Roll up** bends a straight volume into its shape. Each keyframe holds its own "Bend".
+- GLB, OBJ, Blender and 3D printing take the shape with them. A print that climbs or twists gets no floor; the program of the printer can add supports.
+- The shape is part of a look, and changes only the view.
+
 ### Scanning through a volume
 
 The scan button in the 3D toolbar sends one frame through the volume, a little like an MRI. Play it, or move it by hand: drag the frame, or the round handle beside the volume.

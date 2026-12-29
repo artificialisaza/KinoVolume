@@ -1,6 +1,7 @@
 """The dialog "Save for 3D printing": preview, facts, and the file at the end."""
 
 import os
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -10,6 +11,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialogButtonBox
 
 import ui.print_dialog
+from export.print_solid import NOTHING, SUPPORTS
+from export.time_shape import TimeShape
 from processing.visible_parts import Show
 from tests.conftest import finish_exports, run_interface, wait
 from tests.test_print_solid import COUNT, HIGH, WIDE, cut_out, layout, save
@@ -109,6 +112,15 @@ def test_the_choices(open_dialog, paths):
     dialog.solid.set_value(Show())
     _ready(dialog)
     assert "the finest that fit in memory" in dialog.about.text()
+
+
+def test_no_floor_for_time_that_climbs(open_dialog, paths):
+    ring = replace(layout(COUNT), shape=TimeShape("arc", 200.0))
+    dialog = open_dialog(paths, the_layout=ring)
+    assert dialog.stand.isEnabled() and dialog.how().stand == SUPPORTS
+    dialog = open_dialog(paths, the_layout=replace(ring, shape=TimeShape("twist", 200.0)))
+    assert not dialog.stand.isEnabled() and dialog.how().stand == NOTHING
+    assert "printer" in dialog.stand.toolTip()
 
 
 def test_closing_ends_the_thread_at_once(open_dialog, paths):

@@ -48,6 +48,7 @@ handed to an agent that has never seen this project.
 | [031](031-print.md) | The volume as a solid body for a 3D printer (STL, 3MF) | P2 | M | LOW | 027 | DONE, no real print yet |
 | [032](032-first-steps.md) | First steps with an example film, a guide to the whole app, better cuts in old films | P1 | M | LOW | 023, 025 | DONE |
 | [033](033-spanish.md) | Spanish interface and guides; no text is cut off, in both languages | P2 | L | MED | 032 | DONE |
+| [034](034-shape-of-time.md) | Time along an arc, a twist, a staircase, a snail, a wave or a drawn line | P2 | L | MED | 027, 028 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -124,7 +125,6 @@ Effort: S under half a session, M about one, L one to two, XL several.
 ## Later ideas (no plan yet)
 
 For artists:
-- Curved, twisted or spiral time axis; volumes that follow a drawn path.
 - Two films woven into one volume, or one film's motion shaping another.
 - Backgrounds with gradients, soft shadows, depth of field.
 - Sound: spin or scan following the film's loudness.

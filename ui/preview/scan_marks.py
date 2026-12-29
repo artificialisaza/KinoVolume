@@ -5,6 +5,7 @@ Nothing else may change these actors.  They come and go with the scan.
 
 import numpy as np
 import pyvista as pv
+from vtkmodules.vtkCommonTransforms import vtkTransform
 from vtkmodules.vtkRenderingCore import vtkBillboardTextActor3D
 
 _COLOR = "#e07050"
@@ -12,6 +13,7 @@ _HELD = "#ffffff"
 _LINES = {"outline": 2.5, "rail": 1.5}  # width in pixels
 _FONT = 18
 RAIL = 1.04   # the handle runs along the volume, this far out in picture widths
+_USUAL = 1.05  # the rail changes to another corner if it is so much longer there
 
 
 class ScanMarks:
@@ -27,19 +29,22 @@ class ScanMarks:
     def active(self):
         return bool(self._actors)
 
-    def start(self, dims):
-        """Add everything for a volume of this size, still at depth 0."""
+    def start(self, width, height, along):
+        """Add everything for pictures of this size.
+
+        *along* are places all along the line of time, an
+        :class:`~export.time_shape.Placed`; only its ends if the line is straight.
+        """
         self.clear()
-        width, height, depth = map(float, dims)
         corners = np.array([[0, 0, 0], [width, 0, 0], [width, height, 0], [0, height, 0]],
                            np.float32)
-        self._corner = width, height
-        self._rail = width * RAIL
+        self._size = width, height
+        self._handle, rail = _rail(along, width, height)
         self._add("outline", pv.PolyData(corners, lines=np.array([5, 0, 1, 2, 3, 0])))
-        self._add("rail", pv.PolyData(np.array([[self._rail, 0, 0], [self._rail, 0, depth]]),
-                                      lines=np.array([2, 0, 1])), opacity=0.6)
+        self._add("rail", pv.PolyData(rail, lines=np.array([len(rail), *range(len(rail))])),
+                  opacity=0.6)
         self._add("handle", pv.Sphere(
-            radius=0.022 * max(width, height), center=(self._rail, 0.0, 0.0),
+            radius=0.022 * max(width, height), center=(0.0, 0.0, 0.0),
             theta_resolution=24, phi_resolution=24))
         self._mesh = pv.PolyData(corners, np.array([4, 0, 1, 2, 3]))
         # Mirrored, because the camera looks from the side where +x is left
@@ -66,13 +71,19 @@ class ScanMarks:
             self._plotter.renderer.RemoveViewProp(self._number)
         self._actors, self._number, self._picture = {}, None, None
 
-    def place(self, x, z, handle_z, text):
-        """The frame stands at (*x*, *z*), the handle at *handle_z*."""
-        self._actors["outline"].SetPosition(x, 0.0, z)
-        self._actors["handle"].SetPosition(0.0, 0.0, handle_z)
-        if "film" in self._actors:
-            self._actors["film"].SetPosition(x, 0.0, z)
-        self._number.SetPosition(x + self._corner[0], self._corner[1], z)
+    def place(self, frame, moving, text):
+        """The frame stands at *frame*, the handle beside *moving*; each is a ``Placed``."""
+        transform = vtkTransform()
+        transform.SetMatrix(frame.matrices(*self._size)[0].ravel())
+        for name in ("outline", "film"):
+            if name in self._actors:
+                self._actors[name].SetPosition(transform.GetPosition())
+                self._actors[name].SetOrientation(transform.GetOrientation())
+        self._actors["handle"].SetPosition(self.handle_point(moving))
+        # On the other side than the handle, which may be up or down
+        width, height = self._size
+        corner = frame.at(width / 2, -height / 2 if self._handle[1] > 0 else height / 2)
+        self._number.SetPosition(corner[0])
         self._number.SetInput(text)
 
     def show(self, outline, number, handle):
@@ -107,8 +118,9 @@ class ScanMarks:
         for name in ("outline", "handle"):
             self._actors[name].GetProperty().SetColor(color)
 
-    def handle_point(self, z):
-        return np.array([self._rail, 0.0, z])
+    def handle_point(self, moving):
+        """Where the handle is for a frame at *moving*, a ``Placed``."""
+        return moving.at(*self._handle)[0]
 
     def show_picture(self, picture):
         """Put this film frame on the travelling plane."""
@@ -125,3 +137,16 @@ class ScanMarks:
 
     def film_actor(self):
         return self._actors.get("film")
+
+
+def _rail(along, width, height):
+    """``(place beside the middle of a frame, points)`` of the line for the handle.
+
+    Beside the lower edge, on the viewer's left, unless a bend leaves too little room there.
+    """
+    across = (RAIL - 0.5) * width
+    places = [(x, y) for y in (-height / 2, height / 2) for x in (across, -across)]
+    lines = [along.at(*place) for place in places]
+    lengths = [np.linalg.norm(np.diff(line, axis=0), axis=1).sum() for line in lines]
+    best = 0 if lengths[0] * _USUAL >= max(lengths) else int(np.argmax(lengths))
+    return places[best], lines[best]

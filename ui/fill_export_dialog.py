@@ -71,11 +71,11 @@ class FillExportDialog(QDialog):
         if not self._planes.currentData():
             return shown
         everything = build_layout(shown.width, shown.height, len(self._paths),
-                                  len(self._paths), 1.0, shown.picture_flipped)
+                                  len(self._paths))
         # Same depth, more planes.
         share = shown.depth / everything.depth
         return build_layout(shown.width, shown.height, len(self._paths),
-                            len(self._paths), share, shown.picture_flipped)
+                            len(self._paths), share, shown.picture_flipped, shown.shape)
 
     def opacities(self):
         """One value per exported plane, or ``None`` when all are solid."""

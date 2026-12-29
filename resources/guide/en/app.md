@@ -111,6 +111,25 @@ become ribbons and walls disappear. Nothing has to be generated again.
 “From” says how strong it must be. The button with three dots has more, such as “Ignore the
 camera's movement”.
 
+### Bend time
+
+In a filled volume the frames stand in a straight row. “Time”, below “Show”, puts them along
+another line:
+
+![Six lines of time](../pictures/shapes.png)
+
+- “Arc”: time turns to one side. At 360° the end meets the beginning, a wheel.
+- “Twist”: the frames turn like a corkscrew.
+- “Spiral staircase”: time goes round and climbs.
+- “Snail”: time goes round, and the film begins in the middle.
+- “Wave”: time swings from side to side.
+- “Drawn line”: open the button with three dots and draw it with the mouse.
+
+“Bend” says how much. The button with three dots also has “Turn upwards” and “The other way
+round”. More “Frames” make the line dense. “Spacing” makes the line longer and gives the frames
+more room. The scan follows the line, and so do the 3D files, Blender and the 3D printer. In a
+video, the ready-made move “Roll up” bends the straight volume into its shape.
+
 ### Go through time
 
 The scan sends one frame through the volume, a little like in a hospital. Its button is in the

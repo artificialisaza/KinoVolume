@@ -186,7 +186,7 @@ def test_moves_are_not_saved_in_the_real_home(isolated_user_files):
 # --- ready-made moves ---
 
 def scene(aspect=16 / 9, **changes):
-    return replace(Scene(DIMS, cm.home(DIMS), aspect, True, 1.0, 0.3), **changes)
+    return replace(Scene(DIMS, cm.home(DIMS), aspect, True, 1.0, 0.3, 180.0), **changes)
 
 
 @pytest.mark.parametrize("aspect", [16 / 9, 1.0, 9 / 16])
@@ -221,9 +221,10 @@ def test_the_whole_volume_stays_in_the_picture(name, aspect):
 
 
 def test_presets_say_what_they_need():
-    plain = scene(can_scan=False, spacing=None, least=None)
+    plain = scene(can_scan=False, spacing=None, least=None, bend=None)
     assert {n for n, p in PRESETS.items() if p.missing(plain)} == {
-        "Scan through", "Orbit with scan", "Accordion", "Build up", "Peel", "Dissolve"}
+        "Scan through", "Orbit with scan", "Accordion", "Build up", "Peel", "Dissolve",
+        "Roll up"}
     with pytest.raises(ValueError, match="Fill"):
         make("Peel", plain)
 

@@ -147,10 +147,10 @@ class CameraController(QObject):
         self._move = (start, pose, self._clock(), seconds)
         self._wake()
 
-    def view(self, name, aspect, gap=0.0):
+    def view(self, name, aspect, pictures=None):
         """Go to a view of :data:`camera_math.VIEWS`, or ``home`` or ``fit``.
 
-        *gap*: see :func:`camera_math.view`.
+        *pictures*: see :func:`camera_math.view`.
         """
         now = self.goal()
         if name == "home":
@@ -158,7 +158,7 @@ class CameraController(QObject):
         elif name == "fit":
             self.move_to(cm.fit(self._dims, now, aspect))
         else:
-            self.move_to(cm.view(name, self._dims, now, aspect, gap))
+            self.move_to(cm.view(name, self._dims, now, aspect, pictures))
 
     def straighten(self):
         self.move_to(cm.straighten(self.goal()))

@@ -47,7 +47,7 @@ class SceneDirector:
             self._before = {
                 "pose": view.camera.goal(), "spinning": view.camera.is_spinning(),
                 "spacing": view.spacing(), "opacity": view.opacity(),
-                "least": view.least(),
+                "least": view.least(), "bend": view.bend(), "dims": view.dims(),
                 "scan": scan.on, "position": scan.player.position,
                 "look": dict(vars(scan.look)), "repeat": scan.player.repeat,
             }
@@ -79,6 +79,8 @@ class SceneDirector:
         def change():
             if state.spacing is not None and view.spacing() is not None:
                 view.set_spacing(state.spacing)
+            if state.bend is not None:
+                view.set_bend(state.bend)
             if state.opacity is not None:
                 view.set_opacity(state.opacity)
             if state.least is not None:
@@ -99,7 +101,7 @@ class SceneDirector:
     def pose_here(self, pose):
         """A pose of the film around the volume as it is now.
 
-        With the spacing the middle of the volume moves, and the camera with it.
+        With the spacing or a bend the middle of the volume moves, and the camera with it.
         """
         dims = self._film.dims
         if dims is None:
@@ -146,24 +148,35 @@ class SceneDirector:
         now = view.camera.goal()
 
         def change():
-            depth = view.dims()[2]
+            dims = view.dims()
             self._put_back(before)
             scan.update_look(**before["look"])
             view.set_scanning(before["scan"])
             if pose:
                 view.camera.jump(before["pose"], draw=False)
             else:
-                view.camera.jump(cm.move_focal(now, np.add(
-                    now.focal, (0, 0, (view.dims()[2] - depth) / 2))), draw=False)
+                view.camera.jump(cm.move_focal(now, now.focal + np.subtract(
+                    view.dims(), dims) / 2), draw=False)
             view.update_planes()
         self.quietly(change)
         if before["spinning"]:
             view.set_spinning(True)
         view.plotter.render()
 
+    def shape_changed(self):
+        """The user bent the borrowed volume, which is how it will be given back."""
+        if self._before is not None:
+            before = self._before
+            dims = self._view.dims_with(spacing=before["spacing"])
+            before.update(bend=self._view.bend(), dims=dims,
+                          pose=cm.fitted(before["pose"], before["dims"], dims))
+            self._shown = None
+
     def _put_back(self, before):
         if before["spacing"] is not None:
             self._view.set_spacing(before["spacing"])
+        if before["bend"] is not None:
+            self._view.set_bend(before["bend"])
         self._view.set_opacity(before["opacity"])
         if before["least"] is not None:
             self._view.set_least(before["least"])

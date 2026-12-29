@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 
+import cv2
 import numpy as np
 import pygltflib
 import pytest
@@ -13,6 +14,7 @@ from PIL import Image
 
 from export.fill_mesh import HARD_EDGES, export_fill
 from export.fill_scene import build_layout, list_frames
+from export.time_shape import TimeShape
 from tests.conftest import finish_exports, finish_loading, show_fill, wait
 
 
@@ -181,17 +183,25 @@ def test_glb_size_limit_is_explained(tmp_path, make_frames, monkeypatch):
 
 # --- the same picture as the preview -----------------------------------------
 
+BENT = [TimeShape("arc", 250.0), TimeShape("arc", 200.0, upwards=True),
+        TimeShape("twist", 100.0, other_way=True), TimeShape("stairs", 500.0),
+        TimeShape("path", 100.0, path=((0, 0), (0.3, 0.6), (1, 1)))]
+
+
 @pytest.mark.parametrize("extension", ["glb", "obj"])
-@pytest.mark.parametrize("flipped", [False, True])
-@pytest.mark.parametrize("alpha", [False, True])
+@pytest.mark.parametrize("flipped, alpha, shape", [
+    (False, False, TimeShape()), (False, True, TimeShape()), (True, False, TimeShape()),
+    (True, True, TimeShape()), *((i % 2 > 0, False, shape) for i, shape in enumerate(BENT))])
 def test_file_looks_like_the_preview(preview3d, tmp_path, make_frames,
-                                     alpha, flipped, extension):
+                                     alpha, flipped, shape, extension):
     if alpha and extension == "obj":
         pytest.skip("trimesh ignores map_d; test_obj_can_be_moved checks it")
     frames_dir, dims = make_frames(count=9, alpha=alpha)
     if flipped:
         preview3d._time_inverted = True
-    show_fill(preview3d, frames_dir, dims, count=3, spacing=2.0)
+    show_fill(preview3d, frames_dir, dims, count=3 if shape.is_straight else 9, spacing=2.0)
+    preview3d.set_time_shape(shape)
+    preview3d.update_planes()
     paths, layout, _ = preview3d.fill_view()
     path = export_fill(str(tmp_path / f"a.{extension}"), paths, layout)
 
@@ -220,7 +230,11 @@ def test_file_looks_like_the_preview(preview3d, tmp_path, make_frames,
     a, b = (np.abs(p - p[0, 0]).max(-1) > 8 for p in (shown, exported))
     assert a.sum() > 5000
     assert (a & b).sum() / (a | b).sum() > 0.98
-    assert (np.abs(shown - exported).max(-1) > 40).sum() / a.sum() < 0.02
+    different = (np.abs(shown - exported).max(-1) > 40).astype(np.uint8)
+    if not shape.is_straight:   # has more edges, each a pixel of difference wide
+        different = cv2.erode(different, np.ones((3, 3), np.uint8))
+        assert different.sum() / a.sum() < 0.001
+    assert different.sum() / a.sum() < 0.02
 
 
 # --- in the window -----------------------------------------------------------

@@ -161,23 +161,26 @@ class BlenderJob(QObject):
         if view.spacing() is None:
             return Moment(pose, view.dims(), tuple(
                 actor.GetProperty().GetOpacity() for _, actor in view.surfaces()),
-                film=scan.film_plane())
-        x, z = scan.arrangement()
+                film=scan.film_plane(), cuts=self._cuts())
+        x, _ = scan.arrangement()
         return Moment(pose, view.dims(), tuple(view.shown_opacities()),
-                      offsets=(np.array(x, float), np.array(z, float)), whole=scan.whole_plane(),
-                      cut=scan.cut_planes(), least=view.least())
+                      placed=scan.places(lifted=False), pulled=np.array(x, float),
+                      whole=scan.whole_plane(), cut=scan.cut_planes(), least=view.least(),
+                      cuts=self._cuts())
+
+    def _cuts(self):
+        clipping = self._view.clipping
+        return tuple(clipping.cuts(self._view.dims())) if clipping.on else ()
 
     def _scene(self, name):
         view, settings = self._view, self._settings
         color = settings.background
         if color is None and not view.is_transparent():
             color = view.plotter.background_color
-        clipping = view.clipping
         stack = view.spacing() is not None
         scene = Scene(
             name, settings.fps, settings.size, color and pv.Color(color).float_rgb,
-            [], self._moments, stack=stack,
-            cuts=clipping.cuts(view.dims()) if clipping.on else [])
+            [], self._moments, stack=stack)
         if stack:
             scene.planes, scene.largest = _fill_planes(view)
             scene.show, scene.frame_paths = view.visible_parts(), list(view.fill_view()[0])

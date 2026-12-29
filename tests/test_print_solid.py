@@ -16,9 +16,10 @@ from export.export_result import Cancelled, save_print
 from export.fill_scene import build_layout
 from export.print_picture import Picture, side_of
 from export.print_solid import (
-    FLOOR, NOTHING, SUPPORTS, NothingSolid, Outlines, Print, fitting, has_outlines, make,
-    suggested,
+    FLOOR, NOTHING, SUPPORTS, NothingSolid, Outlines, Print, can_stand, fitting, has_outlines,
+    make, suggested,
 )
+from export.time_shape import TimeShape
 from processing.visible_parts import Show
 
 WIDE, HIGH, COUNT = 120, 80, 40
@@ -66,6 +67,54 @@ def is_closed(body):
     (keys, counts), ways = edges(body)
     back = np.unique(ways[:, ::-1] @ (len(body.points), 1))
     return counts.max() == 1 and np.array_equal(keys, back)
+
+
+BENT = [TimeShape("arc", 360.0), TimeShape("arc", 200.0, upwards=True),
+        TimeShape("twist", 300.0), TimeShape("stairs", 500.0), TimeShape("snail", 500.0),
+        TimeShape("wave", 60.0, other_way=True), TimeShape.of("path")]
+
+
+@pytest.mark.parametrize("shape", BENT, ids=lambda shape: shape.kind)
+def test_a_bent_volume_is_a_bent_body(tmp_path, shape):
+    """A disc in the middle of each frame makes a tube around the line of time."""
+    paths = save(tmp_path, [cut_out([(WIDE // 2, HIGH // 2)])] * COUNT)
+    bent = replace(layout(), shape=shape)
+    body = make(Outlines(paths), bent, replace(SHARP, size=200))
+    assert is_closed(body) and body.pieces == 1
+    scale = 200 / max(bent.box)
+    tube = np.pi * (14.5 * scale) ** 2 * bent.length * scale / 1000
+    assert body.volume == pytest.approx(tube, rel=0.1)
+    # Where the frames stand: width, height up, and time away from the viewer
+    placed = bent.placed(np.linspace(0, bent.depth, 400))
+    around = np.vstack([placed.at(14.5 * np.cos(a), 14.5 * np.sin(a))
+                        for a in np.linspace(0, 2 * np.pi, 24)])
+    line, around = (scale * np.column_stack((at[:, 0], -at[:, 2], at[:, 1]))
+                    for at in (placed.centres, around))
+    line -= around.min(axis=0)
+    away = np.linalg.norm(body.points[::17, None] - line[None], axis=2).min(axis=1)
+    assert away.max() < 16 * scale + 1
+
+
+@pytest.mark.parametrize("shape", BENT, ids=lambda shape: shape.kind)
+def test_what_fills_the_whole_frame_stays_closed_and_unfolded(tmp_path, shape):
+    pictures = [cut_out([(WIDE // 2, HIGH // 2)], radius=70)] * COUNT
+    for picture in pictures:
+        picture[:12, :12] = 0       # not a full block
+    bent = replace(layout(), shape=shape)
+    body = make(Outlines(save(tmp_path, pictures)), bent, replace(SHARP, size=100, thicker=1.0))
+    assert is_closed(body) and body.pieces == 1
+    scale = 100 / max(bent.box)
+    assert body.volume == pytest.approx(WIDE * HIGH * bent.length * scale ** 3 / 1000, rel=0.15)
+
+
+def test_the_floor_follows_the_line_unless_it_climbs(tmp_path):
+    paths = save(tmp_path, [cut_out([(WIDE // 2, 20)])] * COUNT)
+    for shape in (TimeShape(), *BENT):
+        bent = replace(layout(), shape=shape)
+        body = make(Outlines(paths), bent, replace(SHARP, stand=SUPPORTS))
+        assert body.pieces == 1
+        lowest = np.count_nonzero(body.points[:, 2] < 0.2) / len(body.points)
+        assert can_stand(shape) == (lowest > 0.1)
 
 
 # --- the shape ---------------------------------------------------------------------------

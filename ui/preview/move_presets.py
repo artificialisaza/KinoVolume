@@ -13,6 +13,10 @@ from ui.preview.motion_timeline import FLOW, Keyframe, Move
 from utils.language import tr
 
 
+_RIDE_TURN = 20     # degrees of a bend between two keyframes of a flight along it
+_RIDE_STOPS = 72    # and no more of them than this
+
+
 @dataclass(frozen=True)
 class Scene:
     """What a move has to know about the volume on screen."""
@@ -23,6 +27,10 @@ class Scene:
     can_scan: bool = False
     spacing: float | None = None  # None unless the volume is a stack of frames
     least: float | None = None    # None unless only some parts of the frames are visible
+    bend: float | None = None     # how much time is bent; None unless there are frames
+    size: Callable | None = None  # (spacing, bend) -> dims
+    line: Callable | None = None  # part of the time -> where its frame stands, if bent
+    pictures: cm.Pictures | None = None
 
     @property
     def is_fill(self):
@@ -36,6 +44,17 @@ class Scene:
             now_pitch if pitch is None else pitch,
             view_angle=view_angle or self.pose.view_angle, parallel=self.pose.parallel)
         return cm.fit(dims or self.dims, like, self.aspect)
+
+    def dims_with(self, spacing=None, bend=None):
+        """How large the volume is at another moment of a move."""
+        if self.size is not None:
+            return self.size(spacing, bend)
+        width, height, depth = self.dims
+        return width, height, depth * (spacing or self.spacing) / self.spacing
+
+    def on_top(self):
+        """How high to look from to see the pattern of time from above."""
+        return 90 - (self.pictures.turn("top", self.pose.parallel) if self.pictures else 0)
 
     def around_any(self, yaws, pitch=None):
         """Poses that all show the whole volume, from the same distance."""
@@ -75,6 +94,8 @@ def _orbit_with_scan(scene):
 
 
 def _fly_through(scene):
+    if scene.line is not None:
+        return _ride(scene)
     start = scene.around(0, 0)
     depth = scene.dims[2]
     # To just before the last frame, always looking the same way
@@ -84,9 +105,35 @@ def _fly_through(scene):
             start, np.add(start.focal, (0, 0, way))))))
 
 
+def _ride(scene):
+    """Along a bent line of time, always looking ahead."""
+    parts = np.linspace(0, 1, 513)
+    placed = scene.line(parts)
+    along = np.append(0, np.cumsum(np.linalg.norm(np.diff(placed.centres, axis=0), axis=1)))
+    turned = np.degrees(np.arccos(np.clip(np.einsum(
+        "nij,nij->n", placed.turns[1:], placed.turns[:-1]) / 2 - 0.5, -1, 1))).sum()
+    count = int(np.clip(np.ceil(turned / _RIDE_TURN), 6, _RIDE_STOPS))
+    height = scene.pictures.height
+    before = 1.2 * max(height, scene.pictures.width / scene.aspect) / 2 / np.tan(
+        np.radians(scene.pose.view_angle) / 2)
+    keyframes = []
+    for place in np.linspace(-before, 0.97 * along[-1], count + 1):
+        at = np.array([np.interp(place, along, axis) for axis in placed.centres.T])
+        turn = placed.turns[int(np.argmin(np.abs(along - max(place, 0))))]
+        eye = at + turn[:, 2] * min(place, 0)
+        share = (place + before) / (before + 0.97 * along[-1])
+        # The inverse of cm.ease: a gentle start and end over all the keyframes together
+        t = 12 * (0.5 - np.sin(np.arcsin(1 - 2 * share) / 3))
+        ahead = eye + turn[:, 2] * height / 4
+        keyframes.append(Keyframe(round(float(t), 3), cm.replace(
+            scene.pose, position=tuple(map(float, eye)), focal=tuple(map(float, ahead)),
+            up=tuple(map(float, turn[:, 1])), parallel=False), easing="Linear"))
+    return Move(length=12, keyframes=tuple(keyframes))
+
+
 def _rise(scene):
     # Halfway up the volume looks larger than from either end
-    top = scene.around(0, 90)
+    top = scene.around(0, scene.on_top())
     return Move(length=8, keyframes=(
         Keyframe(0, scene.around(0, 0), easing=FLOW),
         Keyframe(3.5, scene.around(0, 45), easing=FLOW), Keyframe(7, top), Keyframe(8, top)))
@@ -94,8 +141,7 @@ def _rise(scene):
 
 def _accordion(scene):
     def at(t, spacing):
-        width, height, depth = scene.dims
-        dims = width, height, depth * spacing / scene.spacing
+        dims = scene.dims_with(spacing=spacing)
         # Seen around the middle of the volume as it is now
         pose = cm.move_focal(scene.around(dims=dims), np.divide(scene.dims, 2))
         return Keyframe(t, pose, spacing=spacing)
@@ -119,6 +165,18 @@ def _dissolve(scene):
         Keyframe(0, scene.pose, least=0.0), Keyframe(0.5, scene.pose, least=0.0),
         Keyframe(4.5, scene.pose, least=scene.least),
         Keyframe(6, scene.pose, least=scene.least)))
+
+
+def _roll_up(scene):
+    def at(t, share):
+        # Not farther away than each moment needs, around the middle of the volume as it is now
+        dims = scene.dims_with(bend=share * scene.bend)
+        pose = cm.move_focal(scene.around(dims=dims), np.divide(scene.dims, 2))
+        return Keyframe(t, pose, easing=FLOW, bend=share * scene.bend)
+    steps = 5
+    opening = [at(5 + 4 * i / steps, 1 - i / steps) for i in range(steps + 1)]
+    return Move(length=10, loop=True, keyframes=(
+        *(at(4 * i / steps, i / steps) for i in range(steps + 1)), *opening))
 
 
 def _dolly_zoom(scene):
@@ -149,7 +207,7 @@ def _swing(scene):
 class Preset:
     use: str          # what it's good for
     make: Callable
-    needs: str = ""   # "scan", "fill" or "parts"
+    needs: str = ""   # "scan", "fill", "parts" or "shape"
 
     def missing(self, scene):
         """Why this scene can't show the move, or nothing."""
@@ -160,6 +218,9 @@ class Preset:
         if self.needs == "parts" and scene.least is None:
             return (tr("Needs a Fill volume with something else than “Everything” chosen in the "
                        "list “Show”"))
+        if self.needs == "shape" and not scene.bend:
+            return (tr("Needs a Fill volume with something else than “Straight” chosen in the "
+                       "list “Time”"))
         return ""
 
 
@@ -176,6 +237,8 @@ PRESETS = {
     "Peel": Preset(tr("Takes frames off to uncover a later moment"), _peel, "fill"),
     "Dissolve": Preset(tr("Whole frames melt down to the parts chosen in “Show” and come back"),
                        _dissolve, "parts"),
+    "Roll up": Preset(tr("Time bends from a straight line into its shape and back"), _roll_up,
+                      "shape"),
     "Dolly zoom": Preset(tr("Flattens the perspective while the size stays the same"),
                          _dolly_zoom),
     "Face to volume": Preset(tr("Starts on the flat picture and turns to show its depth"),

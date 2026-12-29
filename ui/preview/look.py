@@ -9,14 +9,16 @@ No Qt or VTK here; ``view`` is a :class:`~ui.preview.preview_3d.Preview3D`.
 import math
 from dataclasses import fields
 
+from export import time_shape
+from export.time_shape import TimeShape
 from processing.visible_parts import Show
 from ui.preview import camera_math as cm
 from ui.preview.clipping import AXES
 from ui.preview.scan_model import MODES, POLICIES, REPEATS, ScanLook
 from utils.language import tr
 
-CAMERA, COLOURS, VISIBLE, PLANES, CUT, SCAN = (
-    "camera", "colours", "visible", "planes", "cut", "scan")
+CAMERA, COLOURS, VISIBLE, PLANES, SHAPE, CUT, SCAN = (
+    "camera", "colours", "visible", "planes", "shape", "cut", "scan")
 
 #: What a look can hold.  The first name is that of the file.
 PARTS = {
@@ -24,11 +26,12 @@ PARTS = {
     COLOURS: tr("Background, opacity, blend, wireframe, direction of time"),
     VISIBLE: tr("What stays visible"),
     PLANES: tr("Number of planes and spacing"),
+    SHAPE: tr("Shape of time"),
     CUT: tr("Cut"),
     SCAN: tr("Scan"),
 }
 #: These say something only about a filled volume
-OF_FILL = (VISIBLE, PLANES)
+OF_FILL = (VISIBLE, PLANES, SHAPE)
 
 CLEAR = "clear"
 BLENDS = ("Standard", "Ghost (front)", "Ghost (far)", "Depth fade (front)", "Depth fade (far)",
@@ -40,14 +43,15 @@ _PLAIN = {"background": None, "opacity": 1.0, "frames": 1.0, "blend": "Standard"
           "wireframe": False, "inverted": False}
 _BLACK = {**_PLAIN, "background": "#000000"}
 _ALL_PLANES = {"count": 0, "spacing": 1.0, "keep_length": True}
+_STRAIGHT = TimeShape().to_json()
 _NO_CUT = {"on": False}
 _NO_SCAN = {"on": False}
 
 #: name -> look
 BUILT_IN = {
     "As at the start": {
-        CAMERA: _AT_HOME, COLOURS: _PLAIN, VISIBLE: Show().to_json(), CUT: _NO_CUT,
-        SCAN: _NO_SCAN},
+        CAMERA: _AT_HOME, COLOURS: _PLAIN, VISIBLE: Show().to_json(), SHAPE: _STRAIGHT,
+        CUT: _NO_CUT, SCAN: _NO_SCAN},
     "On white paper": {
         CAMERA: {"view": "home", "parallel": True},
         COLOURS: {**_PLAIN, "background": "#ffffff"}, CUT: _NO_CUT, SCAN: _NO_SCAN},
@@ -70,9 +74,13 @@ BUILT_IN = {
         CAMERA: _AT_HOME, COLOURS: _BLACK, VISIBLE: Show().to_json(),
         PLANES: {"count": 16, "spacing": 5.0, "keep_length": False}, CUT: _NO_CUT,
         SCAN: _NO_SCAN},
+    "Rolled into a wheel": {
+        CAMERA: {"view": "top", "parallel": False}, COLOURS: _BLACK,
+        SHAPE: TimeShape(time_shape.ARC, 360.0).to_json(), CUT: _NO_CUT, SCAN: _NO_SCAN},
 }
 #: These need the frames inside a filled volume
-NEED_FILL = ("Glass", "Only what moves", "Frames far apart")
+NEED_FILL = ("Glass", "Only what moves", "Frames far apart",
+             "Rolled into a wheel")
 
 
 # --- from a file ----------------------------------------------------------------------
@@ -156,11 +164,12 @@ def clean(look):
             continue
         if read:
             good[part] = read
-    if isinstance(look.get(VISIBLE), dict):
-        try:
-            good[VISIBLE] = Show.from_json(look[VISIBLE]).to_json()
-        except ValueError:
-            pass
+    for part, read in ((VISIBLE, Show.from_json), (SHAPE, time_shape.from_json)):
+        if isinstance(look.get(part), dict):
+            try:
+                good[part] = read(look[part]).to_json()
+            except ValueError:
+                pass
     if not good:
         raise ValueError(tr("This look is empty or damaged."))
     return good
@@ -198,6 +207,7 @@ def take(view):
     if view.is_fill():
         count, spacing, keep_length = view.planes()
         look[VISIBLE] = view.visible_parts().to_json()
+        look[SHAPE] = view.time_shape().to_json()
         look[PLANES] = {"count": count, "spacing": spacing, "keep_length": keep_length}
     return clean(look)
 
@@ -211,6 +221,8 @@ def put(view, look):
         if PLANES in look:
             planes = {**_ALL_PLANES, **look[PLANES]}
             view.set_planes(planes["count"], planes["spacing"], planes["keep_length"])
+        if SHAPE in look:
+            view.set_time_shape(time_shape.from_json(look[SHAPE]))
         if VISIBLE in look:
             view.set_visible_parts(Show.from_json(look[VISIBLE]))
     for name, change in (("background", view.set_background), ("opacity", view.set_opacity),
@@ -259,7 +271,7 @@ def _pose(view, camera):
     like = cm.CameraPose((0, 0, 1), (0, 0, 0), (0, 1, 0), parallel=camera.get("parallel", False))
     if name == "home":
         return cm.replace(cm.home(dims), parallel=like.parallel)
-    return cm.view(name, dims, like, view.aspect(), view.gap())
+    return cm.view(name, dims, like, view.aspect(), view.pictures())
 
 
 def without(look, *parts):

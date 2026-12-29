@@ -112,6 +112,26 @@ vuelven cintas y las paredes desaparecen. No hay que generar nada de nuevo.
 “Desde” dice qué tan fuerte tiene que ser. El botón con tres puntos tiene más, como “Ignorar el
 movimiento de la cámara”.
 
+### Doblar el tiempo
+
+En un volumen relleno los fotogramas están en una fila recta. “Tiempo”, debajo de “Mostrar”, los
+pone a lo largo de otra línea:
+
+![Seis líneas de tiempo](../pictures/es/shapes.png)
+
+- “Arco”: el tiempo gira hacia un lado. Con 360° el final se encuentra con el principio, una rueda.
+- “Torsión”: los fotogramas giran como un sacacorchos.
+- “Escalera de caracol”: el tiempo da vueltas y sube.
+- “Caracol”: el tiempo da vueltas, y la película empieza en el centro.
+- “Onda”: el tiempo oscila de un lado a otro.
+- “Línea dibujada”: abre el botón con tres puntos y dibújala con el ratón.
+
+“Curva” dice cuánto. El botón con tres puntos también tiene “Girar hacia arriba” y “En sentido
+contrario”. Más “Fotogramas” hacen más densa la línea. “Separación” alarga la línea y da más
+espacio a los fotogramas. El recorrido sigue la línea, y también los archivos 3D, Blender y la
+impresora 3D. En un video, el movimiento preparado “Enrollar” dobla el volumen recto hasta su
+forma.
+
 ### Recorrer el tiempo
 
 El recorrido manda un fotograma a través del volumen, un poco como en un hospital. Su botón está en

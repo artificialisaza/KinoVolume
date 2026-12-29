@@ -20,6 +20,7 @@ import numpy as np
 import pyvista as pv
 from PIL import Image
 from PySide6.QtCore import QObject, QTimer, Signal
+from vtkmodules.vtkCommonMath import vtkMatrix4x4
 
 from processing.visible_parts import Show, Strengths, cut_out
 from ui.preview.scan_model import HIDDEN
@@ -148,6 +149,7 @@ class FillVolume(QObject):
         self._opacities = {}
         self._z = {}
         self._moved = {}         # frame -> (x, z) while a scan rearranges them
+        self._matrices = {}      # frame -> its place, unless time is a straight line
         self._queue = []
         self._reading = {}       # frame -> bytes it will need
         self._stopped = False
@@ -204,6 +206,7 @@ class FillVolume(QObject):
             self._mesh.active_texture_coordinates = np.array(
                 [[left, 0], [right, 0], [right, 1], [left, 1]], np.float32)
         self._z = dict(zip(layout.frame_indices, layout.z))
+        self._bend()
         for index, plane in self._planes.items():
             self._place(index, plane)
         if old is None or set(old.frame_indices) != set(layout.frame_indices):
@@ -277,23 +280,35 @@ class FillVolume(QObject):
         moved = {} if z is None else dict(zip(self.layout.frame_indices, zip(x, z)))
         if moved != self._moved:
             self._moved = moved
+            self._bend()
             for index, plane in self._planes.items():
                 self._place(index, plane)
+
+    def _bend(self):
+        """Work out where the planes stand if time isn't a straight line."""
+        self._matrices = {}
+        if self.layout.shape.is_straight or not self._z:
+            return
+        x, z = zip(*(self._moved.get(i, (0.0, z)) for i, z in self._z.items()))
+        places = self.layout.placed(z).lifted(x).matrices(self.layout.width, self.layout.height)
+        self._matrices = dict(zip(self._z, places))
 
     def set_order(self, direction):
         """Draw by ascending or descending z.  Returns whether that changed.
 
         A frame number draws the planes towards that frame from both sides,
-        which is right for an eye among them.  Goes through the list of props
-        itself: ``RemoveActor`` would throw the pictures off the graphics card
-        and send them again.
+        which is right for an eye among them.  A tuple has the frames themselves,
+        from far to near.  Goes through the list of props itself: ``RemoveActor``
+        would throw the pictures off the graphics card and send them again.
         """
         if direction == self._direction and not self._order_dirty:
             return False
         renderer = self._plotter.renderer
         props = renderer.GetViewProps()
         order = sorted(self._planes, reverse=direction == "desc")
-        if not isinstance(direction, str):
+        if isinstance(direction, tuple):
+            order = [i for i in direction if i in self._planes]
+        elif not isinstance(direction, str):
             order = ([i for i in order if i < direction]
                      + [i for i in reversed(order) if i >= direction])
         planes = [self._planes[i].actor for i in order]
@@ -493,6 +508,14 @@ class FillVolume(QObject):
         self._show(index)
         if z is not None:
             x, z = self._moved.get(index, (0.0, z))
+            place = self._matrices.get(index)
+            if place is None:
+                plane.actor.SetUserMatrix(None)
+            else:
+                x, z = 0.0, 0.0
+                matrix = vtkMatrix4x4()
+                matrix.DeepCopy(place.ravel())
+                plane.actor.SetUserMatrix(matrix)
             plane.actor.SetPosition(x, 0.0, z)
             plane.last_shown = self._clock
 

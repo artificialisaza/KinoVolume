@@ -10,6 +10,7 @@ from PIL import Image
 
 from export import blender_scene
 from export.blender_scene import Moment, Plane, Scene, channel, find_blender, write_parts
+from export.time_shape import TimeShape, straight
 from processing.visible_parts import Show
 from tests.conftest import finish_loading, wait
 from tests.test_render_video import H, N, W, pictures, preset, render, volume  # noqa: F401
@@ -97,7 +98,7 @@ def test_every_plane_and_every_picture_of_the_move(volume, saved):  # noqa: F811
     ys = [value_at(plane["location"], 1)[1] for plane in data["planes"]]
     assert ys == sorted(ys) and ys[0] == pytest.approx(
         -volume.dims()[2] / 2 / max(volume.dims()), abs=0.02)
-    assert data["parts"] is None and data["halves"] is None and data["cuts"] == []
+    assert data["parts"] is None and not data["halves"] and data["cuts"] == []
     assert job.done == job.total and job.last is None
 
 
@@ -106,6 +107,27 @@ def test_spacing_moves_the_planes_and_not_their_pictures(volume, saved):  # noqa
     depth = [value_at(data["volume"]["scale"], frame)[1] for frame in range(1, 25)]
     assert max(depth) > 1.2 * min(depth)
     assert not any(plane["location"]["keys"] for plane in data["planes"])
+
+
+def test_planes_on_a_bent_line_turn_and_a_move_bends_it(volume, saved):  # noqa: F811
+    volume.set_time_shape(TimeShape("arc", 300.0))
+    data, _ = saved()
+    placed = volume.scan.places()
+    scale = 1 / max(volume.dims())
+    for number, plane in enumerate(data["planes"]):
+        assert np.allclose(plane["location"]["start"], blender_scene._place(
+            placed.centres[number], volume.dims(), scale), atol=1e-6)
+        w, *axis = plane["rotation"]["start"]
+        wanted = np.arctan2(*placed.turns[number][[0, 2], 2]) / 2     # around the upright axis
+        assert axis[:2] == [0, 0]
+        assert abs(np.dot((w, axis[2]), (np.cos(wanted), np.sin(wanted)))) > 1 - 1e-6
+    data, _ = saved(preset(volume, "Roll up", 1.0))
+    assert data["volume"]["scale"] == {"start": [1, 1, 1], "keys": []}
+    last = data["planes"][-1]["rotation"]
+    assert last["start"] == [1, 0, 0, 0] and len(last["keys"]) > 10
+    turns = np.array([value for _, value in last["keys"]])
+    assert np.all(np.einsum("ij,ij->i", turns[1:], turns[:-1]) > 0)
+    assert 2 * np.degrees(np.arccos(turns[:, 0].min())) == pytest.approx(300, abs=3)
 
 
 def test_a_scan_changes_the_opacity_of_the_planes(volume, saved):  # noqa: F811
@@ -142,7 +164,7 @@ def _stack(position_z, opacity=0.5):
     corners = np.array([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]], float)
     planes = [Plane(f"Frame {i}", corners + (0, 0, at), corners[:, :2] / 10, [[0, 1, 2, 3]],
                     np.zeros((4, 4, 3), np.uint8), i) for i, at in enumerate(z)]
-    moment = Moment(pose, (10, 10, 30), (opacity,) * 4, offsets=(np.zeros(4), z))
+    moment = Moment(pose, (10, 10, 30), (opacity,) * 4, placed=straight(10, 10, z), pulled=np.zeros(4))
     return Scene("x", 24, SIZE, None, planes, [moment], stack=True)
 
 
@@ -227,9 +249,37 @@ bpy.ops.render.render(write_still=True)
 """
 
 
+def _as_it_is(volume):  # noqa: F811
+    pass
+
+
+def _bent(volume):  # noqa: F811
+    volume.set_time_shape(TimeShape("arc", 300.0))
+
+
+def _twisted_and_open(volume):  # noqa: F811
+    volume.set_time_shape(TimeShape("twist", 120.0))
+    volume.clipping.axis = "Height"
+    volume.set_clipping(True)
+
+
+def _pulled_out_and_halved(volume):  # noqa: F811
+    volume.set_scanning(True)
+    volume.scan.update_look(mode="Whole", front="cut", lift=0.6)
+    volume.scan.player.go_to(8)
+
+
+def _bent_and_halved(volume):  # noqa: F811
+    _bent(volume)
+    _pulled_out_and_halved(volume)
+
+
 @pytest.mark.skipif(find_blender() is None, reason="needs Blender")
-def test_blender_shows_the_same_picture(volume, tmp_path):  # noqa: F811
-    film = SpinAndScan(volume, volume.director.pose_in_view(), 0.2, spin=True)
+@pytest.mark.parametrize("prepare", [
+    _as_it_is, _bent, _twisted_and_open, _pulled_out_and_halved, _bent_and_halved])
+def test_blender_shows_the_same_picture(volume, tmp_path, prepare):  # noqa: F811
+    prepare(volume)
+    film = SpinAndScan(volume, volume.director.pose_in_view(), 0.2, spin=True, scan=False)
     ours = pictures(render(volume, [film], tmp_path / "ours", size=SIZE,
                            background="#203040").saved[0])[0]
     job = BlenderJob(volume, volume.director, [film],

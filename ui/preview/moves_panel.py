@@ -222,6 +222,18 @@ class MovesPanel(QWidget):
             self.t, self._chosen = 0.0, -1
         self._refresh()
 
+    def shape_changed(self):
+        """The user gave the time of this volume another shape, and so another size."""
+        self._director.shape_changed()
+        if not self.move_now.keyframes:
+            return
+        if self._preset and not move_presets.PRESETS[self._preset].missing(self.scene()):
+            self.pause()
+            self.move_now = move_presets.make(self._preset, self.scene())
+        elif not self.move_now.uses("bend"):
+            self.move_now = self.move_now.fitted_to(self._view.dims())
+        self._refresh()
+
     def set_recording(self, on):
         """While the view is being recorded nothing can be rendered."""
         self._recording = on
@@ -232,7 +244,8 @@ class MovesPanel(QWidget):
         view = self._view
         return move_presets.Scene(
             view.dims(), self._director.pose_in_view(), FRAMES[self.frame.currentText()],
-            view.scan.is_available(), view.spacing(), view.least())
+            view.scan.is_available(), view.spacing(), view.least(), view.bend(),
+            view.dims_with, view.time_line if view.bend() else None, view.pictures())
 
     # --- choosing a move ---------------------------------------------------------------------
 
@@ -377,7 +390,8 @@ class MovesPanel(QWidget):
             t, self._director.pose_in_view(move.dims),
             view.scan.part() if view.scan.on else None,
             view.spacing(), view.opacity() if fill else None,
-            move.keyframes[at].easing if at >= 0 else "Smooth", view.least()))
+            move.keyframes[at].easing if at >= 0 else "Smooth", view.least(),
+            view.bend()))
         self._change(move)
         if at < 0 and t >= move.keyframes[-1].t:
             self._director.follow(move)

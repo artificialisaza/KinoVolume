@@ -22,10 +22,11 @@ VIEWS = {
     "left": (-90.0, 0.0), "right": (90.0, 0.0),
     "top": (0.0, 90.0), "bottom": (0.0, -90.0),
 }
-# Views along the pictures of a filled volume: the side of the picture that is seen in
-# depth, and which way to turn (yaw, pitch) to see a little of the front
-_EDGE_ON = {"left": (0, 1, 0), "right": (0, -1, 0), "top": (1, 0, -1), "bottom": (1, 0, 1)}
+# Views along the pictures of a filled volume, and which way to turn (yaw, pitch) to see
+# a little of the front
+_EDGE_ON = {"left": (1, 0), "right": (-1, 0), "top": (0, -1), "bottom": (0, 1)}
 _MOST_TURNED = 5.0       # degrees
+_MOST_TURNED_BENT = 12.0  # where time is bent, the pictures stand farther apart outside
 HOME = (0.7, 0.5, -1.2)  # three-quarter view, times the volume's diagonal
 _MARGIN = 1.08           # room around a volume that is made to fit
 
@@ -231,17 +232,41 @@ def fitted(pose, dims, new_dims):
     return replace(pose, position=there(pose.position), focal=there(pose.focal))
 
 
-def view(name, dims, like, aspect, gap=0.0):
+@dataclass(frozen=True)
+class Pictures:
+    """The flat pictures of a filled volume, which can't be seen from their edges."""
+
+    gap: float              # from one to the next
+    width: float
+    height: float
+    bent: str = ""          # "sideways" or "upwards", if they turn while time goes on
+
+    def turn(self, name, parallel):
+        """Degrees to turn away from a view, so that each shows its half beside the next.
+
+        One behind another they are only lost without perspective; around a bend always,
+        but only for a viewer above or below it.
+        """
+        beside = name in ("left", "right")
+        if self.gap <= 0 or not (self.bent == ("upwards" if beside else "sideways")
+                                 or parallel and not self.bent):
+            return 0.0
+        gap, most = ((2 * self.gap, _MOST_TURNED_BENT) if self.bent
+                     else (self.gap, _MOST_TURNED))
+        return min(float(np.degrees(np.arctan2(
+            2 * gap, self.width if beside else self.height))), most)
+
+
+def view(name, dims, like, aspect, pictures=None):
     """One of :data:`VIEWS`, fitting the box, in the projection of *like*.
 
-    *gap* is the space between flat pictures that stand one behind another.  From the
-    side and without perspective they would all be seen edge-on, so not at all; the
-    camera then turns a few degrees, so that each shows its outer half beside the next.
+    The :class:`Pictures` of a filled volume turn it a few degrees where they would all be
+    seen edge-on, so not at all.
     """
     yaw, pitch = VIEWS[name]
-    if gap > 0 and like.parallel and name in _EDGE_ON:
-        axis, turn_yaw, turn_pitch = _EDGE_ON[name]
-        turn = min(np.degrees(np.arctan2(2 * gap, dims[axis])), _MOST_TURNED)
+    if pictures is not None and name in _EDGE_ON:
+        turn = pictures.turn(name, like.parallel)
+        turn_yaw, turn_pitch = _EDGE_ON[name]
         yaw, pitch = yaw + turn_yaw * turn, pitch + turn_pitch * turn
     return fit(dims, from_angles((0, 0, 0), 1, yaw, pitch, view_angle=like.view_angle,
                                  parallel=like.parallel), aspect)
@@ -282,6 +307,11 @@ def interpolate(a, b, t, easing=ease):
         return b
     t = easing(t)
     first, last = angles(a), angles(b)
+    # Beyond straight up or down the same direction has other angles; those that are nearer
+    # go over the top instead of turning round on the spot
+    over = last[0] + 180, 180 - last[1], last[2] + 180
+    last = min((last, over), key=lambda goal: sum(
+        abs(shortest(l - f)) for f, l in zip(first, goal)))
     now = [f + shortest(l - f) * t for f, l in zip(first, last)]
     return _between(a, b, t, from_angles((0, 0, 0), 1, *now).axes())
 

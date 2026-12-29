@@ -35,7 +35,8 @@ _CURVES = {
     "Hold": lambda t: 0.0,
 }
 #: channels besides the pose -> whether equal steps are equal factors
-_NUMBERS = {"scan": False, "spacing": True, "opacity": False, "least": False}
+_NUMBERS = {"scan": False, "spacing": True, "opacity": False, "least": False,
+            "bend": False}
 
 _FORMAT, _VERSION = "kinovolume-moves", 1
 
@@ -46,7 +47,8 @@ class State:
 
     *scan* is a part of the volume, 0 for the first frame and 1 for the last, so
     a move fits films of any length.  *least* is the strength that parts of a
-    frame need to be visible, see ``processing.visible_parts``.
+    frame need to be visible, see ``processing.visible_parts``; *bend* is how much
+    the line of time is bent, see ``export.time_shape``.
     """
 
     pose: cm.CameraPose | None = None
@@ -54,6 +56,7 @@ class State:
     spacing: float | None = None
     opacity: float | None = None
     least: float | None = None
+    bend: float | None = None
 
 
 @dataclass(frozen=True)
@@ -65,9 +68,11 @@ class Keyframe:
     opacity: float | None = None
     easing: str = "Smooth"
     least: float | None = None
+    bend: float | None = None
 
     def state(self):
-        return State(self.pose, self.scan, self.spacing, self.opacity, self.least)
+        return State(self.pose, self.scan, self.spacing, self.opacity, self.least,
+                     self.bend)
 
 
 @dataclass(frozen=True)

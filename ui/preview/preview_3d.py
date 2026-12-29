@@ -1,6 +1,7 @@
 """Interactive 3D preview using PyVistaQt for cuboid visualization."""
 
 import logging
+from dataclasses import replace
 
 import numpy as np
 from PIL import Image
@@ -18,6 +19,8 @@ from PySide6.QtWidgets import (
 
 from config import FILL_TEXTURE_BUDGET, PREVIEW_TEXTURE_MAX
 from export.fill_scene import layout_from_settings, list_frames
+from export.time_shape import KINDS, TWIST, TimeShape
+from export.time_shape import length as time_length
 from models.time_map import TimeMap
 from ui.preview import camera_math
 from ui.preview import look as view_look
@@ -41,6 +44,7 @@ from ui.widgets.fill_sliders import FillSliders
 from ui.widgets.choice import Choice
 from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
+from ui.widgets.shape_controls import ShapeControls
 from ui.widgets.visible_controls import VisibleControls
 from ui.widgets.view_panels import (
     VIEW_BUTTONS, ClipPanel, SpinPanel, ViewsPanel, panel_style,
@@ -327,6 +331,12 @@ class Preview3D(QWidget):
         self._visible_controls.setVisible(False)
         overlay_body_layout.addWidget(self._visible_controls)
 
+        # The line along which they stand (only for cuboid fill)
+        self._shape_controls = ShapeControls()
+        self._shape_controls.changed.connect(self._on_shape_changed)
+        self._shape_controls.setVisible(False)
+        overlay_body_layout.addWidget(self._shape_controls)
+
         # Whole frames in an orthogonal volume have their own opacity
         self._frames_row = QWidget()
         frames_layout = QHBoxLayout(self._frames_row)
@@ -403,6 +413,7 @@ class Preview3D(QWidget):
         self._mesh_actors = []
         self._surfaces = []          # (name, actor) of those that show a picture
         self._scene_kind = None  # "fill", "orthogonal" or None for the others
+        self._time_shape = TimeShape()
         self._bg_transparent = False  # track transparent background for captures
         self._background = None       # as in a look: a name, "clear" or None
         # Cuboid-fill depth ordering.  The stacked frame planes are translucent
@@ -791,7 +802,8 @@ class Preview3D(QWidget):
         self._largest_texture = None
         self.navigation.enabled = True
         self._scene_kind = kind
-        for row in (self._fill_row, self._blend_row, self._visible_controls):
+        for row in (self._fill_row, self._blend_row, self._visible_controls,
+                    self._shape_controls):
             row.setVisible(kind == "fill")
         self._frames_row.setVisible(kind == "orthogonal")
         self.frame_strip.setVisible(kind == "orthogonal" and not self.scan.on)
@@ -1006,6 +1018,50 @@ class Preview3D(QWidget):
         """Set the sliders for the next ``display_cuboid_fill``."""
         self._fill_sliders.set_values(count, spacing, keep_length)
 
+    def time_shape(self):
+        """The line along which the frames stand: an ``export.time_shape.TimeShape``."""
+        return self._time_shape
+
+    def set_time_shape(self, shape):
+        """Choose it, without drawing.  The volume stays as large on screen as it was."""
+        self._shape_controls.set_value(shape)
+        if shape == self._time_shape:
+            return
+        old, pose = self._dims, self.camera.goal()
+        self._time_shape = shape
+        if self._scene_kind == "fill" and old is not None:
+            self._show_fill_layout(render=False)
+            self.camera.jump(camera_math.fitted(pose, old, self._dims), draw=False)
+            self.moves_panel.shape_changed()
+
+    def bend(self):
+        """How much time is bent, in the unit of its shape; None without planes."""
+        return self._time_shape.amount if self._scene_kind == "fill" else None
+
+    def set_bend(self, amount):
+        """The same for a move, which places the camera itself.  A straight line stays one."""
+        amount = min(max(amount, 0.0), KINDS[self._time_shape.kind].most)
+        if self.bend() not in (None, amount):
+            self._time_shape = replace(self._time_shape, amount=amount)
+            self._shape_controls.set_value(self._time_shape)
+            self._show_fill_layout(render=False)
+
+    def dims_with(self, spacing=None, bend=None):
+        """How large the volume would be with another spacing or bend."""
+        if self._scene_kind != "fill":
+            return self._dims
+        shape = self._time_shape
+        return self._layout(spacing, shape if bend is None else replace(shape, amount=bend)).box
+
+    def time_line(self, parts):
+        """Where frames at these parts of the time, from 0 to 1, stand: a ``Placed``."""
+        return self._fill_layout.placed(np.multiply(parts, self._fill_layout.depth))
+
+    def _on_shape_changed(self, shape):
+        self.set_time_shape(shape)
+        if self._scene_kind == "fill" and not self._slider_timer.isActive():
+            self._slider_timer.start()
+
     def fill_is_loading(self):
         return self._fill.is_loading()
 
@@ -1018,24 +1074,28 @@ class Preview3D(QWidget):
         """Place the planes as the sliders and "Invert time" say."""
         if self._scene_kind != "fill":
             return
-        layout = layout_from_settings(
-            self._fill_dimensions, len(self._fill_paths), *self._fill_sliders.values(),
-            picture_flipped=self._time_inverted)
+        layout = self._layout()
         old = self._dims
         self._fill_layout = layout
-        self._dims = (layout.width, layout.height, layout.depth)
+        self._dims = layout.box
         self._fill.set_limits(self._current_max_tex, self.texture_limit())
         self._fill.set_layout(layout)
-        self.scan.set_fill(layout, self._dims)
-        if old is not None and old[2] != layout.depth:
+        self.scan.set_fill(layout)
+        if old is not None and old != self._dims:
             # The same view of a volume whose centre has moved.
             self.camera.set_dims(self._dims)
-            self.camera.shift((0.0, 0.0, (layout.depth - old[2]) / 2))
+            self.camera.shift(tuple((now - before) / 2 for now, before in zip(self._dims, old)))
         self._update_loading_row()
         if render:
             self.plotter.reset_camera_clipping_range()
             self._update_quality_note()
             self._apply_opacity()
+
+    def _layout(self, spacing=None, shape=None):
+        count, now, keep_length = self._fill_sliders.values()
+        return layout_from_settings(
+            self._fill_dimensions, len(self._fill_paths), count, spacing or now, keep_length,
+            picture_flipped=self._time_inverted, shape=shape or self._time_shape)
 
     def _on_plane_added(self, actor):
         if self._wireframe_on:
@@ -1118,17 +1178,23 @@ class Preview3D(QWidget):
         view = self.plotter.interactor
         return view.width() / max(1, view.height())
 
-    def gap(self):
-        """The most space between two frames of a filled volume; 0 for a hollow one."""
+    def pictures(self):
+        """The planes of a filled volume, for ``camera_math.view``; None for a hollow one."""
         if self._scene_kind != "fill":
-            return 0.0
-        z = self._fill_layout.z
-        return max((after - before for before, after in zip(z, z[1:])), default=0.0)
+            return None
+        layout, shape = self._fill_layout, self._time_shape
+        turning = self._is_bent() and shape.kind != TWIST
+        length = time_length(shape, layout.width, layout.height, layout.depth)
+        gaps = np.diff(layout.z)
+        return camera_math.Pictures(
+            float(gaps.max()) * length / layout.depth if len(gaps) else 0.0,
+            layout.width, layout.height,
+            ("upwards" if shape.upwards else "sideways") if turning else "")
 
     def show_view(self, name):
         """Go to a view of ``VIEW_BUTTONS``."""
         if self._dims is not None:
-            self.camera.view(name, self.aspect(), self.gap())
+            self.camera.view(name, self.aspect(), self.pictures())
 
     def _straighten(self):
         if self._dims is not None:
@@ -1470,7 +1536,7 @@ class Preview3D(QWidget):
             opacities = opacities + [self._frames_slider.value() / 100.0]
         min_opacity = min(opacities, default=1.0)
         style, _ = self._blend_style()
-        sorted_planes = self.scan.sorts_planes() or self._shows_parts()
+        sorted_planes = self.scan.sorts_planes() or self._shows_parts() or self._is_bent()
 
         # Choose the render path.  "Standard" must show correct, order-
         # independent transparency from any angle, which needs depth peeling —
@@ -1479,7 +1545,7 @@ class Preview3D(QWidget):
         # tear) — which always use "Standard" — composite correctly once the
         # opacity slider is lowered, while opaque scenes keep crisp SSAA.
         # Peeling shows only a few layers, so a scan sorts the planes instead,
-        # and so does a view of only some parts.
+        # and so do a view of only some parts and a bent line of time.
         translucent_standard = (style == "Standard" and min_opacity < 0.999
                                 and not sorted_planes)
         self._set_render_mode(translucent_standard)
@@ -1495,6 +1561,10 @@ class Preview3D(QWidget):
     def _shows_parts(self):
         """Only some parts of the frames are visible."""
         return self._scene_kind == "fill" and self._fill.show.on
+
+    def _is_bent(self):
+        """The frames don't stand one behind the other."""
+        return self._scene_kind == "fill" and not self._time_shape.is_straight
 
     def _update_fill_plane_order(self, render=True):
         """Sort the cuboid-fill frame planes back-to-front for the camera.
@@ -1515,7 +1585,8 @@ class Preview3D(QWidget):
             return
 
         blend_now = self._blend_combo.currentText()
-        if self.scan.sorts_planes() or self._shows_parts() and blend_now == "Standard":
+        if self.scan.sorts_planes() or blend_now == "Standard" and (
+                self._shows_parts() or self._is_bent()):
             desired = self.scan.order()
         elif blend_now == "Standard":
             # Depth peeling (see _set_render_mode) already composites Standard

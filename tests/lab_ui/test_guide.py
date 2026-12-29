@@ -33,7 +33,7 @@ def names_in(text):
 
 def code():
     found = []
-    for place in ("ui", "lab", "processing", "utils"):
+    for place in ("ui", "lab", "export", "processing", "utils"):
         for here, _, names in os.walk(os.path.join(ROOT, place)):
             for name in names:
                 if name.endswith(".py") and name != "guide_window.py":

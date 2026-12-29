@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
+from export.time_shape import Placed, far_to_near, quaternion
 from processing.visible_parts import Strengths, cut_out
 from utils.language import tr
 from utils.paths import resource_path
@@ -60,11 +61,17 @@ class Moment:
     pose: object                    # a CameraPose around a volume of the size *dims*
     dims: tuple
     opacities: tuple                # one for each plane
-    offsets: tuple | None = None    # (x, z) of the planes of a filled volume
+    placed: Placed | None = None    # where the planes of a filled volume stand,
+    pulled: object = None           # and how far each is pulled out along its width
     whole: int | None = None        # the plane that shows everything, whatever is visible
     cut: tuple | None = None        # which planes are cut in half
     least: float | None = None
     film: tuple | None = None       # (film frame, x, z) of the travelling frame
+    cuts: tuple = ()                # (point, normal) of each clip plane
+
+    def is_bent(self):
+        """Whether the planes don't all look the same way."""
+        return self.placed is not None and not np.allclose(self.placed.turns, np.eye(3))
 
 
 @dataclass
@@ -78,7 +85,6 @@ class Scene:
     stack: bool = False             # the planes are the frames of a filled volume
     show: object = None             # a processing.visible_parts.Show
     frame_paths: list = field(default_factory=list)   # all of a filled volume
-    cuts: list = field(default_factory=list)          # (point, normal) of the clip planes
     largest: int = 0                # longest side of a picture in pixels; 0 for any
     film_alpha: bool = False        # the pictures of the travelling frame are cut out
     own_order: bool = False         # the view didn't draw the planes from far to near
@@ -96,20 +102,18 @@ def _place(points, dims, scale):
 
 def _rotation(pose):
     """The camera's turn as (w, x, y, z)."""
-    m = np.column_stack([_AXES @ axis for axis in pose.axes()])
-    # Shepperd's way: the largest part first, so nothing is divided by almost 0
-    squares = np.array([np.trace(m), m[0, 0], m[1, 1], m[2, 2]])
-    k = int(np.argmax(squares))
-    if k == 0:
-        q = np.array([1 + squares[0], m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1]])
-    else:
-        i = k - 1
-        j, n = (i + 1) % 3, (i + 2) % 3
-        q = np.zeros(4)
-        q[0] = m[n, j] - m[j, n]
-        q[1 + i] = 1 + m[i, i] - m[j, j] - m[n, n]
-        q[1 + j], q[1 + n] = m[j, i] + m[i, j], m[n, i] + m[i, n]
-    return q / np.linalg.norm(q)
+    return quaternion(np.column_stack([_AXES @ axis for axis in pose.axes()]))
+
+
+def _steady(turns):
+    """The same turns, each on the near side of the one before.
+
+    A turn has two quaternions; without this Blender would spin the long way round.
+    """
+    for before, turn in zip(turns, turns[1:]):
+        if before @ turn < 0:
+            turn *= -1
+    return turns
 
 
 def channel(values):
@@ -141,8 +145,13 @@ def _mix(scene, parts):
 
 def _sorts_well(moment):
     """Whether Blender's order of the planes, from far to near, is the true one."""
-    x, z = moment.offsets
+    centres = moment.placed.lifted(moment.pulled).centres
     ahead = -np.asarray(moment.pose.axes()[2])
+    if moment.is_bent():
+        middles = moment.placed.centres     # KinoVolume doesn't look at what is pulled out
+        true = far_to_near(middles, moment.pose.position, ahead, moment.pose.parallel)
+        return bool(np.all(np.diff((centres @ ahead)[true]) <= 1e-6))
+    x, z = centres[:, 0], centres[:, 2]
     away = z * ahead[2] if moment.pose.parallel else np.abs(z - moment.pose.position[2])
     if not moment.pose.parallel and z.min() < moment.pose.position[2] < z.max():
         return False
@@ -161,23 +170,28 @@ def _describe(scene, parts):
     moments, first = scene.moments, scene.moments[0]
     dims = np.array(first.dims, float)
     scale = 1.0 / max(dims.max(), 1e-9)
+    bent = any(moment.is_bent() for moment in moments)
+    # Planes that only move together: the volume as a whole is stretched, and each plane
+    # keeps its part of the depth.  Otherwise each plane has its own way.
+    together = not bent and not first.cuts
     depths = np.array([moment.dims[2] for moment in moments]) / max(dims[2], 1e-9)
+    if not together:
+        depths = np.ones(len(moments))
 
-    turns = [_rotation(moment.pose) for moment in moments]
-    for before, turn in zip(turns, turns[1:]):
-        if before @ turn < 0:
-            turn *= -1     # the same turn; without this the camera would spin round
+    turns = _steady([_rotation(moment.pose) for moment in moments])
     places = np.array([_place(m.pose.position, m.dims, scale) for m in moments])
     heights = np.array([2 * m.pose.parallel_scale * scale for m in moments])
-    far = float(np.linalg.norm(places, axis=1).max()) + 2 * max(1.0, depths.max())
+    far = float(np.linalg.norm(places, axis=1).max()) + 2 * max(
+        1.0, depths.max(), scale * max(max(moment.dims) for moment in moments))
+    centres = [m.placed.lifted(m.pulled).centres for m in moments] if scene.stack else None
     planes = []
     for number, plane in enumerate(scene.planes):
         middle = (plane.points.min(axis=0) + plane.points.max(axis=0)) / 2
-        if scene.stack:
-            # The volume as a whole is stretched, so a plane keeps its part of the depth
-            way = [_place((middle[0] + m.offsets[0][number], middle[1],
-                           m.offsets[1][number] / max(m.dims[2], 1e-9) * dims[2]), dims, scale)
-                   for m in moments]
+        if scene.stack and together:
+            way = [_place(at[number] * (1, 1, dims[2] / max(m.dims[2], 1e-9)), dims, scale)
+                   for at, m in zip(centres, moments)]
+        elif scene.stack:
+            way = [_place(at[number], m.dims, scale) for at, m in zip(centres, moments)]
         else:
             way = [_place(middle, dims, scale)] * len(moments)
         planes.append({
@@ -190,7 +204,11 @@ def _describe(scene, parts):
             "whole": channel([float(m.whole == number) for m in moments]),
             "half": channel([float(m.cut is not None and m.cut[number]) for m in moments]),
         })
-    cuts = [_side(point, normal, dims, scale) for point, normal in scene.cuts]
+        if scene.stack:
+            planes[-1]["pulled"] = channel([m.pulled[number] * scale for m in moments])
+        if bent:
+            planes[-1]["rotation"] = channel(_steady([
+                quaternion(_AXES @ m.placed.turns[number] @ _AXES.T) for m in moments]))
     halves = any(m.cut is not None and any(m.cut) for m in moments)
     show = scene.show if parts else None
     return {
@@ -209,16 +227,17 @@ def _describe(scene, parts):
         "parts": show and {
             "inverted": show.inverted, "soft": max(show.soft, 0.01),
             "least": channel([show.least if m.least is None else m.least for m in moments])},
-        "cuts": cuts,
-        # The side that the three-quarter view doesn't look at
-        "halves": _side(dims / 2, (-1, 0, 0), dims, scale) if halves else None,
+        "cuts": [_side(moments, number, scale) for number in range(len(first.cuts))],
+        "halves": halves,
         "planes": planes,
     }
 
 
-def _side(point, normal, dims, scale):
-    normal = _AXES @ np.asarray(normal, float)
-    return [np.round(normal, 6).tolist(), round(float(normal @ _place(point, dims, scale)), 6)]
+def _side(moments, number, scale):
+    """The side of a cut that stays: beyond a distance along a direction."""
+    normal = _AXES @ np.asarray(moments[0].cuts[number][1], float)
+    return [np.round(normal, 6).tolist(), channel(
+        [normal @ _place(m.cuts[number][0], m.dims, scale) for m in moments])]
 
 
 def _film_plane(scene):

@@ -4,6 +4,8 @@ The preview looks from -Z and most other programs from +Z.  The object is
 therefore turned 180 degrees about Y, which is a turn and not a mirror:
 ``x_out = width - x`` and ``z_out = depth - z``.  The first frame stays nearest.
 
+Where time is bent, the whole object is turned like that too.
+
 The GLB is written directly.  Frames are copied in as the PNG files they
 already are, one at a time, so nothing is re-encoded or kept in memory, and
 every glTF field that matters for cut-outs is explicit.
@@ -19,6 +21,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from export import time_shape
 from export.glb_file import GlbFile
 from processing.visible_parts import Strengths, cut_out
 from utils.language import tr
@@ -46,6 +49,7 @@ def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
     """
     if not layout.frame_indices:
         raise ValueError(tr("There are no frame images to export."))
+    places = _places(layout)
     strengths = Strengths(frame_paths) if show is not None and show.on else None
     planes = []
     for order, index in enumerate(layout.frame_indices):
@@ -56,7 +60,8 @@ def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
             "path": frame_paths[index],
             "layer": index,
             "film_frame": film_frame,
-            "z": layout.depth - layout.z[order],
+            "corner": places[order][0],
+            "turn": places[order][1],
             "opacity": 1.0 if opacities is None else float(opacities[order]),
             "parts": strengths and (strengths, show),
         })
@@ -82,7 +87,19 @@ def estimate_bytes(frame_paths, layout, max_texture=0):
 
 def _scale(layout):
     """Longest side becomes 1, to stay inside other programs' view range."""
-    return 1.0 / max(layout.width, layout.height, layout.depth, 1e-9)
+    return 1.0 / max(*layout.box, 1e-9)
+
+
+def _places(layout):
+    """``(lower left corner, turn)`` of each plane; no turn if time is a straight line."""
+    if layout.shape.is_straight:
+        return [((0.0, 0.0, layout.depth - z), None) for z in layout.z]
+    half_turn = np.diag([-1.0, 1.0, -1.0])
+    placed, (width, _height, depth) = layout.placed(), layout.box
+    turns = half_turn @ placed.turns @ half_turn
+    corners = (placed.centres @ half_turn + (width, 0.0, depth)
+               - turns[:, :, 0] * layout.width / 2 - turns[:, :, 1] * layout.height / 2)
+    return list(zip(corners.tolist(), turns))
 
 
 def _texture_u(layout):
@@ -131,7 +148,7 @@ def _write_glb(partial, output_path, planes, layout, edges, max_texture, progres
     width, height = layout.width * scale, layout.height * scale
     left, right = _texture_u(layout)
     with GlbFile(partial) as glb:
-        # One quad, shared by all planes; each node only moves it along z.
+        # One quad, shared by all planes; each node only puts it into its place.
         quad = glb.add_shape(
             [[0, 0, 0], [width, 0, 0], [width, height, 0], [0, height, 0]],
             # glTF measures v from the top of the picture.
@@ -144,8 +161,12 @@ def _write_glb(partial, output_path, planes, layout, edges, max_texture, progres
             extras = {"layer": plane["layer"]}
             if plane["film_frame"] is not None:
                 extras["film_frame"] = plane["film_frame"]
+            place = {"translation": [value * scale for value in plane["corner"]]}
+            if plane["turn"] is not None:
+                w, x, y, z = map(float, time_shape.quaternion(plane["turn"]))
+                place["rotation"] = [x, y, z, w]
             glb.add_node(plane["name"], quad, _gltf_material(plane, picture, has_alpha, edges),
-                         translation=[0.0, 0.0, plane["z"] * scale], extras=extras)
+                         **place, extras=extras)
         progress(len(planes), len(planes))
         return glb.save(output_path)
 
@@ -175,6 +196,11 @@ def _gltf_material(plane, texture, has_alpha, edges):
 
 # --- OBJ ---------------------------------------------------------------------
 
+def _line(name, numbers):
+    # Without "-0", which not every program reads
+    return " ".join([name, *(f"{round(float(number), 6) + 0.0:.6f}" for number in numbers)])
+
+
 def _write_obj(partial, output_path, planes, layout, edges, max_texture, progress):
     folder, filename = os.path.split(os.path.abspath(output_path))
     # Many programs can't read spaces or accents in the names inside OBJ files.
@@ -188,6 +214,7 @@ def _write_obj(partial, output_path, planes, layout, edges, max_texture, progres
     materials = []
     shape = [f"mtllib {name}.mtl", "", f"vt {left:g} 0", f"vt {right:g} 0",
              f"vt {right:g} 1", f"vt {left:g} 1", "vn 0 0 1", "vn 0 0 -1", ""]
+    quad = np.array([[0, 0, 0], [width, 0, 0], [width, height, 0], [0, height, 0]])
     written = set()
     for i, plane in enumerate(planes):
         progress(i, len(planes))
@@ -210,15 +237,19 @@ def _write_obj(partial, output_path, planes, layout, edges, max_texture, progres
             materials.append(f"map_d {mask}")
         materials.append("")
 
-        z = plane["z"] * scale
-        a = 4 * i + 1
+        a, front = 4 * i + 1, 1
+        shape.append(f"o {plane['name']}")
+        corners = quad
+        if plane["turn"] is not None:
+            corners = quad @ plane["turn"].T
+            facing, front = plane["turn"][:, 2], 2 * i + 3
+            shape += [_line("vn", facing), _line("vn", -facing)]
         shape += [
-            f"o {plane['name']}", f"v 0 0 {z:.6f}", f"v {width:.6f} 0 {z:.6f}",
-            f"v {width:.6f} {height:.6f} {z:.6f}", f"v 0 {height:.6f} {z:.6f}",
+            *(_line("v", corner) for corner in corners + np.multiply(plane["corner"], scale)),
             f"usemtl {plane['name']}",
-            f"f {a}/1/1 {a+1}/2/1 {a+2}/3/1 {a+3}/4/1",
+            f"f {a}/1/{front} {a+1}/2/{front} {a+2}/3/{front} {a+3}/4/{front}",
             # OBJ can't say "visible from both sides", so the back is written too.
-            f"f {a}/1/2 {a+3}/4/2 {a+2}/3/2 {a+1}/2/2", "",
+            f"f {a}/1/{front+1} {a+3}/4/{front+1} {a+2}/3/{front+1} {a+1}/2/{front+1}", "",
         ]
     for extension, lines in (("mtl", materials), ("obj", shape)):
         with open(os.path.join(partial, f"{name}.{extension}"), "w") as file:

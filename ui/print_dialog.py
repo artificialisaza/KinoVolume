@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 
 from export.print_file import bytes_of
 from export.print_solid import (
-    FLOOR, NOTHING, SUPPORTS, Print, fitting, has_outlines, suggested,
+    FLOOR, NOTHING, SUPPORTS, Print, can_stand, fitting, has_outlines, suggested,
 )
 from ui.print_preview import BodyMaker, BodyView, Wanted
 from ui.widgets.visible_controls import VisibleControls
@@ -59,6 +59,11 @@ class PrintDialog(QDialog):
         self.stand = self._list(_STANDS, tr("The floor holds everything together. Supports are "
                                             "thin columns\n"
                                             "under the pieces that would float in the air."))
+        if not can_stand(layout.shape):
+            self.stand.setCurrentIndex(self.stand.findData(NOTHING))
+            self.stand.setEnabled(False)
+            self.stand.setToolTip(tr("Time climbs or twists here, so there is no floor for it. "
+                                     "The program of your printer\ncan add supports."))
         self.file = self._list([(text, (kind, colors)) for text, kind, colors in _FILES],
                                tr("3MF also says that the numbers are millimetres.\n"
                                   "Colours need a printer or a printing service that has them."))

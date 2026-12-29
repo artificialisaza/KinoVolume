@@ -10,6 +10,7 @@ from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
+from export.time_shape import TimeShape
 from processing.visible_parts import Show
 from tests.conftest import finish_loading, run_interface, show_fill, wait
 from ui.preview import camera_math as cm
@@ -76,6 +77,8 @@ def test_every_ready_made_move_renders(volume, tmp_path, name):
     if name == "Dissolve":
         volume.set_visible_parts(Show("bright", least=0.9, soft=1.0))
         finish_loading(volume)
+    if name == "Roll up":
+        volume.set_time_shape(TimeShape.of("arc"))
     job = render(volume, [preset(volume, name)], tmp_path / "a")
     found = pictures(job.saved[0])
     assert len(found) == 24 and found[0].shape == (90, 160, 3)

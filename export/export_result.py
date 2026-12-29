@@ -184,6 +184,7 @@ def save_fill(result, path, paths, layout, edges=None, max_texture=0,
         "max_texture": max_texture,
         "opacity": sorted(set(opacities)) if opacities else [1.0],
         **({"visible_parts": show.to_json()} if show is not None and show.on else {}),
+        **({} if layout.shape.is_straight else {"time_shape": layout.shape.to_json()}),
     }))
     return path
 
@@ -205,6 +206,7 @@ def save_print(result, path, paths, layout, how, show=None, colors=False,
         "volume_cm3": round(body.volume, 1), "pieces": body.pieces,
         "pieces_left_out": body.left_out, "picture_flipped": layout.picture_flipped,
         **({"visible_parts": show.to_json()} if show is not None and show.on else {}),
+        **({} if layout.shape.is_straight else {"time_shape": layout.shape.to_json()}),
     }))
     return body
 

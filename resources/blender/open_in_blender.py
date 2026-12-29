@@ -141,10 +141,16 @@ def add_plane(here, data, collection, volume, group, plane, number):
     if plane.get("film_frame") is not None:
         thing["film_frame"] = plane["film_frame"]
     animate(thing, "location", plane["location"])
-    # Its colour says how the group shows it: cut in half, shown whole, how solid
-    thing.color = [plane["half"]["start"], plane["whole"]["start"], 0, plane["opacity"]["start"]]
-    for index, name in ((0, "half"), (1, "whole"), (3, "opacity")):
-        animate(thing, "color", plane[name], index)
+    if "rotation" in plane:
+        thing.rotation_mode = "QUATERNION"
+        animate(thing, "rotation_quaternion", plane["rotation"])
+    # Its colour says how the group shows it: cut in half, shown whole, how far it is
+    # pulled out to the side, how solid
+    for index, name in enumerate(("half", "whole", "pulled", "opacity")):
+        if name in plane:
+            animate(thing, "color", plane[name], index)
+        else:
+            thing.color[index] = 0
 
     material = bpy.data.materials.new(plane["name"])
     material.use_nodes = True
@@ -245,10 +251,19 @@ def look_group(data, volume):
 
     place = node("ShaderNodeTexCoord", -1300, -400, object=volume)
     for row, cut in enumerate(data["cuts"]):
-        inside = side_of(node, links, math, place, cut, -1100, -400 - 200 * row)
+        normal, channel = cut
+        distance = number("Cut", channel["start"], -1100, -500 - 200 * row)
+        for frame, value in channel["keys"]:
+            distance.default_value = value
+            distance.keyframe_insert("default_value", frame=frame)
+        distance.default_value = channel["start"]
+        inside = side_of(node, links, math, place, normal, distance, -1100, -400 - 200 * row)
         opacity = math("MULTIPLY", -100, -200 * row, opacity, inside, "Cut")
     if data["halves"]:
-        half = side_of(node, links, math, place, data["halves"], -1100, -900)
+        # The side that the three-quarter view doesn't look at, through the middle of the
+        # picture before it was pulled out
+        itself = node("ShaderNodeTexCoord", -1300, -900)
+        half = side_of(node, links, math, itself, (1, 0, 0), flags.outputs[2], -1100, -900)
         kept = math("MAXIMUM", -500, -900, half, math("SUBTRACT", -700, -1000, 1.0,
                                                     flags.outputs[0]))
         opacity = math("MULTIPLY", 0, -600, opacity, kept, "Half")
@@ -270,9 +285,8 @@ def look_group(data, volume):
     return group
 
 
-def side_of(node, links, math, place, cut, x, y):
+def side_of(node, links, math, place, normal, distance, x, y):
     """1 on the side of the cut that stays, else 0."""
-    normal, distance = cut
     along = node("ShaderNodeVectorMath", x, y, operation="DOT_PRODUCT")
     links.new(place.outputs["Object"], along.inputs[0])
     along.inputs[1].default_value = normal

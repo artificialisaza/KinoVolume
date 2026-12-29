@@ -7,6 +7,9 @@ so they can't disagree.  No Qt or VTK here.
 import os
 from dataclasses import dataclass
 
+from export import time_shape
+from export.time_shape import TimeShape
+
 # Depth at spacing 1x, as a share of the picture's longest side.
 _DEPTH_SHARE = 0.4
 _DEFAULT_STEP = 10
@@ -16,7 +19,11 @@ _FRAME_EXTENSIONS = {".png": "png", ".tiff": "tiff", ".tif": "tiff"}
 
 @dataclass(frozen=True)
 class FillLayout:
-    """Planes from front (z = 0, the first frame) to back (z = depth)."""
+    """Planes from front (z = 0, the first frame) to back (z = depth).
+
+    That is how they stand while time is a straight line.  *shape* bends the line;
+    :meth:`placed` says where the planes stand then.
+    """
 
     frame_indices: tuple  # positions in the sorted list of frame files
     z: tuple              # one value per plane, in picture pixels
@@ -24,6 +31,22 @@ class FillLayout:
     height: float
     depth: float
     picture_flipped: bool = False  # the "Invert time" button in Fill
+    shape: TimeShape = TimeShape()
+
+    def placed(self, z=None):
+        """The planes as a :class:`~export.time_shape.Placed`, or others at *z*."""
+        return time_shape.placed(self.shape, self.width, self.height, self.depth,
+                                 self.z if z is None else z)
+
+    @property
+    def box(self):
+        """Width, height and depth of the whole volume."""
+        return time_shape.bounds(self.shape, self.width, self.height, self.depth)
+
+    @property
+    def length(self):
+        """How long the line of time is; the depth if it is straight."""
+        return time_shape.length(self.shape, self.width, self.height, self.depth)
 
 
 def list_frames(frames_dir, expected=None):
@@ -63,7 +86,7 @@ def count_from_step(n_total, step):
 
 
 def build_layout(width, height, n_total, count, depth_factor=1.0,
-                 picture_flipped=False):
+                 picture_flipped=False, shape=TimeShape()):
     """Place *count* of *n_total* frames.  A plane's depth follows its time."""
     depth = _DEPTH_SHARE * max(width, height, 1.0) * depth_factor
     indices = select_frames(n_total, count)
@@ -72,7 +95,7 @@ def build_layout(width, height, n_total, count, depth_factor=1.0,
         frame_indices=indices,
         z=tuple(depth * index / last for index in indices),
         width=float(width), height=float(height), depth=float(depth),
-        picture_flipped=bool(picture_flipped),
+        picture_flipped=bool(picture_flipped), shape=shape,
     )
 
 
@@ -106,9 +129,9 @@ def _gaps_ratio(n_total, count):
 
 
 def layout_from_settings(dimensions, n_frames, count, spacing, keep_length=True,
-                         picture_flipped=False):
+                         picture_flipped=False, shape=TimeShape()):
     """The layout for the sliders.  A *count* of 0 means the default."""
     count = count or default_count(n_frames)
     return build_layout(
         float(dimensions["width"]), float(dimensions["height"]), n_frames, count,
-        length_factor(n_frames, count, spacing, keep_length), picture_flipped)
+        length_factor(n_frames, count, spacing, keep_length), picture_flipped, shape)
