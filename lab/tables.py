@@ -17,10 +17,11 @@ import numpy as np
 from lab import LabError
 from lab.measure import merged
 from lab.shots import is_partial
+from lab.topics import NAMES, topics as topics_of
 from lab.units import percent, seconds, timecode
 
 # Words of the researcher: a spreadsheet must not run them as a formula
-_FREE_TEXT = ("label", "note", "tags", "track", "category", "theme", "code", "name",
+_FREE_TEXT = ("label", "note", "tags", "track", "category", "theme", "topic", "code", "name",
               "film_title", "file_name", "director", "archive", "description")
 _FORMULA = re.compile(r"'*[=+@-]")
 
@@ -37,6 +38,8 @@ SHOTS = ("shot_id", *_FILM, "number", *_SPAN, "transition", "origin", "confidenc
          "partial", "label", "note", "tags", "created", "modified", "found_at_frame")
 THEMES = ("theme_id", "theme", "code", "color", "member", "member_type", "item_id", *_FILM,
           *_SPAN, "share_of_film_percent", "label", "note")
+TOPICS = ("topic_id", "topic", "code", "color", "item_id", *_FILM, *_SPAN,
+          "share_of_film_percent")
 FILMS = ("source_id", "film_title", "file_name", "director", "year", "archive", "fps",
          "frame_count", "duration_s", "width_px", "height_px", "pixel_aspect",
          "times_are_approximate", "fingerprint", "note")
@@ -187,6 +190,25 @@ def themes(project, features=None):
                 "label": item.label if item else "", "note": item.note if item else "",
                 **_means(features, names, source.id, start, end)})
     return Table.of("themes", (*THEMES, *names), records)
+
+
+def topics(project, key=NAMES, features=None):
+    """One row for each section of each topic: what has the same name, in all films.
+
+    *key*: see ``lab.topics.topics``.
+    """
+    names = _feature_names(features)
+    records = []
+    for topic in topics_of(project, key):
+        for part in topic.stretches:
+            source = project.sources[part.source]
+            records.append({
+                "topic_id": topic.id, "topic": topic.name, "code": topic.code,
+                "color": topic.color, "item_id": part.item or None, **_film(source),
+                **_span(part.start, part.end, source),
+                "share_of_film_percent": percent(part.end - part.start, source.frame_count),
+                **_means(features, names, source.id, part.start, part.end)})
+    return Table.of("topics", (*TOPICS, *names), records)
 
 
 def timeseries(project, features, step=1):

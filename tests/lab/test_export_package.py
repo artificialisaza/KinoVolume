@@ -59,7 +59,7 @@ def test_what_is_in_it(made):
         "method notes.txt", "tables", "versions.json"]
     assert sorted(os.listdir(os.path.join(made, "tables"))) == [
         "films.csv", "groups.csv", "matrix.csv", "observations.csv", "shots.csv",
-        "timeseries.csv"]
+        "timeseries.csv", "topics.csv"]
     names = os.listdir(os.path.join(made, "charts"))
     assert len(names) == 4 * len(charts.KINDS)
     assert "01 Tempo Größe x.svg" in names

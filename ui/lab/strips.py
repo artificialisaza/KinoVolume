@@ -8,7 +8,7 @@ import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QScrollArea, QSplitter,
+    QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QMenu, QScrollArea, QSplitter,
     QTableWidget, QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from lab import topics
@@ -593,7 +593,7 @@ class TopicsTable(QTableWidget):
 
 class StripsView(QWidget):
     opened = Signal(object)
-    chart_wanted = Signal(str)          # a chart of these topics: see lab.topics
+    chart_wanted = Signal(str, object)  # the kind of chart, and its options
 
     def __init__(self, session, parent=None):
         super().__init__(parent)
@@ -626,8 +626,14 @@ class StripsView(QWidget):
         self.all.clicked.connect(lambda: self.canvas.look_at(""))
         self.chart = QToolButton()
         self.chart.setText("Make a chart…")
-        self.chart.setToolTip("Draw these numbers as bars, to style and save")
-        self.chart.clicked.connect(lambda: self.chart_wanted.emit(self.what.currentData()))
+        self.chart.setToolTip("Draw what is on this page as a chart, to style and save")
+        self.chart.setPopupMode(QToolButton.InstantPopup)
+        menu = QMenu(self.chart)
+        for text, kind in (("The films with their connections", "connected"),
+                           ("The numbers of the table as bars", "amounts"),
+                           ("Lengths of the sections, film beside film", "values")):
+            menu.addAction(text, lambda kind=kind: self.make_chart(kind))
+        self.chart.setMenu(menu)
         self.canvas.focused.connect(self._show_state)
         self.canvas.renewed.connect(self._show_state)
         bar, below = QHBoxLayout(), QHBoxLayout()
@@ -722,6 +728,20 @@ class StripsView(QWidget):
             else f"{common} of {len(canvas.topics)} topics are in more than one film. "
             "Click one to see it alone, double-click to open it")
         self.words.setToolTip(self.words.text())
+
+    def make_chart(self, kind):
+        """What is seen here; of one topic if it is in focus."""
+        canvas = self.canvas
+        values = {"of": canvas.key, "without": [topic.id for topic in canvas.topics
+                                                if canvas.focus and topic.id != canvas.focus]}
+        if kind == "connected":
+            values |= {"how": "none" if self.how.currentData() == _NO_BANDS
+                       else self.how.currentData(),
+                       "scale": "percent" if canvas.in_percent else "time",
+                       "near": canvas.zoom > 1}
+        elif kind == "amounts":
+            values["measure"] = self.measure.currentData()
+        self.chart_wanted.emit(kind, values)
 
     def _on_scale(self, _index):
         self.canvas.in_percent = self.scale.currentData()

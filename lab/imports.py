@@ -27,6 +27,7 @@ KINDS = {"codebook": {"kind", "name", "description"},
          "themes": {"theme_id", "source_id", "member_type"}}
 # These are calculated from the others, so there is nothing to read in them
 _CALCULATED = {"matrix": {"unit_id"}, "timeseries": {"source_id", "frame"},
+               "topics": {"topic_id", "item_id", "source_id"},
                "films": {"source_id", "file_name", "frame_count"}}
 _NAMES = {"start": "beginning", "end": "end", "category": "word", "source": "film",
           "note": "note", "more": "other values", "found_at": "place where it was detected"}

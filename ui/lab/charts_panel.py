@@ -6,18 +6,21 @@ is kept is part of the project; its settings are changed with undo, its numbers 
 
 import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QScrollArea, QToolTip, QVBoxLayout, QWidget)
+    QApplication, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMenu, QScrollArea, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
-from lab import charts
+from lab import charts, topics
 from lab.features import FEATURES
+from lab.model import Shot
 from lab.units import clock, seconds
 from lab.wording import with_unit
 from ui.lab import style
+from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
 from ui.lab.side_panel import heading, row_of_buttons
+from utils.settings import load_setting, save_setting
 
 _DELAY = 80                     # ms after a change
 _SIDE = 286
@@ -25,7 +28,17 @@ _MARGIN = 12
 _DOT = 5.0
 _LEAST = 2.5                    # a chosen bar is never thinner
 _ID = Qt.UserRole
-_COMMON = ("title", "look", "size", "sources", "span", "group")     # stay with another kind
+_KEPT = tuple(name for name in charts.COMMON        # stay with another kind
+              if name not in ("limits", "x_title", "y_title"))
+_USUAL = "lab_chart_style"
+_COPY = 2400                    # pixels across, for the clipboard
+
+
+def image_of(figure, width):
+    from lab import figures
+    picture = np.ascontiguousarray(figures.pixels(figure, width))
+    height, width = picture.shape[:2]
+    return QImage(picture.data, width, height, 4 * width, QImage.Format_RGBA8888).copy()
 
 
 class ChartCanvas(QWidget):
@@ -38,6 +51,7 @@ class ChartCanvas(QWidget):
         self.session = session
         self.on_key = None
         self.figure = None
+        self.is_light = True            # of a chart without a background: its look
         self.at = None                  # the mark that the keys are on
         self._image = None
         self._sharp = QTimer(self, singleShot=True, interval=_DELAY)
@@ -68,16 +82,11 @@ class ChartCanvas(QWidget):
                       width, width * shape)
 
     def _render(self):
-        from lab import figures
         self._sharp.stop()
         if self.figure is None:
             return
         dots = self.devicePixelRatioF()
-        picture = np.ascontiguousarray(
-            figures.pixels(self.figure, max(200, round(self.area().width() * dots))))
-        height, width = picture.shape[:2]
-        self._image = QImage(picture.data, width, height, 4 * width,
-                             QImage.Format_RGBA8888).copy()
+        self._image = image_of(self.figure, max(200, round(self.area().width() * dots)))
         self.update()
 
     def resizeEvent(self, event):
@@ -119,7 +128,9 @@ class ChartCanvas(QWidget):
         if source is None:
             return ""
         if len(mark.items) > 1:
-            return f"{len(mark.items)} shots. Click to choose them"
+            found = [self.session.project.find(entry) for entry in mark.items]
+            what = "shots" if all(isinstance(entry, Shot) for entry in found) else "sections"
+            return f"{len(mark.items)} {what}. Click to choose them"
         item = self.session.project.find(mark.items[0]) if mark.items else None
         label = f"{item.label}\n" if item is not None and item.label else ""
         length = with_unit(seconds(mark.end - mark.start, source.fps), "s")
@@ -193,6 +204,9 @@ class ChartCanvas(QWidget):
             if self._image is None:
                 return
             painter.setRenderHint(QPainter.SmoothPixmapTransform)
+            if not self.figure.get_facecolor()[3]:          # nothing behind it: show that
+                painter.fillRect(self.area(), style.TEXT if self.is_light else style.BACKGROUND)
+                painter.fillRect(self.area(), QBrush(QColor(128, 128, 128, 60), Qt.Dense4Pattern))
             painter.drawImage(self.area(), self._image)
             painter.setRenderHint(QPainter.Antialiasing)
             marks = self.marks()
@@ -238,8 +252,9 @@ class ChartsPanel(QWidget):
         super().__init__(parent)
         self.session = session
         self.chart_id = ""              # of the kept chart that is shown
-        self.spec = charts.new_spec("shot_lengths")
+        self.spec = self._new("shot_lengths")
         self._old = True
+        self._drawn_title = ""          # what the chart is called if nobody names it
         self._fields = {}               # name of the option -> its box
         self._timer = QTimer(self, singleShot=True, interval=_DELAY)
         self._timer.timeout.connect(self.renew)
@@ -262,6 +277,9 @@ class ChartsPanel(QWidget):
         self.kind.setAccessibleName("Kind of chart")
         for name, kind in charts.KINDS.items():
             self.kind.addItem(kind.title, name)
+        self.kind.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.kind.view().setTextElideMode(Qt.ElideNone)
+        self.kind.view().setMinimumWidth(self.kind.view().sizeHintForColumn(0) + 24)
         self.kind.activated.connect(lambda _: self._on_kind(self.kind.currentData()))
         self.question = QLabel()
         self.question.setWordWrap(True)
@@ -277,10 +295,39 @@ class ChartsPanel(QWidget):
         self.size = self._box("Size", lambda value: self.set_option("size", value))
         self.size.setToolTip("The size on paper or on a slide; the letters go with it")
 
+        self.some = TickButton("Films to choose from", "All films", "films")
+        self.some.setToolTip("Tick the films that belong in the chart")
+        self.some.ticked.connect(self._on_some)
+        self.words = TickButton("Words in the chart", "All of them", "words")
+        self.words.ticked.connect(self._on_words)
+        self.more = QToolButton()
+        self.more.setText("More")
+        self.more.setToolTip("Colours, font, size, names of the axes, background …")
+        self.more.setCheckable(True)
+        self.more.setArrowType(Qt.RightArrow)
+        self.more.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.more.toggled.connect(self._show_more)
+        self.style_fields = StyleFields()
+        self.style_fields.changed.connect(lambda values: self.set_options(**values))
+        self.style_fields.hide()
+        self.styles = QToolButton()
+        self.styles.setText("This style…")
+        self.styles.setToolTip("Give this look to other charts")
+        self.styles.setPopupMode(QToolButton.InstantPopup)
+        menu = QMenu(self.styles)
+        self.for_all = menu.addAction("Give it to all kept charts", self.style_all)
+        menu.addAction("Use it for new charts from now on", self.keep_style)
+        menu.addSeparator()
+        menu.addAction("Go back to the plain style", self.plain_style)
+        menu.aboutToShow.connect(lambda: self.for_all.setEnabled(
+            bool(self.session.project.charts)))
+        self.styles.setMenu(menu)
+
         self.form = self._form()
         about = self._form()
-        for text, widget in (("Films", self.film), ("Stretch", self.span),
-                             ("Only in", self.group)):
+        self.about = about
+        for text, widget in (("Films", self.film), ("", self.some), ("Words", self.words),
+                             ("Stretch", self.span), ("Only in", self.group)):
             about.addRow(text, widget)
         looks = self._form()
         for text, widget in (("Title", self.title), ("Look", self.look), ("Size", self.size)):
@@ -294,7 +341,8 @@ class ChartsPanel(QWidget):
         column.addLayout(row_of_buttons(
             ("Keep", "Keep this chart in the project. With one that is kept: make a copy",
              self.keep),
-            ("Delete", "Take the chosen chart out of the project", self.delete)))
+            ("Delete", "Take the chosen chart out of the project", self.delete),
+            ("Copy", "Copy the picture, to paste it in a text or on a slide", self.copy)))
         column.addWidget(heading("THIS CHART"))
         column.addWidget(self.kind)
         column.addWidget(self.question)
@@ -303,6 +351,12 @@ class ChartsPanel(QWidget):
         column.addLayout(about)
         column.addWidget(heading("HOW IT LOOKS"))
         column.addLayout(looks)
+        folded = QHBoxLayout()
+        folded.addWidget(self.more)
+        folded.addStretch(1)
+        folded.addWidget(self.styles)
+        column.addLayout(folded)
+        column.addWidget(self.style_fields)
         column.addLayout(row_of_buttons(
             ("Export…", "Save charts and tables as files", self.export_wanted.emit),
             ("What it means", "How this is calculated, and when it misleads",
@@ -370,7 +424,7 @@ class ChartsPanel(QWidget):
         self.list.blockSignals(False)
         kind = charts.KINDS.get(spec.get("kind"))
         for widget in (self.kind, self.title, self.film, self.span, self.group, self.look,
-                       self.size):
+                       self.size, self.some, self.words, self.style_fields, self.styles):
             widget.setEnabled(self.is_known())
         if not self.is_known():
             self.question.setText("")
@@ -389,21 +443,30 @@ class ChartsPanel(QWidget):
                 self._put(field, self._choices(option), spec[option.name])
         if not self.title.hasFocus():
             self.title.setText(spec["title"])
-        self.title.setPlaceholderText(kind.title)
+        self.title.setPlaceholderText(self._drawn_title or kind.title)
         self._fill_about()
         self._put(self.look, [(title, name) for name, title in charts.LOOKS.items()],
                   spec["look"])
         self._put(self.size, [(title, name) for name, title in charts.SIZE_NAMES.items()],
                   spec["size"])
+        self.style_fields.show_spec(spec)
 
     def _fill_about(self):
         project, spec = self.session.project, self.spec
         films = [("All films", ""), *((source.title, source.id)
                                       for source in project.sources.values())]
         some = [name for name in spec["sources"] if name in project.sources]
-        if len(some) > 1:
-            films.append((f"{len(some)} films", "some"))
+        many = len(project.sources) > 2
+        if many or len(some) > 1:
+            films.append(("Several films", "some"))
         self._put(self.film, films, "some" if len(some) > 1 else some[0] if some else "")
+        self.about.setRowVisible(self.some, len(some) > 1)
+        self.some.offer([(source.title, source.id) for source in project.sources.values()], some)
+        of = spec.get("of") if charts.KINDS[spec["kind"]].options[0].choices == "topics" else None
+        self.about.setRowVisible(self.words, of is not None)
+        if of is not None:
+            found = [(topic.name, topic.id) for topic in topics.topics(project, of)]
+            self.words.offer(found, {key for _, key in found}.difference(spec["without"]))
         spans = [("The whole film" if len(some) == 1 else "The whole films", "")]
         if spec["span"] and some:
             fps = project.sources[some[0]].fps
@@ -442,10 +505,17 @@ class ChartsPanel(QWidget):
         project, series = self.session.project, self.session.series()
         if isinstance(option.choices, tuple):
             return [(title, value) for value, title in option.choices]
-        if option.choices in ("feature", "measure"):
+        if option.choices == "topics":
+            used = {item.track for item in project.annotations.values() if item.category}
+            return [("All, by name", topics.NAMES), ("Groups", topics.GROUPS),
+                    *((f"Track: {track.name}", track.id) for track in project.tracks.values()
+                      if track.id in used or track.id == self.spec["of"]),
+                    ("Labels only", topics.LABELS)]
+        if option.choices in ("feature", "measure", "length or feature"):
             known = [(title, name) for name, title in charts.measures(project, series)]
-            if option.choices == "feature":
-                known = [(title, name) for title, name in known if name in FEATURES]
+            if option.choices != "measure":
+                known = [(title, name) for title, name in known if name in FEATURES or (
+                    name == "duration_s" and option.choices != "feature")]
             offered = {name for _, name in known}
             return known + [(f"{feature.label}: not analysed", name)
                             for name, feature in FEATURES.items() if name not in offered]
@@ -479,7 +549,7 @@ class ChartsPanel(QWidget):
 
     def _on_kind(self, name):
         if name != self.spec["kind"]:
-            spec = charts.new_spec(name, **{key: self.spec[key] for key in _COMMON})
+            spec = charts.new_spec(name, **{key: self.spec[key] for key in _KEPT})
             if self.chart_id:
                 self.session.attempt(self.session.history.change, self.chart_id, "Change chart",
                                      spec=spec)
@@ -488,8 +558,61 @@ class ChartsPanel(QWidget):
             self.later()
 
     def _on_film(self, value):
+        films = list(self.session.project.sources)
         if value != "some":
             self.set_options(sources=[value] if value else [], span=None)
+        elif len(self.spec["sources"]) < 2:         # begin with all, to untick what isn't wanted
+            self.set_options(sources=films, span=None)
+            self.some.setFocus()
+
+    def _on_some(self, chosen):
+        self.set_options(sources=chosen, **({} if len(chosen) == 1 else {"span": None}))
+
+    def _on_words(self, chosen):
+        found = topics.topics(self.session.project, self.spec["of"])
+        self.set_options(without=[topic.id for topic in found if topic.id not in chosen])
+
+    # -- how it looks -------------------------------------------------------------------
+
+    def _show_more(self, on):
+        self.more.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
+        if on:
+            from lab import figures
+            self.style_fields.show_fonts(figures.fonts())
+        self.style_fields.setVisible(on)
+
+    @staticmethod
+    def _new(kind, **values):
+        """A new chart in the style that the researcher likes."""
+        usual = load_setting(_USUAL)
+        usual = {name: usual[name] for name in charts.STYLE if name in usual} if isinstance(
+            usual, dict) else {}
+        return charts.complete({**charts.new_spec(kind, **usual), **values})
+
+    def keep_style(self):
+        save_setting(_USUAL, charts.style_of(self.spec))
+        self.session.message.emit("New charts look like this one from now on")
+
+    def plain_style(self):
+        save_setting(_USUAL, {})
+        self.set_options(**charts.style_of(charts.new_spec(self.spec["kind"])), colors={})
+
+    def style_all(self):
+        """The same look for every chart that is kept, in one step that can be undone."""
+        found, count = charts.style_of(self.spec), 0
+        history = self.session.history
+        with history.group("Give all charts one style"):
+            for chart in list(self.session.project.charts.values()):
+                spec = chart.spec
+                if spec.get("kind") in charts.KINDS and spec.get(
+                        "version", charts.VERSION) == charts.VERSION:
+                    history.change(chart.id, spec={**charts.complete(spec), **found})
+                    count += 1
+        self.session.message.emit(f"{count} chart{'' if count == 1 else 's'} look like this one")
+
+    def copy(self):
+        QApplication.clipboard().setImage(image_of(self.draw(self.spec), _COPY))
+        self.session.message.emit("The chart is copied. Paste it in a text or on a slide")
 
     def _on_span(self, value):
         session = self.session
@@ -502,10 +625,12 @@ class ChartsPanel(QWidget):
             self.set_options(span=None)
         self._fill()                    # the box shows what is set, not what was clicked
 
-    def show_kind(self, name):
-        """A new chart of this kind."""
+    def show_kind(self, name, **values):
+        """A new chart of this kind, about all films."""
         self.show_chart("")
-        self._on_kind(name)
+        self.spec = self._new(name, **values)
+        self._fill()
+        self.later()
 
     def show_chart(self, chart_id):
         """Show a kept chart, or with "" one that isn't kept yet."""
@@ -513,7 +638,7 @@ class ChartsPanel(QWidget):
         if self.chart_id:
             self._read()
         elif not self.is_known():
-            self.spec = charts.new_spec("shot_lengths")
+            self.spec = self._new("shot_lengths")
         self._fill()
         self.later()
 
@@ -540,7 +665,7 @@ class ChartsPanel(QWidget):
             return
         going, self.chart_id = self.chart_id, ""       # what is seen stays, as a new one
         if not self.is_known():
-            self.spec = charts.new_spec("shot_lengths")
+            self.spec = self._new("shot_lengths")
         self.session.attempt(self.session.history.delete, going, text="Delete chart")
         self._fill()
         self.later()
@@ -550,7 +675,7 @@ class ChartsPanel(QWidget):
     def _start_again(self):
         """Another project."""
         self.chart_id = ""
-        self.spec = charts.new_spec("shot_lengths")
+        self.spec = self._new("shot_lengths")
 
     def later(self):
         self._old = True
@@ -573,9 +698,14 @@ class ChartsPanel(QWidget):
             self._read()
         self._fill()
         figure = self.draw(self.spec)
+        self.canvas.is_light = self.spec.get("look") != "dark"
         words = " ".join(filter(None, (text.get_text() for text in figure.findobj(
             figures.matplotlib.text.Text))))
+        self._drawn_title = figure.usual_title
+        self.title.setPlaceholderText(figure.usual_title)
         self.canvas.show_figure(figure, words[:2000])
+        if self.is_known():
+            self.style_fields.show_colors(figure.colors)
 
     def draw(self, spec):
         from lab import figures
@@ -585,11 +715,12 @@ class ChartsPanel(QWidget):
     # -- what is remembered -------------------------------------------------------------
 
     def state(self):
-        return {"chart": self.chart_id, "spec": self.spec}
+        return {"chart": self.chart_id, "spec": self.spec, "more": self.more.isChecked()}
 
     def restore(self, state):
+        self.more.setChecked(state.get("more") is True)
         spec = state.get("spec")
-        self.spec = charts.new_spec("shot_lengths")
+        self.spec = self._new("shot_lengths")
         if isinstance(spec, dict) and spec.get("kind") in charts.KINDS:
             self.spec = charts.complete(spec)
         self.show_chart(str(state.get("chart") or ""))

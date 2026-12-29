@@ -340,6 +340,33 @@ SECTIONS = {
             "diagonal has the time of the word itself.",
             "Read rows: “sky with close-up” and “close-up with sky” have different percentages. "
             "Common words occur together by chance."),
+        "amounts": Page(
+            "Bars of words, labels and groups",
+            "How much there is of each word, label or group, film by film or in all together.",
+            "A section is a shot or a stretch of time with the word. How often: the sections; "
+            "one that the ends cut off counts too. Time: the seconds with the word, each once "
+            "even if two of its sections overlap. Share: that time / the time that is drawn. "
+            "Mean length: only of sections that are whole. Parts of 100 %: of the sum of all "
+            "words, not of the film.",
+            "“How often” depends on how finely you coded: one long section or five short ones. "
+            "Compare films of different length by share or per minute. No bar means “not "
+            "coded”, which is not always “does not occur”."),
+        "connected": Page(
+            "The same words, connected",
+            "Each film is a strip; bands go from a section to the one with the same name in the "
+            "next film.",
+            "In order: the first section with the first, the second with the second, and so on; "
+            "what one film has more of has no band. Every one: each with each. Between two films "
+            "that both have it, a film without it is passed by.",
+            "A band says that you gave both the same name, not that the pictures are alike. "
+            "“In order” does not claim that the films follow each other in the story."),
+        "values": Page(
+            "A measure of the same word in several films",
+            "Whether the sections with a word are longer, darker, calmer … in one film than in "
+            "another.",
+            "A dot for each whole section, with the average of its frames, and the median of "
+            "each film. Long and short sections weigh the same.",
+            "Few dots prove little: read n. " + _EDIT),
         "scatter": Page(
             "Two measures against each other",
             "A dot for each shot or section, to see whether two measures go together.",

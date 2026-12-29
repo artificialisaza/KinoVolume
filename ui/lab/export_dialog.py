@@ -23,6 +23,7 @@ _DPI = (("300 dots per inch", 300), ("600 dots per inch", 600))
 _TABLES = (("observations", "Observations", "Sections, words, notes and measurements"),
            ("shots", "Shots", "Each shot with its length and the mean of each measure"),
            ("groups", "Groups", "The sections of each group, in all films"),
+           ("topics", "Words, labels and groups", "Everything that has a name, in all films"),
            ("matrix", "Matrix", "As it is set in the tab “Matrix”"),
            ("timeseries", "Every frame", "All measures of each frame. This can be a large file"),
            ("codebook", "Codebook", "What the tracks, words and groups mean"),

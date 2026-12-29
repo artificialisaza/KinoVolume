@@ -32,10 +32,11 @@ handed to an agent that has never seen this project.
 | [015](015-shots-and-features.md) | Shot list, film statistics and image features over time | P1 | L | MED | 014 | DONE |
 | [016](016-lab-workspace.md) | The Lab tab, linked views, tools and timeline | P1 | XL (split into 016a-016d) | HIGH | 012, 014, 015 | DONE, screen check pending |
 | [017](017-lab-charts-and-data.md) | Lab charts, data matrix, figures and reload | P1 | L | MED | 015, 016 | DONE, user check of one package and one graph pending |
-| [018](018-lab-whole-volume.md) | Lab: save the whole volume, a list of marks, choose the stretch | P1 | M | LOW | 017 | DONE, screen check pending |
+| [018](018-lab-marks-and-time.md) | Lab: save the whole volume, a list of marks, choose the stretch | P1 | M | LOW | 017 | DONE, screen check pending |
 | [019](019-lab-words-anywhere.md) | Lab: words on any stretch, dropped and dragged | P1 | M | MED | 017 | DONE, screen check pending |
 | [020](020-lab-sections-page.md) | Lab: Sections with marks, one at a time, saved as a sheet | P1 | L | MED | 018, 019 | DONE, screen check pending |
 | [021](021-lab-films-compared.md) | Lab: the same topic in several films, connected and counted | P1 | L | MED | 019 | DONE, screen check pending |
+| [022](022-lab-charts-of-words.md) | Lab: charts of words and topics, and how they look | P1 | L | MED | 021 | DONE, screen check pending |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 

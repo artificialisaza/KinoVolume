@@ -5,10 +5,12 @@ The numbers come from the project each time, so a chart can't become outdated.  
 module doesn't need matplotlib; ``lab.figures`` draws.
 """
 
+import copy
 import math
+import re
 from dataclasses import dataclass
 
-from lab import tables
+from lab import tables, topics
 from lab.features import FEATURES
 from lab.model import Chart
 
@@ -20,14 +22,32 @@ SIZES = {                       # width and height in inches, size of the letter
     "column": (3.35, 2.6, 7), "wide": (6.9, 3.9, 8), "slide": (13.33, 7.5, 17),
     "poster": (23.4, 16.5, 30)}
 SIZE_NAMES = {"column": "One column (85 mm)", "wide": "Two columns (175 mm)",
-              "slide": "Slide (16:9)", "poster": "Poster (A2)"}
+              "slide": "Slide (16:9)", "poster": "Poster (A2)", "own": "Own size"}
 LOOKS = {"color": "Colour", "grey": "Greyscale", "dark": "Dark"}
+PALETTES = {                    # beside that of the look, which is safe for colour-blind readers
+    "bright": ("Bright", ("#4477aa", "#ee6677", "#228833", "#ccbb44", "#66ccee", "#aa3377",
+                          "#bbbbbb", "#222255")),
+    "soft": ("Soft", ("#88ccee", "#cc6677", "#ddcc77", "#117733", "#332288", "#aa4499",
+                      "#44aa99", "#999933")),
+    "warm": ("Warm", ("#7a0403", "#c22f22", "#e8623a", "#f39c5b", "#f7c98b", "#8c5a3c",
+                      "#5c3a2e", "#b98b73")),
+    "cold": ("Cold", ("#08306b", "#1f6aa5", "#4a9bc7", "#8cc3dd", "#2a7f62", "#66b38f",
+                      "#5a5f8c", "#9aa0c7")),
+    "reds": ("KinoVolume", ("#c05050", "#4a4a4a", "#e09a6a", "#8a8a8a", "#7a2c2c", "#d9b8a0",
+                            "#2c5a6a", "#a8a8a8")),
+}
+LEGENDS = {"auto": "Where there is room", "right": "At the right", "below": "Below",
+           "none": "None"}
+LETTERS, LINES = (0.6, 2.5), (0.4, 4.0)     # the least and the most, as factors
+CENTIMETRES = (4.0, 120.0)
+CLEAR = "none"                  # a ground that lets through what is behind
 
 
 @dataclass(frozen=True)
 class Option:
     """Something that can be set.  *choices* are ``(value, name)``, or where to find them:
-    "feature", "measure", "track", "track or shots"; None is a yes or no."""
+    "feature", "measure", "track", "track or shots", "topics", "length or feature"; None is a
+    yes or no."""
 
     name: str
     label: str
@@ -47,6 +67,7 @@ _LOG = Option("log", "Logarithmic", False)
 _OF_GROUPS = Option("groups", "Mark the groups", True)
 _COMPARE = Option("of", "Lines for", "films", (("films", "Films"),
                                                ("groups", "Sections of groups")))
+_TOPICS = Option("of", "What", topics.NAMES, "topics")
 
 KINDS = {
     "shot_lengths": Kind(
@@ -95,15 +116,57 @@ KINDS = {
         (_COMPARE, Option("parts", "Equal parts", 20, tuple((n, str(n)) for n in (4, 10, 20, 50))),
          Option("relative", "Relative to the own average", False)), ("shots", "themes")),
 }
+KINDS |= {
+    "amounts": Kind(
+        "Bars of words, labels and groups", "How much is there of each word, in each film?",
+        (_TOPICS,
+         Option("measure", "Measure", "count", (
+             ("count", "How often"), ("rate", "How often per minute"),
+             ("time", "Time together"), ("share", "Share of the film"),
+             ("mean", "Mean length"))),
+         Option("bars", "Bars", "films", (
+             ("films", "One for each film"), ("all", "All films in one"),
+             ("topics", "Film by film, a bar for each word"),
+             ("stacked", "Film by film, words on each other"),
+             ("filled", "Film by film, words as parts of 100 %"))),
+         Option("order", "Order", "project", (
+             ("project", "As in the project"), ("most", "The largest first"),
+             ("least", "The smallest first"), ("name", "By name"))),
+         Option("most", "Words", 0, ((0, "All"), *((n, f"The first {n}")
+                                                    for n in (3, 5, 8, 12, 20)))),
+         Option("upright", "Upright bars", False), Option("numbers", "Numbers on them", True)),
+        ("topics", "themes")),
+    "connected": Kind(
+        "The same words, connected", "Where does each film have it?",
+        (_TOPICS,
+         Option("how", "Connect", topics.IN_ORDER, (
+             (topics.IN_ORDER, "In order"), (topics.EVERY, "Every one"), ("none", "Not"))),
+         Option("scale", "Scale", "time", (("time", "Seconds"), ("percent", "% of the film"))),
+         Option("near", "Only the part with sections", False),
+         Option("words", "Names in the sections", False)), ("topics", "themes")),
+    "values": Kind(
+        "A measure of the same word in several films",
+        "Are the close-ups of one film longer, darker or calmer?",
+        (_TOPICS, Option("y", "Measure", "duration_s", "length or feature"), _LOG),
+        ("topics", "themes")),
+}
+# How a chart looks.  A style can be given to other charts
+STYLE = {"look": "color", "palette": "", "size": "wide", "cm": [16.0, 9.0], "font": "",
+         "letters": 1.0, "lines": 1.0, "legend": "auto", "ground": "", "grid": True,
+         "headed": True, "below": True}
 # What every chart has, apart from its own options
-_COMMON = {"version": VERSION, "title": "", "look": "color", "size": "wide",
-           "sources": [], "span": None, "group": ""}
+_COMMON = {"version": VERSION, "title": "", "sources": [], "span": None, "group": "",
+           "without": [],               # ids of topics that are left out
+           "colors": {},                # name of what has a colour -> another colour
+           "limits": [None, None],      # where the axis of the numbers begins and ends
+           "x_title": "", "y_title": "", "note": "", **STYLE}
+COMMON = tuple(name for name in _COMMON if name != "version")
 
 
 def new_spec(kind, **values):
     """A complete spec, with the defaults for what isn't given."""
-    return {"kind": kind, **_COMMON, **{option.name: option.default
-                                        for option in KINDS[kind].options}, **values}
+    return {"kind": kind, **copy.deepcopy(_COMMON),
+            **{option.name: option.default for option in KINDS[kind].options}, **values}
 
 
 def complete(spec):
@@ -112,9 +175,29 @@ def complete(spec):
     Fields that aren't known are kept, as everywhere in the file.
     """
     result = {**new_spec(spec["kind"]), **spec}
-    for name, choices in (("look", LOOKS), ("size", SIZES)):
+    for name, choices in (("look", LOOKS), ("size", SIZE_NAMES), ("legend", LEGENDS),
+                          ("palette", ("", *PALETTES))):
         if result[name] not in choices:
             result[name] = _COMMON[name]
+    for name, limits in (("letters", LETTERS), ("lines", LINES)):
+        result[name] = _limited(result[name], limits, _COMMON[name])
+    size = result["cm"] if isinstance(result["cm"], (list, tuple)) else ()
+    result["cm"] = [_limited(value, CENTIMETRES, usual) for value, usual in zip(
+        size if len(size) == 2 else _COMMON["cm"], _COMMON["cm"])]
+    for name in ("grid", "headed", "below"):
+        result[name] = bool(result[name])
+    for name in ("title", "font", "x_title", "y_title", "note"):
+        result[name] = str(result[name] or "")
+    if not (result["ground"] in ("", CLEAR) or _is_color(result["ground"])):
+        result["ground"] = ""
+    limits = result["limits"] if isinstance(result["limits"], (list, tuple)) else ()
+    low, high = (value if tables.is_number(value) else None for value in limits) if len(
+        limits) == 2 else (None, None)
+    result["limits"] = [low, high] if None in (low, high) or low < high else [None, None]
+    colors = result["colors"] if isinstance(result["colors"], dict) else {}
+    result["colors"] = {str(name): color for name, color in colors.items() if _is_color(color)}
+    if not isinstance(result["without"], list):
+        result["without"] = []
     for option in KINDS[spec["kind"]].options:
         value = result[option.name]
         if option.choices is None:
@@ -127,8 +210,32 @@ def complete(spec):
     if not (isinstance(span, (list, tuple)) and len(span) == 2 and len(result["sources"]) == 1
             and all(isinstance(value, int) for value in span) and span[0] < span[1]):
         result["span"] = None       # frames mean something in one film only
-    result["title"] = str(result["title"] or "")
     return result
+
+
+def _limited(value, limits, usual):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return usual
+    return min(max(float(value), limits[0]), limits[1])
+
+
+def _is_color(value):
+    return isinstance(value, str) and re.fullmatch("#[0-9a-fA-F]{6}", value) is not None
+
+
+def size_of(spec):
+    """``(width, height, letters)`` in inches and points."""
+    if spec.get("size") == "own":
+        width, height = (side / 2.54 for side in spec["cm"])
+        letters = min(max(4.4 * math.sqrt(math.sqrt(width * height)), 6), 40)
+    else:
+        width, height, letters = SIZES.get(spec.get("size"), SIZES["wide"])
+    return width, height, letters * spec.get("letters", 1.0)
+
+
+def style_of(spec):
+    """How this chart looks, to give it to others."""
+    return copy.deepcopy({name: spec[name] for name in STYLE if name in spec})
 
 
 def title_of(chart):
@@ -154,6 +261,7 @@ def tables_for(project, features=None, spec=None):
         "themes": lambda: tables.themes(project, features),
         "observations": lambda: tables.observations(project),
         "codebook": lambda: tables.codebook(project),
+        "topics": lambda: tables.topics(project, (spec or {}).get("of", topics.NAMES), features),
         "timeseries": lambda: tables.timeseries(project, features or {}, _step(project, spec)),
         "matrix": lambda: _matrix(project, features, (spec or {}).get("unit", "shot"))}
     return {"films": tables.films(project), **{name: makers[name]() for name in needs}}

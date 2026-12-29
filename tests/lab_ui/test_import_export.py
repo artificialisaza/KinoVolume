@@ -217,9 +217,10 @@ def test_all_tables_of_a_package_at_once(lab, tmp_path):
     folder, = export(lab, tmp_path, PACKAGE)
     paths = [os.path.join(place, name) for place, _, names in os.walk(folder)
              for name in names if name.endswith(".csv")]
-    assert len(paths) == 7
+    assert len(paths) == 8
     lab.import_files(paths)
     assert "already" in lab.dialog.words.text() and "matrix" in lab.dialog.words.text()
+    assert "topics" in lab.dialog.words.text()
     assert not lab.dialog.take.isEnabled()
     lab.dialog.reject()
 

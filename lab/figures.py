@@ -17,18 +17,21 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 import matplotlib
+import matplotlib.lines
 import numpy as np
 from matplotlib import font_manager
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.collections import PolyCollection
-from matplotlib.colors import Normalize, to_rgb
+from matplotlib.colors import Normalize, to_hex, to_rgb
 from matplotlib.figure import Figure
+from matplotlib.patches import Patch, PathPatch
+from matplotlib.path import Path
 from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator, NullLocator
 from matplotlib.transforms import ScaledTranslation
 
-from lab import LabError, stats
+from lab import LabError, stats, topics
 from lab.charts import (
-    GROUPS, KINDS, SIZES, VERSION, complete, measure_title)
+    CLEAR, GROUPS, KINDS, PALETTES, VERSION, complete, measure_title, size_of)
 from lab.features import FEATURES
 from lab.measure import common, covered, merged
 from lab.tables import is_number
@@ -86,11 +89,19 @@ class Mark:
 # -- the outside ----------------------------------------------------------------------
 
 
+def fonts():
+    """The names of the fonts that charts can have."""
+    return sorted({font.name for font in font_manager.fontManager.ttflist
+                   if not font.name.startswith((".", "cm", "STIX", "DejaVu Sans Display"))},
+                  key=str.casefold)
+
+
 @contextmanager
-def _settings():
+def _settings(font=""):
     known = {font.name for font in font_manager.fontManager.ttflist}
     with _lock, matplotlib.rc_context({
-            "font.family": ["DejaVu Sans", *(name for name in _OTHER_FONTS if name in known)],
+            "font.family": [name for name in (font, "DejaVu Sans", *_OTHER_FONTS)
+                            if name in known],
             "svg.fonttype": "none", "pdf.fonttype": 42,     # text stays text
             "svg.hashsalt": "kinovolume", "axes.unicode_minus": True,
             "path.simplify": True}):
@@ -103,7 +114,7 @@ def figure(spec, tables):
     known = spec.get("kind") in KINDS and spec.get("version", VERSION) == VERSION
     if known:
         spec = complete(spec)
-    with _settings():
+    with _settings(spec.get("font", "")):
         chart = _Chart(spec, tables)
         try:
             if not known:
@@ -118,7 +129,7 @@ def figure(spec, tables):
 
 def pixels(drawn, width):
     """The figure as an RGBA array that is *width* pixels wide."""
-    with _settings():
+    with _settings(drawn.font):
         drawn.set_dpi(width / drawn.get_figwidth())
         canvas = FigureCanvasAgg(drawn)
         canvas.draw()
@@ -134,7 +145,7 @@ def save(drawn, path, dpi=300):
     if ending not in about:
         raise LabError("Charts are saved as PNG, SVG or PDF")
     data = io.BytesIO()
-    with _settings():
+    with _settings(drawn.font):
         FigureCanvasAgg(drawn)
         drawn.savefig(data, format=ending, dpi=dpi if ending == "png" else 150,
                       metadata=about[ending])
@@ -208,13 +219,26 @@ class _Chart:
         self.paper, self.ink, self.faint = look["paper"], look["ink"], look["faint"]
         self.band, self.map, self.series = look["band"], look["map"], look["series"]
         self.grey = spec.get("look") == "grey"
-        width, height, self.letters = SIZES.get(spec.get("size"), SIZES["wide"])
-        self.line = self.letters / 8            # everything grows with the letters
-        self.figure = Figure(figsize=(width, height), layout="constrained",
-                             facecolor=self.paper)
-        self.figure.get_layout_engine().set(w_pad=0.04 * self.line, h_pad=0.04 * self.line,
+        if spec.get("palette") in PALETTES and not self.grey:
+            self.series = PALETTES[spec["palette"]][1]
+        ground = spec.get("ground") or self.paper
+        if ground not in (CLEAR, self.paper):
+            self.paper = ground
+            self.ink = _ink_on(ground)
+            self.faint, self.band = (_mixed(ground, self.ink, part) for part in (0.17, 0.08))
+        width, height, self.letters = size_of(spec)
+        self.gap = self.letters / 8             # everything grows with the letters
+        self.line = self.gap * spec.get("lines", 1.0)
+        self.figure = Figure(figsize=(width, height), layout="constrained", facecolor=ground)
+        self.figure.get_layout_engine().set(w_pad=0.04 * self.gap, h_pad=0.04 * self.gap,
                                             hspace=0.03, wspace=0.03)
         self.figure.marks = []
+        self.figure.font = spec.get("font", "")
+        self.figure.colors = {}                 # name of what has a colour -> the colour
+        self.scaled = []                        # axes with numbers, "x" or "y", if logarithmic
+        self.named = set()                      # which of them the researcher named
+        self.explained = False
+        self.keys = None                        # a legend below: handles, columns, style
         self.title = ""                         # better than that of the kind
         self.notes = []                         # under the chart
         self.films = {film["source_id"]: film for film in self.records("films")}
@@ -312,9 +336,9 @@ class _Chart:
     def axes(self, rows=1, columns=1, **values):
         found = self.figure.subplots(rows, columns, squeeze=False, **values)
         for axes in found.flat:
-            axes.set_facecolor(self.paper)
+            axes.set_facecolor("none")
             axes.tick_params(colors=self.ink, labelsize=self.letters, width=0.6 * self.line,
-                             length=3 * self.line)
+                             length=3 * self.gap)
             for name, side in axes.spines.items():
                 side.set_visible(name in ("left", "bottom"))
                 side.set_color(self.ink)
@@ -324,14 +348,14 @@ class _Chart:
     def name(self, axes, text, color=None):
         """What a row shows, above it at the left."""
         axes.set_title(_shorter(text, self.columns(self.letters)), loc="left",
-                       fontsize=self.letters, color=color or self.ink, pad=4 * self.line)
+                       fontsize=self.letters, color=color or self.ink, pad=4 * self.gap)
 
     def title_above(self, axes, source, text=""):
         """The film of a row, above the lines of its groups."""
         lanes = len(self.groups_in(source))
         axes.set_title(_shorter(self.films[source]["film_title"], 60) + text, loc="left",
                        fontsize=self.letters, color=self.ink,
-                       pad=(4 * self.line + 0.95 * self.letters * lanes))
+                       pad=(4 * self.gap + 0.95 * self.letters * lanes))
 
     def groups_in(self, source):
         if not self.spec.get("groups"):
@@ -341,6 +365,7 @@ class _Chart:
 
     def label(self, axes, x=None, y=None):
         """Names of the axes.  Of several rows, *y* belongs to all."""
+        x, y = self.own_title("x", x), self.own_title("y", y)
         if y is not None and isinstance(axes, np.ndarray):
             if len(axes) > 1:
                 self.figure.supylabel(y, fontsize=self.letters, color=self.ink)
@@ -350,6 +375,14 @@ class _Chart:
             axes.set_xlabel(x, fontsize=self.letters, color=self.ink)
         if y is not None:
             axes.set_ylabel(y, fontsize=self.letters, color=self.ink)
+
+    def own_title(self, axis, title):
+        """The name that the researcher gave to an axis, for the first one with a name."""
+        own = self.spec.get(f"{axis}_title")
+        if title is None or not own or axis in self.named:
+            return title
+        self.named.add(axis)
+        return own
 
     def across(self, axes, first, last, share=0.9):
         """An axis of time in seconds from the start of the film, *share* of the width long."""
@@ -368,8 +401,13 @@ class _Chart:
         else:
             axes.yaxis.set_major_locator(MaxNLocator(ticks, steps=_STEPS))
         axes.yaxis.set_major_formatter(FuncFormatter(lambda value, _: _tick(value)))
-        axes.grid(axis="y", color=self.faint, linewidth=0.5 * self.line)
-        axes.set_axisbelow(True)
+        self.scaled.append((axes, "y", log))
+        self.grid(axes, "y")
+
+    def grid(self, axes, axis):
+        if self.spec.get("grid", True):
+            axes.grid(axis=axis, color=self.faint, linewidth=0.5 * self.line)
+            axes.set_axisbelow(True)
 
     def bars(self, axes, boxes, color, **values):
         """Many rectangles ``(x0, x1, y0, y1)`` as one thing, which is a lot faster."""
@@ -377,14 +415,61 @@ class _Chart:
         axes.add_collection(PolyCollection(corners, facecolors=color, **{
             "edgecolors": "none", "linewidths": 0, **values}), autolim=False)
 
-    def color_of(self, index, own=""):
-        """The researcher's colour, or one of ours; in grey always ours."""
-        return own if own and not self.grey else self.series[index % len(self.series)]
+    def color_of(self, index, own="", name=""):
+        """The researcher's colour, or one of ours; in grey always ours.
 
-    def legend(self, axes, **values):
-        found = axes.legend(fontsize=self.letters * 0.9, frameon=False, labelcolor=self.ink,
-                            handlelength=2.4, borderaxespad=0.2, **values)
-        return found
+        *name*: what has it.  Another colour can be chosen for it, in this chart only.
+        """
+        if own and not self.grey and not self.spec.get("palette"):
+            color = own
+        else:
+            color = _varied(self.series[index % len(self.series)], index // len(self.series))
+        chosen = self.spec.get("colors", {}).get(name)
+        if chosen:
+            color = _grey(chosen) if self.grey else chosen
+        if name:
+            self.figure.colors[name] = to_hex(color)
+        return color
+
+    def main(self, name="Bars"):
+        """The colour of a chart that has only one."""
+        found = self.color_of(0, name=name)
+        return "#9a9a9a" if self.grey and name == "Bars" and name not in self.spec.get(
+            "colors", {}) else found
+
+    def style(self, place, color):
+        """How something is filled that must be told apart without colours too."""
+        hatch = _HATCHES[place % len(_HATCHES)] if self.grey else ""
+        return {"hatch": hatch, "edgecolors": self.paper if hatch else "none", "linewidths": 0}
+
+    def key(self, text, place, color):
+        """A patch for the legend."""
+        look = self.style(place, color)
+        return Patch(facecolor=color, label=_shorter(text, 40), hatch=look["hatch"],
+                     edgecolor=look["edgecolors"], linewidth=0)
+
+    def legend(self, axes, handles=None, above=False, **values):
+        """In the axes or above them, unless the researcher wants it elsewhere."""
+        where = self.spec.get("legend", "auto")
+        if where == "none":
+            return
+        if handles is None:
+            handles, _ = axes.get_legend_handles_labels()
+        letters = self.letters * 0.9
+        style = {"fontsize": letters, "frameon": False, "labelcolor": self.ink,
+                 "handlelength": 1.4 if above else 2.4}
+        longest = max(len(handle.get_label()) for handle in handles) + 5
+        fitting = max(1, min(len(handles), int(0.94 * self.columns(letters) / longest)))
+        if where == "right":
+            self.figure.legend(handles=handles, loc="outside right upper", **style)
+        elif where == "below":
+            self.keys = (handles, fitting, style)       # above the notes, which come last
+        elif above:
+            is_tight = self.spec["limits"] != [None, None]      # numbers can stand at the edge
+            axes.legend(handles=handles, loc="lower left", bbox_to_anchor=(0, 1), ncols=fitting,
+                        borderaxespad=1.4 if is_tight else 0.2, columnspacing=1.4, **style)
+        else:
+            axes.legend(handles=handles, borderaxespad=0.2, **values, **style)
 
     def mark(self, axes, row, box, item="shot_id", **values):
         self.figure.marks.append(Mark(axes, (row[item],) if row[item] else (), row["source_id"],
@@ -395,19 +480,20 @@ class _Chart:
         if not self.spec.get("groups"):
             return
         first, last = self.range_of(source)
-        place, height = 5 * self.line, self.letters * 0.95
-        for index, (group_id, _, color, code) in enumerate(self.groups()):
+        place, height = 5 * self.gap, self.letters * 0.95
+        for index, (group_id, name, color, code) in enumerate(self.groups()):
             spans = common(self.group_spans(group_id).get(source, ()), [(first, last)])
             above = axes.get_xaxis_transform() + ScaledTranslation(
                 0, place / 72, self.figure.dpi_scale_trans)
             for start, end in spans:
                 axes.plot([self.time(start, source), self.time(end, source)], [1, 1],
-                          transform=above, color=self.color_of(index, color), clip_on=False,
+                          transform=above, color=self.color_of(index, color, name), clip_on=False,
                           linewidth=2.4 * self.line, solid_capstyle="butt")
             if spans:
                 axes.annotate(code or str(index + 1), (1, 1), xycoords="axes fraction",
-                              xytext=(3 * self.line, place), textcoords="offset points",
-                              va="center", fontsize=self.letters * 0.8, color=self.ink, annotation_clip=False)
+                              xytext=(3 * self.gap, place), textcoords="offset points",
+                              va="center", fontsize=self.letters * 0.8, color=self.ink,
+                              annotation_clip=False)
                 place += height
 
     # .. words ..
@@ -438,23 +524,92 @@ class _Chart:
     def explain(self, text):
         """Say in the place of the chart why there is none."""
         self.figure.clear()
-        self.figure.marks, self.notes = [], []
+        self.figure.marks, self.notes, self.figure.colors = [], [], {}
+        self.scaled, self.keys, self.explained = [], None, True
         self.figure.text(0.5, 0.5, textwrap.fill(text, min(52, self.columns(self.letters))),
                          ha="center", va="center", color=self.ink, fontsize=self.letters * 1.15,
                          linespacing=1.5)
 
+    def limit(self):
+        """Begin and end the axes of the numbers where the researcher wants."""
+        low, high = self.spec.get("limits") or (None, None)
+        if low is None and high is None:
+            return
+        hidden = 0
+        for axes, axis, log in self.scaled:
+            get, put, side = ((axes.get_ylim, axes.set_ylim, axes.yaxis) if axis == "y" else
+                              (axes.get_xlim, axes.set_xlim, axes.xaxis))
+            before = get()
+            put(None if log and low is not None and low <= 0 else low, high)
+            first, last = sorted(get())
+            if log:
+                side.set_major_locator(FixedLocator(_round_numbers(first, last)))
+            for mark in self.figure.marks:
+                value = mark.box[3 if axis == "y" else 1]
+                if mark.axes is axes and value not in before:       # else it is a whole column
+                    hidden += not first <= value <= last
+        if hidden:
+            self.notes.append(f"{number(hidden)} reaching beyond the ends of the axis")
+
     def finish(self):
         kind = KINDS.get(self.spec.get("kind"))
-        title = str(self.spec.get("title") or "") or self.title or (kind.title if kind else "")
-        if title:
+        self.limit()
+        for axis in "xy":                   # those that had no name before
+            own = self.spec.get(f"{axis}_title")
+            if own and axis not in self.named and not self.explained:
+                if axis == "x":
+                    self.label(self.figure.axes[-1], x="")
+                else:
+                    self.figure.supylabel(own, fontsize=self.letters, color=self.ink)
+        self.figure.usual_title = self.title or (kind.title if kind else "")
+        title = str(self.spec.get("title") or "") or self.figure.usual_title
+        if title and self.spec.get("headed", True):
             size = self.letters * 1.3
             self.figure.suptitle(textwrap.fill(title, self.columns(size)), x=0.01, ha="left",
                                  fontsize=size, fontweight="bold", color=self.ink)
-        if self.notes:
-            size = self.letters * 0.85
-            self.figure.supxlabel(textwrap.fill(". ".join(self.notes) + ".", self.columns(size)),
-                                  x=0.01, ha="left", fontsize=size, color=self.ink,
+        size = self.letters * 0.85
+        lines = [". ".join(self.notes) + "."] if self.notes and self.spec.get("below", True) else []
+        if not self.explained:
+            lines += filter(None, str(self.spec.get("note") or "").splitlines())
+        text = "\n".join(textwrap.fill(line, self.columns(size)) for line in lines)
+        if self.keys:                       # empty lines keep the place of the legend
+            handles, columns, style = self.keys
+            rows = math.ceil(len(handles) / columns)
+            tall = (text.count("\n") + 1) * 1.45 * size + 4 * self.gap if text else 0
+            self.figure.legend(handles=handles, loc="lower left", ncols=columns, **style,
+                               bbox_to_anchor=(0, tall / 72 / self.figure.get_figheight()))
+            text = "\n" * (math.ceil(rows * 1.6 * style["fontsize"] / (1.4 * size)) + 1) + (
+                text or " ")
+        if text:
+            self.figure.supxlabel(text, x=0.01, ha="left", fontsize=size, color=self.ink,
                                   linespacing=1.4)
+
+
+def _mixed(first, second, part):
+    """A colour between two: *part* of the second."""
+    return to_hex(np.array(to_rgb(first)) * (1 - part) + np.array(to_rgb(second)) * part)
+
+
+def _light(color):
+    """How light a colour looks, 0 to 1."""
+    return float(np.dot(to_rgb(color), (0.299, 0.587, 0.114)))
+
+
+def _grey(color):
+    return to_hex((_light(color),) * 3)
+
+
+def _ink_on(color):
+    """Letters that can be read on a colour."""
+    return "#1a1a1a" if _light(color) > 0.55 else "#f2f2f2"
+
+
+def _varied(color, turn):
+    """The same colours again, but lighter or darker, when there are more things than colours."""
+    if not turn:
+        return color
+    lighter = turn % 2 or _light(color) < 0.15
+    return _mixed(color, "#ffffff" if lighter else "#000000", min(0.2 + 0.2 * turn, 0.7))
 
 
 def _count(count, what):
@@ -515,7 +670,7 @@ def _shot_lengths(chart):
         base = low / 2 if spec["log"] else 0
         room = chart.figure.get_figwidth() * 60 / len(shots)        # points for each bar
         chart.bars(axes, [(a, b, base, length) for (a, b), length in zip(edges, lengths)],
-                   chart.series[0] if not chart.grey else "#9a9a9a", alpha=0.8,
+                   chart.main(), alpha=0.8,
                    **({"edgecolors": chart.paper, "linewidths": 0.4 * chart.line}
                       if room > 2 * chart.line else {}))
         for row, (a, b), length in zip(shots, edges, lengths):
@@ -536,9 +691,9 @@ def _shot_lengths(chart):
             line = stats.trend(middles, lengths, spec["degree"])
             places = np.linspace(middles[0], middles[-1], 200)
             values = line(places)
+            trend_color = chart.color_of(1, name="Trend") if not chart.grey else chart.ink
             axes.plot(places, np.where(values > base, values, np.nan),
-                      color=chart.ink if chart.grey else chart.series[1],
-                      linewidth=1.6 * chart.line, linestyle=_DASHES[1],
+                      color=trend_color, linewidth=1.6 * chart.line, linestyle=_DASHES[1],
                       label=f"Trend of degree {spec['degree']}")
             text = f"   trend R² {number(line.fit, 2)}"
         about = stats.describe(lengths)
@@ -572,7 +727,7 @@ def _lengths(chart):
     counts, _ = np.histogram(values, edges)
     places = 10 ** edges if spec["log"] else edges
     chart.bars(above, [(a, b, 0, n) for a, b, n in zip(places, places[1:], counts) if n],
-               chart.series[0] if not chart.grey else "#9a9a9a", edgecolors=chart.paper,
+               chart.main(), edgecolors=chart.paper,
                linewidths=0.5 * chart.line)
     which = np.clip(np.searchsorted(edges, values, "right") - 1, 0, bins - 1)
     for index in np.unique(which):
@@ -629,7 +784,7 @@ def _box(chart, axes, place, rows):
     beyond = [row for row, value in zip(rows, values)
               if not low - reach <= value <= high + reach]
     axes.plot([row["duration_s"] for row in beyond], [place] * len(beyond), "o",
-              color=chart.series[0], markersize=2.6 * chart.line, markeredgewidth=0, alpha=0.8,
+              color=chart.main("Dots"), markersize=2.6 * chart.line, markeredgewidth=0, alpha=0.8,
               clip_on=False)
     for row in beyond:
         chart.mark(axes, row, (row["duration_s"],) * 2 + (place, place), is_dot=True)
@@ -674,7 +829,7 @@ def _groups(chart):
         if not own:
             continue
         values = np.array([float(row[name]) for row in own])
-        every.append((place, own, values, chart.color_of(place, color)))
+        every.append((place, own, values, chart.color_of(place, color, title)))
     if not every:
         raise _NoChart("The groups have no whole shot with this measure. Choose “The sections "
                        "themselves”, or analyse the films" if is_shots else
@@ -774,7 +929,7 @@ def _feature(chart):
                               for row in shots[source][::2]], chart.band, zorder=0)
         for row in shots[source]:
             chart.mark(axes, row, (row["start_s"], row["end_s"], bottom, top), is_bar=True)
-        axes.plot(places, values, color=chart.series[0], linewidth=0.9 * chart.line)
+        axes.plot(places, values, color=chart.main("Curve"), linewidth=0.9 * chart.line)
         if low < 0:
             axes.axhline(0, color=chart.ink, linewidth=0.5 * chart.line)
         chart.across(axes, *(chart.time(frame, source) for frame in chart.range_of(source)))
@@ -909,13 +1064,11 @@ def _categories(chart):
         around = _range(chart, source)
         whole = covered(around)
         fps = chart.films[source]["fps"]
-        for place, (word, _, own) in enumerate(words):
-            color = chart.color_of(place, own)
-            hatch = _HATCHES[place % len(_HATCHES)] if chart.grey else ""
+        for place, (word, title, own) in enumerate(words):
+            color = chart.color_of(place, own, title)
             here = sections[source].get(word, [])
             parts = common(_spans(here), around)
-            style = {"hatch": hatch, "edgecolors": chart.paper if hatch else "none",
-                     "linewidths": 0}
+            style = chart.style(place, color)
             chart.bars(left, [(seconds(a, fps), seconds(b, fps), place - 0.36, place + 0.36)
                               for a, b in parts], color, **style)
             for row in here:
@@ -927,15 +1080,14 @@ def _categories(chart):
             total = max(total, time)
             chart.bars(right, [(0, time, place - 0.36, place + 0.36)], color, **style)
             right.annotate(f"{number(time, 3)} s, {number(percent(covered(parts), whole), 2)} %",
-                           (time, place), xytext=(2 * chart.line, 0), textcoords="offset points",
+                           (time, place), xytext=(2 * chart.gap, 0), textcoords="offset points",
                            va="center", fontsize=chart.letters * 0.8, color=chart.ink)
         chart.across(left, *(chart.time(frame, source) for frame in chart.range_of(source)), 0.55)
         left.set_ylim(len(words) - 0.45, -0.55)
         left.set_yticks(range(len(words)), [_shorter(name, 20) for _, name, _ in words])
         left.tick_params(axis="y", length=0)
         right.tick_params(axis="y", length=0, labelleft=False)
-        left.grid(axis="x", color=chart.faint, linewidth=0.5 * chart.line)
-        left.set_axisbelow(True)
+        chart.grid(left, "x")
         chart.name(left, chart.films[source]["film_title"])
     is_small = chart.spec["size"] == "column"
     for _, right in found:
@@ -1059,12 +1211,13 @@ def _scatter(chart):
     axes = chart.axes()[0, 0]
     few = list(rows)[:ROWS]
     for index, source in enumerate(rows):
+        title = chart.films[source]["film_title"]
         x = [float(row[spec["x"]]) for row in rows[source]]
         y = [float(row[spec["y"]]) for row in rows[source]]
-        axes.plot(x, y, _SHAPES[index % len(_SHAPES)], color=chart.color_of(index),
+        axes.plot(x, y, _SHAPES[index % len(_SHAPES)], color=chart.color_of(index, name=title),
                   markersize=3.8 * chart.line, markeredgecolor=chart.paper,
                   markeredgewidth=0.3 * chart.line, alpha=0.8,
-                  label=_shorter(chart.films[source]["film_title"], 40)
+                  label=_shorter(title, 40)
                   if source in few else None)
         for row, a, b in zip(rows[source], x, y):
             chart.mark(axes, row, (a, a, b, b), "unit_id", is_dot=True)
@@ -1091,6 +1244,456 @@ def _scatter(chart):
     if left_out:
         chart.notes.append(f"{left_out} without both measures, or of unknown length, left out")
     chart.count(rows, "shot" if spec["unit"] == "shot" else "section")
+
+
+# -- the same words in several films -----------------------------------------------------
+
+
+def _topics(chart, sources):
+    """What the chart is about: each topic with its sections, clipped to what is drawn.
+
+    ``rows``: film -> its rows, each with ``whole`` and ``spans``, the frames that are drawn.
+    """
+    around = {source: _range(chart, source) for source in sources}
+    found, taken = {}, {}
+    for row in chart.records("topics"):
+        topic_id = row["topic_id"]
+        if topic_id not in found:
+            name = " ".join(str(row["topic"]).split()) or "Without a name"
+            if name in taken:                       # a group can be called like a word
+                name = f"{name} ({taken[name]})"
+            taken[name] = taken.get(name, 1) + 1
+            found[topic_id] = SimpleNamespace(
+                id=topic_id, name=name, place=len(found), color=row["color"], rows={})
+        if row["source_id"] not in around:
+            continue
+        span = (row["start_frame"], row["end_frame"])
+        spans = common([span], around[row["source_id"]])
+        if spans:
+            found[topic_id].rows.setdefault(row["source_id"], []).append(
+                {**row, "spans": spans, "whole": covered(spans) == span[1] - span[0]})
+    if not found:
+        raise _NoChart("This chart needs words, labels or groups. Give shots or sections a word "
+                       "of a track, write a label, or put them in a group")
+    result = [topic for topic in found.values()
+              if topic.rows and topic.id not in chart.spec["without"]]
+    if not result:
+        raise _NoChart("Nothing of this is in the films or the section that you chose")
+    return result, {source: covered(spans) for source, spans in around.items()}
+
+
+def _amount(chart, topic, sources, whole):
+    """How much there is of a topic in some films together, in the unit of the chart."""
+    rows = [row for source in sources for row in topic.rows.get(source, ())]
+    measure = chart.spec["measure"]
+    if measure == "count":
+        return len(rows)
+    if measure == "mean":
+        lengths = [row["duration_s"] for row in rows if row["whole"]]
+        return float(np.mean(lengths)) if lengths else None
+    time = sum(seconds(whole[source], chart.films[source]["fps"]) for source in sources)
+    if not time:
+        return None
+    if measure == "rate":
+        return float(60 * len(rows) / time)
+    own = sum(seconds(covered(merged([span for row in topic.rows.get(source, ())
+                                      for span in row["spans"]])), chart.films[source]["fps"])
+              for source in sources)
+    return float(own if measure == "time" else 100 * own / time)
+
+
+def _amounts(chart):
+    spec = chart.spec
+    bars, measure = spec["bars"], spec["measure"]
+    sources = chart.sources() if bars == "all" else chart.few_sources()
+    found, whole = _topics(chart, sources)
+    is_piled = bars in ("stacked", "filled")
+    if is_piled and measure == "mean":
+        chart.notes.append("Mean lengths can't be put on each other, so they are side by side")
+        is_piled = False
+    by_film = bars in ("topics", "stacked", "filled")
+    values = {topic.id: _amount(chart, topic, sources, whole) for topic in found}
+    if spec["order"] in ("most", "least"):
+        found.sort(key=lambda topic: -(values[topic.id] or 0) if spec["order"] == "most"
+                   else values[topic.id] or 0)
+    elif spec["order"] == "name":
+        found.sort(key=lambda topic: topic.name.casefold())
+    along = chart.figure.get_figwidth() if spec["upright"] else chart.figure.get_figheight()
+    room = along * 72 * 0.7                             # points for all bars
+    side = 1 if bars == "all" or is_piled else len(found) if by_film else len(sources)
+    fits = max(2, int(room / (max(1.25 * chart.letters, 0 if by_film else 3.5 * side))))
+    if by_film:
+        fits = max(2, int(room / len(sources) / 3.5)) if not is_piled else 24
+    shown = found[:min(spec["most"] or len(found), fits)]
+    others = found[len(shown):]
+    if others:
+        reason = "" if spec["most"] and len(shown) == spec["most"] else \
+            ". The others don't fit: choose a larger size"
+        chart.notes.append(f"{len(shown)} of {len(found)} words" + reason)
+    minutes = measure == "time" and not is_piled | (bars == "filled") and max(
+        (_amount(chart, topic, [source], whole) or 0) for topic in shown
+        for source in sources) >= 600
+    factor = 1 / 60 if minutes else 1
+    axes = chart.axes()[0, 0]
+    handles, pieces = {}, []        # pieces: place, thickness, from, to, topic, sources
+    lines = sources if by_film else shown
+    for place, line in enumerate(lines):
+        if is_piled:
+            own = [(topic, _amount(chart, topic, [line], whole) or 0) for topic in shown]
+            rest = sum(_amount(chart, topic, [line], whole) or 0 for topic in others)
+            total = sum(value for _, value in own) + rest
+            scale = 100 / total if bars == "filled" and total else factor
+            reached = 0.0
+            for topic, value in [*own, (None, rest)]:
+                if value:
+                    pieces.append((place, 0.72, reached, reached + value * scale, topic, [line]))
+                    reached += value * scale
+            continue
+        groups = ([(topic, [line]) for topic in shown] if by_film else
+                  [(line, sources)] if bars == "all" else [(line, [source]) for source in sources])
+        thick = 0.8 / len(groups) if len(groups) > 1 else 0.68
+        for index, (topic, films) in enumerate(groups):
+            value = _amount(chart, topic, films, whole)
+            pieces.append((place + (index - (len(groups) - 1) / 2) * thick, thick * 0.94, 0.0,
+                           None if value is None else value * factor, topic, films))
+    by_topic = by_film or bars == "all" or len(sources) == 1
+    top = max((end for *_, end, _, _ in pieces if end is not None), default=0)
+    letters = min(chart.letters * 0.85, 0.95 * room / len(lines) * pieces[0][1])
+    for place, thick, start, end, topic, films in pieces:
+        if topic is None:
+            name, color, order = "Others", chart.faint, 0
+            chart.figure.colors.setdefault(name, to_hex(color))
+            color = spec["colors"].get(name, color)
+        elif by_topic:
+            name, order = topic.name, topic.place
+            color = chart.color_of(order, topic.color, name)
+        else:
+            order = sources.index(films[0])
+            name = chart.films[films[0]]["film_title"]
+            color = chart.color_of(order, name=name)
+        style = chart.style(order, color)
+        if name not in handles:
+            handles[name] = chart.key(name, order, color)
+        if end is None:
+            continue
+        a, b = place - thick / 2, place + thick / 2
+        box = (a, b, start, end) if spec["upright"] else (start, end, a, b)
+        if is_piled:                                    # a line between the pieces
+            style |= {"edgecolors": chart.paper, "linewidths": 0.6 * chart.line}
+        if end > start:
+            chart.bars(axes, [box], color, **style)
+        rows = [row for own in ([topic] if topic else others) for film in films
+                for row in own.rows.get(film, ())]
+        if rows:
+            chart.figure.marks.append(Mark(
+                axes, tuple(dict.fromkeys(row["item_id"] for row in rows if row["item_id"])),
+                rows[0]["source_id"], rows[0]["start_frame"], rows[0]["end_frame"], box,
+                is_bar=spec["upright"] and not is_piled))
+        if spec["numbers"] and letters > 4:
+            _number_on(chart, axes, box, end - start, top, letters, color, is_piled)
+    _bar_axes(chart, axes, [_shorter(chart.films[line]["film_title"], 28) for line in lines]
+              if by_film else [_shorter(line.name, 28) for line in lines], top)
+    what = {topics.GROUPS: "group", topics.LABELS: "label"}.get(spec["of"], "word")
+    chart.title = {"count": f"How often each {what} occurs",
+                   "rate": f"How often each {what} occurs in a minute",
+                   "time": f"Time with each {what}", "share": f"Share of the time with each {what}",
+                   "mean": f"Mean length of the sections with each {what}"}[measure]
+    share = "Share of the film (%)" if not spec["span"] and not spec["group"] else \
+        "Share of the part that is drawn (%)"
+    title = {"count": "Number of sections", "rate": "Sections per minute", "share": share,
+             "time": "Time (min)" if minutes else "Time (s)", "mean": "Mean length (s)"}[measure]
+    if is_piled and bars == "filled":
+        title = {"count": "Part of all sections (%)", "rate": "Part of all sections (%)"}.get(
+            measure, "Part of the time of all words together (%)")
+    chart.label(axes, **{"y" if spec["upright"] else "x": title})
+    if len(handles) > 1 and (by_film or not by_topic):
+        chart.legend(axes, list(handles.values()), above=True)
+    rows = {source: [row for topic in found for row in topic.rows.get(source, ())]
+            for source in sources}
+    cut = sum(not row["whole"] for own in rows.values() for row in own)
+    if cut:
+        chart.notes.append(f"{_count(cut, 'section')} cut off by the ends: " + (
+            "not in the mean" if measure == "mean" else "counted" if measure in (
+                "count", "rate") else "only the part inside counts"))
+    if measure in ("time", "share"):
+        chart.notes.append("What overlaps in one word counts once" + (
+            ". Different words can overlap" if is_piled else ""))
+    if bars == "all" and len(sources) > 1:
+        chart.notes.append("All films as if they were one: a long film weighs more")
+    chart.count(rows, "section")
+
+
+def _number_on(chart, axes, box, value, top, letters, color, is_inside):
+    """The number of a bar at its end, or in the middle of a piece if there is room."""
+    upright = chart.spec["upright"]
+    whole = chart.spec["measure"] == "count" and chart.spec["bars"] != "filled"
+    text = number(round(value)) if whole or not value else number(value, 3)
+    if not is_inside:
+        place = ((box[0] + box[1]) / 2, box[3]) if upright else (box[1], (box[2] + box[3]) / 2)
+        axes.annotate(text, place, xytext=(0, 1.5 * chart.gap) if upright else (2 * chart.gap, 0),
+                      textcoords="offset points", fontsize=letters, color=chart.ink,
+                      ha="center" if upright else "left", va="bottom" if upright else "center")
+        return
+    length = 72 * 0.75 * (chart.figure.get_figheight() if upright
+                          else chart.figure.get_figwidth()) * value / top
+    if length < letters * (1.3 if upright else 0.62 * len(text) + 0.4):
+        return
+    behind = {"bbox": {"facecolor": chart.paper, "edgecolor": "none", "pad": 1}} \
+        if chart.grey else {}
+    axes.text((box[0] + box[1]) / 2, (box[2] + box[3]) / 2, text, ha="center", va="center",
+              fontsize=letters, color=chart.ink if chart.grey else _ink_on(color), **behind)
+
+
+def _bar_axes(chart, axes, names, top):
+    """Names on one axis, numbers on the other."""
+    upright, count = chart.spec["upright"], len(names)
+    end = (top or 1) * (1.12 if chart.spec["numbers"] and chart.spec["bars"] not in (
+        "stacked", "filled") else 1.03)
+    if chart.spec["bars"] == "filled" and chart.spec["measure"] != "mean":
+        end = 100
+    places, whole = range(count), chart.spec["measure"] == "count" and (
+        chart.spec["bars"] != "filled")
+    locator = MaxNLocator(6, steps=_STEPS, integer=whole)
+    if upright:
+        axes.set_xlim(-0.6, count - 0.4)
+        axes.set_ylim(0, end)
+        room = int(chart.columns(chart.letters) * 0.85 / count)
+        longest = max(len(word) for name in names for word in name.split() or [""])
+        if longest <= room:
+            axes.set_xticks(places, [textwrap.fill(name, room) for name in names])
+        else:
+            axes.set_xticks(places, [_shorter(name, 22) for name in names], rotation=35,
+                            ha="right", rotation_mode="anchor")
+        axes.tick_params(axis="x", length=0)
+        chart.upwards(axes)
+        axes.yaxis.set_major_locator(locator)
+        return
+    axes.set_ylim(count - 0.4, -0.6)
+    axes.set_xlim(0, end)
+    axes.set_yticks(places, [textwrap.fill(name, 18) for name in names])
+    axes.tick_params(axis="y", length=0)
+    axes.xaxis.set_major_locator(locator)
+    axes.xaxis.set_major_formatter(FuncFormatter(lambda value, _: _tick(value)))
+    chart.scaled.append((axes, "x", False))
+    chart.grid(axes, "x")
+
+
+def _values(chart):
+    """A dot for each section of a topic, film beside film."""
+    spec, name = chart.spec, chart.spec["y"]
+    sources = chart.few_sources()
+    found, _ = _topics(chart, sources)
+    if name not in next(iter(found[0].rows.values()))[0]:
+        raise _NoChart(f"“{measure_title(name)}” isn't known yet. Analyse the films first" +
+                       (", with movement" if name == "motion" else ""))
+    cut, columns, used = 0, [], {}      # columns: topic, film, rows, values
+    for topic in found:
+        for source in sources:
+            rows = topic.rows.get(source, [])
+            cut += sum(not row["whole"] for row in rows)
+            rows = [row for row in rows if row["whole"] and is_number(row[name])
+                    and (row[name] > 0 or not spec["log"])]
+            if rows:
+                columns.append((topic, source, rows, np.array([float(r[name]) for r in rows])))
+                used.setdefault(source, []).extend(rows)
+    if not columns:
+        raise _NoChart("No whole section here has this measure")
+    shown = list(dict.fromkeys(topic.id for topic, *_ in columns))
+    fits = max(1, int(chart.figure.get_figwidth() * 72 * 0.85 / (chart.letters * 5)))
+    if len(shown) > fits:
+        chart.notes.append(f"The first {fits} of {len(shown)} words. The others don't fit: "
+                           "choose a larger size")
+        shown = shown[:fits]
+        columns = [column for column in columns if column[0].id in shown]
+    axes = chart.axes()[0, 0]
+    low = min(values.min() for *_, values in columns)
+    high = max(values.max() for *_, values in columns)
+    films = [source for source in sources if any(source == column[1] for column in columns)]
+    wide, handles, counts = 0.84 / len(films), {}, {}
+    small = min(chart.letters * 0.85,
+                chart.figure.get_figwidth() * 72 * 0.85 / len(shown) * wide / 2.2)
+    for topic, source, rows, values in columns:
+        title, order = chart.films[source]["film_title"], sources.index(source)
+        alone = len(films) == 1
+        color = chart.color_of(topic.place, topic.color, topic.name) if alone else \
+            chart.color_of(order, name=title)
+        shape = _SHAPES[(topic.place if alone else order) % len(_SHAPES)]
+        middle = shown.index(topic.id) + (films.index(source) - (len(films) - 1) / 2) * wide
+        places = middle + _swarm(values, low, high, spec["log"]) * wide
+        axes.plot(places, values, shape, color=color, markersize=3.6 * chart.line,
+                  markeredgecolor=chart.paper, markeredgewidth=0.3 * chart.line, alpha=0.85)
+        handles.setdefault(source, matplotlib.lines.Line2D(
+            [], [], linestyle="none", marker=shape, color=color, markersize=4.5 * chart.gap,
+            label=_shorter(title, 40)))
+        for row, x, value in zip(rows, places, values):
+            chart.mark(axes, row, (x, x, value, value), "item_id", is_dot=True)
+        half = float(np.median(values))
+        axes.plot([middle - 0.4 * wide, middle + 0.4 * wide], [half, half], color=chart.ink,
+                  linewidth=2 * chart.line, solid_capstyle="butt", zorder=1.5)
+        if small > 4:
+            axes.annotate(number(half, 3), (middle, half), xytext=(0, 1.5 * chart.gap),
+                          textcoords="offset points", ha="center", va="bottom", fontsize=small,
+                          color=chart.ink, bbox={"facecolor": chart.paper, "edgecolor": "none",
+                                                 "alpha": 0.75, "pad": 0.5})
+        counts.setdefault(topic.id, []).append(len(rows))
+    names = {topic.id: topic.name for topic, *_ in columns}
+    room = max(6, int(chart.columns(chart.letters) * 0.85 / len(shown)))
+    axes.set_xticks(range(len(shown)), [
+        f"{textwrap.fill(_shorter(names[topic], 40), room)}\nn = {number(sum(counts[topic]))}"
+        for topic in shown])
+    axes.tick_params(axis="x", length=0)
+    for place in range(1, len(shown)):
+        axes.axvline(place - 0.5, color=chart.faint, linewidth=0.5 * chart.line)
+    room = (high - low or abs(high) or 1) * 0.08
+    axes.set_ylim(*((low / 1.2, high * 1.25) if spec["log"] else (
+        max(0, low - room) if low >= 0 else low - room, high + room)))
+    axes.set_xlim(-0.5, len(shown) - 0.5)
+    chart.upwards(axes, spec["log"])
+    title = measure_title(name)
+    chart.label(axes, y=title.replace("Length", "Length of the section"))
+    chart.title = f"{title.rsplit(' (', 1)[0]} of the same words in " + (
+        f"{len(films)} films" if len(films) > 1 else "one film")
+    if len(films) > 1:
+        chart.legend(axes, [handles[source] for source in films], above=True)
+    chart.notes.append("A dot is a section; the line and number are the median")
+    if cut:
+        chart.notes.append(f"{_count(cut, 'section')} cut off by the ends not counted")
+    chart.count(used, "section")
+
+
+def _connected(chart):
+    """Films as strips below each other, and bands between what they have in common."""
+    spec = chart.spec
+    sources = chart.few_sources()
+    found, _ = _topics(chart, sources)
+    if len(found) > 24:
+        chart.notes.append(f"The first 24 of {len(found)} words")
+        found = found[:24]
+    percents = spec["scale"] == "percent"
+    axes = chart.axes()[0, 0]
+    ranges = {source: chart.range_of(source) for source in sources}
+
+    def place_of(source, frame):
+        first, last = ranges[source]
+        return 100 * (frame - first) / (last - first) if percents else float(
+            chart.time(frame, source))
+    lanes = _lanes_of(found)
+    count = max(lanes.values()) + 1
+    pitch = 1.0 if len(sources) == 1 else 2.0           # how far the strips are apart
+    tall = {source: place * pitch for place, source in enumerate(sources)}
+    letters = chart.letters * 0.85
+    first = min(place_of(source, ranges[source][0]) for source in sources)
+    last = max(place_of(source, ranges[source][1]) for source in sources)
+    if spec["near"]:                                    # only as much as has sections
+        ends = [place_of(source, frame) for topic in found for source, own in topic.rows.items()
+                for row in own for span in row["spans"] for frame in span]
+        room = 0.03 * (max(ends) - min(ends))
+        first, last = max(first, min(ends) - room), min(last, max(ends) + room)
+    for source, top in tall.items():
+        begin, end = (place_of(source, frame) for frame in ranges[source])
+        chart.bars(axes, [(begin, end, top, top + 1)], chart.band, edgecolors=chart.faint,
+                   linewidths=0.6 * chart.line, zorder=1)
+        axes.annotate(_shorter(chart.films[source]["film_title"], 60), (max(begin, first), top),
+                      xytext=(0, 2.5 * chart.gap), textcoords="offset points", va="bottom",
+                      fontsize=chart.letters, color=chart.ink, zorder=6,
+                      bbox={"facecolor": chart.paper, "edgecolor": "none", "alpha": 0.8,
+                            "pad": 0.8})
+    points = chart.figure.get_figwidth() * 72 * 0.9 / (last - first)
+    handles, rows = [], {}
+    for topic in found:
+        color = chart.color_of(topic.place, topic.color, topic.name)
+        style = chart.style(topic.place, color)
+        handles.append(chart.key(topic.name, topic.place, color))
+        places = {}
+        for source, own in topic.rows.items():
+            low = tall[source] + (lanes[topic.id] + 0.08) / count
+            high = tall[source] + (lanes[topic.id] + 0.92) / count
+            for row in own:
+                rows.setdefault(source, []).append(row)
+                boxes = [(place_of(source, a), place_of(source, b), low, high)
+                         for a, b in row["spans"]]
+                chart.bars(axes, boxes, color, zorder=3, **style)
+                # A short section must not vanish
+                axes.vlines([box[0] for box in boxes], low, high, color=color, zorder=3,
+                            linewidth=0.7 * chart.line)
+                chart.mark(axes, row, (boxes[0][0], boxes[-1][1], low, high), "item_id")
+                places[source, row["start_frame"], row["end_frame"], row["item_id"]] = (
+                    boxes[0][0], boxes[-1][1])
+                room = int((boxes[0][1] - boxes[0][0]) * points / (letters * 0.62))
+                if spec["words"] and room >= min(len(topic.name), 6) and not chart.grey:
+                    axes.text(sum(boxes[0][:2]) / 2, (low + high) / 2,
+                              _shorter(topic.name, room), ha="center", va="center",
+                              fontsize=letters, color=_ink_on(color), zorder=5)
+        if spec["how"] != "none":
+            for here, there in topics.links(_whole_topic(chart, topic, sources), spec["how"]):
+                if tuple(here) in places and tuple(there) in places:
+                    _band(chart, axes, places[tuple(here)], places[tuple(there)],
+                          tall[here.source] + 1, tall[there.source], color)
+    bottom = tall[sources[-1]] + 1.06
+    above = (1.4 * chart.letters + 2.5 * chart.gap) / (chart.figure.get_figheight() * 72 * 0.7)
+    axes.set_ylim(bottom, -bottom * above / (1 - above))        # room for the first title
+    if percents:
+        axes.set_xlim(first, last)
+        axes.xaxis.set_major_locator(MaxNLocator(10, steps=_STEPS))
+        axes.xaxis.set_major_formatter(FuncFormatter(lambda value, _: _tick(value)))
+        chart.label(axes, "Part of the film (%)" if not spec["span"] else "Part of the section (%)")
+    else:
+        chart.across(axes, first, last)
+        chart.label(axes, "Time in the film")
+    axes.set_yticks([])
+    axes.spines["left"].set_visible(False)
+    chart.legend(axes, handles, above=True)
+    if spec["how"] != "none" and len(sources) > 1:
+        chart.notes.append("Bands connect sections with the same name" + (
+            ": the first with the first, the second with the second"
+            if spec["how"] == topics.IN_ORDER else "") + ". They don't say that the pictures "
+            "are alike")
+    chart.count(rows, "section")
+
+
+def _lanes_of(found):
+    """Topic -> its lane.  Those that overlap in any film get different ones."""
+    lanes, result = [], {}
+    for topic in found:
+        spans = {source: merged([span for row in rows for span in row["spans"]])
+                 for source, rows in topic.rows.items()}
+        for index, lane in enumerate(lanes):
+            if not any(common(lane.get(source, ()), own) for source, own in spans.items()):
+                break
+        else:
+            index = len(lanes)
+            lanes.append({})
+        for source, own in spans.items():
+            lanes[index][source] = merged([*lanes[index].get(source, ()), *own])
+        result[topic.id] = index
+    return result
+
+
+def _whole_topic(chart, topic, sources):
+    """The topic with everything it has in these films, also outside of what is drawn, so that
+    the third section is still the third."""
+    order = {source: place for place, source in enumerate(sources)}
+    parts = [topics.Stretch(row["source_id"], row["start_frame"], row["end_frame"],
+                            row["item_id"])
+             for row in chart.records("topics")
+             if row["topic_id"] == topic.id and row["source_id"] in order]
+    parts.sort(key=lambda part: (order[part.source], part.start, part.end))
+    return topics.Topic(topic.id, topic.name, "", "", tuple(parts))
+
+
+def _band(chart, axes, above, below, top, bottom, color):
+    middle = (top + bottom) / 2
+    path = Path([(above[0], top), (above[0], middle), (below[0], middle), (below[0], bottom),
+                 (below[1], bottom), (below[1], middle), (above[1], middle), (above[1], top),
+                 (above[0], top)],
+                [Path.MOVETO, *[Path.CURVE4] * 3, Path.LINETO, *[Path.CURVE4] * 3,
+                 Path.CLOSEPOLY])
+    axes.add_patch(PathPatch(path, facecolor=color, alpha=0.28, linewidth=0, zorder=2))
+    for index in (0, 1):
+        edge = Path([(above[index], top), (above[index], middle), (below[index], middle),
+                     (below[index], bottom)], [Path.MOVETO, *[Path.CURVE4] * 3])
+        axes.add_patch(PathPatch(edge, facecolor="none", edgecolor=color, alpha=0.6,
+                                 linewidth=0.6 * chart.line, zorder=2))
 
 
 def _exact(fps):
@@ -1146,7 +1749,7 @@ def _rhythm(chart):
         values = np.array([np.nan if part.asl is None else
                            part.asl / (own if spec["relative"] else 1) for part in parts])
         places = (np.arange(len(parts)) + 0.5) * 100 / len(parts)
-        shade = chart.color_of(drawn, color)
+        shade = chart.color_of(drawn, color, title)
         axes.plot(places, values, color=shade, linewidth=1.5 * chart.line,
                   linestyle=_DASHES[drawn % len(_DASHES)], marker=_SHAPES[drawn % len(_SHAPES)],
                   markersize=3.4 * chart.line, markeredgecolor=chart.paper,
@@ -1182,4 +1785,5 @@ def _rhythm(chart):
 
 _DRAW = {"shot_lengths": _shot_lengths, "lengths": _lengths, "groups": _groups,
          "feature": _feature, "ribbon": _ribbon, "categories": _categories,
-         "together": _together, "scatter": _scatter, "rhythm": _rhythm}
+         "together": _together, "scatter": _scatter, "rhythm": _rhythm,
+         "amounts": _amounts, "connected": _connected, "values": _values}

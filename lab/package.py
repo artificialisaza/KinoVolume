@@ -29,6 +29,8 @@ FILES = {
     "shots": "All shots, with the mean of each measure.",
     "groups": "The sections of each group, across all films. A group is called a theme in the "
               "names of the columns.",
+    "topics": "Every section that has a word, a label or a group, under that name, in all films. "
+              "What has several names has several rows. The charts of words are drawn from it.",
     "matrix": "One row for each {unit}, one column for each measure ({combine} of its frames), "
               "word and group (the share of the row that it covers, 0 to 1). Words that aren't "
               "coded in a row are blank, not 0.",
@@ -71,6 +73,7 @@ COLUMNS = {
     "confidence": "Certainty that its first cut is one, 0 to 1. Not a probability",
     "partial": "yes: it begins or ends where the film was not analysed, so it may be longer",
     "found_at_frame": "Where the program saw the cut; blank: it did not",
+    "topic_id": "Word, label or group", "topic": "Its name",
     "theme": "Name of the group", "code": "Short sign of the group", "color": "Colour in the app",
     "key": "Key in the app", "member": "Number of the section in the group",
     "member_type": "span (a stretch of its own), or what the section refers to",
@@ -208,6 +211,7 @@ def tables_of(project, series, unit="shot", combine="mean"):
         "observations": lambda: tables.observations(project),
         "shots": lambda: tables.shots(project, series),
         "groups": lambda: tables.themes(project, series),
+        "topics": lambda: tables.topics(project, features=series),
         "matrix": lambda: tables.matrix(project, unit, series, combine=combine),
         "timeseries": lambda: tables.timeseries(project, series),
         "films": lambda: tables.films(project),

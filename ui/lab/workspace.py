@@ -85,6 +85,7 @@ class LabWorkspace(QWidget):
                      self.page.timeline, self.tables):
             view.activated.connect(self.open_item)
         self.strips.opened.connect(self.open_section)
+        self.strips.chart_wanted.connect(self.chart_of)
         self.sections.opened.connect(self.open_section)
         self.charts.opened.connect(self.open_section)
         self.charts.export_wanted.connect(lambda: self.export(CHARTS))
@@ -277,6 +278,11 @@ class LabWorkspace(QWidget):
         QTimer.singleShot(0, lambda: self._narrow and self._place_drawer())
         if self.focusWidget() is None:
             self.page.picture.setFocus()
+
+    def chart_of(self, kind, values):
+        """A chart of what is on the page “Films”."""
+        self.charts.show_kind(kind, **values)
+        self.show_page(3)
 
     def show_page(self, index):
         self._page_buttons.button(index).setChecked(True)
