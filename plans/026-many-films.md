@@ -63,3 +63,9 @@ a volume is made, and putting the results side by side needs another program.
 - Don't run jobs at the same time.
 - Don't average or "normalise" pictures: a sheet shows results as they are.
 - Don't hide that something was scaled: the sheet says it.
+
+## Added later
+
+- "From the Lab" also offers every shot of a film, one volume for each. A shot of one frame is
+  said in the list and left out.
+- A film whose file the Lab couldn't find ended the dialog with an error; now the list says so.

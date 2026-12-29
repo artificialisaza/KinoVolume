@@ -36,6 +36,9 @@ nowhere.
   shows the first page instead, or it could never be opened again.
 - A folder of one's own for pictures and videos. While its disk is away, they go beside the results.
 - A look that new volumes begin with. Results that were open before still come back as they were.
+  The usual one is called "Keep colours and shape", because that is what always happened: the next
+  volume takes opacity, "Show" and the shape of time from the one before it, which helps somebody
+  who tries another crop. "As at the start" takes all of it back.
 - Pictures of the camera button in 4K. More isn't offered: the graphics card draws 4096 pixels with
   smooth edges, and larger steps came out the same.
 - More memory for filled volumes, up to half of what the computer has.

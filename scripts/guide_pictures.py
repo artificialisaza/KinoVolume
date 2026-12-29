@@ -208,6 +208,33 @@ def main(first, second):
     save(image_of(lab.charts.draw(lab.charts.spec), 1100), "bars")
     lab.charts.show_kind("connected", of=themes.id, scale="percent")
     save(image_of(lab.charts.draw(lab.charts.spec), 1100), "connected")
+
+    lab.show_page(0)
+    session.show_film(films[1])
+    lab.listen()
+    until(app, lambda: not session.is_analysing())
+    session.set_window(round(355 * fps), round(430 * fps))
+    session.go_to(round(373 * fps))
+    page.splitters["film"].setSizes([200, 460])
+    run(app, 1)
+    save(lab.grab().toImage().copy(QRect(page.stretch.mapTo(lab, QPoint(0, 0)), QPoint(
+        lab.width() - 1, lab.height() - 60))), "tones")
+
+    page.timeline.show_curves(())
+    lab.ask_find()
+    for name, box in lab.dialog.boxes.items():
+        box.setChecked(name in ("faces", "scale", "people"))
+    lab.dialog.accept()
+    until(app, lambda: not session.is_analysing())
+    lab._right.show()
+    session.set_window(round(290 * fps), round(345 * fps))
+    page.splitters["film"].setSizes([330, 330])
+    chosen = next(entry for entry in session.project.in_source("annotations", films[1])
+                  if entry.track not in (themes.id, parts.id) and entry.start > 318 * fps)
+    session.select(chosen.id)
+    session.go_to((chosen.start + chosen.end) // 2)
+    run(app, 1)
+    save(lab.grab().toImage(), "found")
     lab.shut()
 
 

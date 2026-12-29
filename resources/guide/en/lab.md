@@ -124,6 +124,8 @@ An extra: nothing is heard until you ask for it. Choose “Loudness and pitch”
   in “Charts”, in “Tables”, on “Sections”, and to sort “Pictures”.
 - “Tones over time”, in “Charts”, makes a figure for a page.
 
+![Tones, loudness and pitch below the tracks](../pictures/tones.png)
+
 To hear the film while it plays, turn on the small loudspeaker below the picture. It stays on
 until you turn it off.
 
@@ -153,6 +155,8 @@ Tick what you want to have marked:
 Faces, shot scale and people work right away. For the others a file is fetched from the internet
 the first time: 16 MB for sound, 36 MB for animals and vehicles. Everything happens on your
 computer; your film never leaves it.
+
+![Faces and shot scale, found by the program](../pictures/found.png)
 
 The program makes mistakes, so what it found looks paler until you checked it:
 

@@ -131,6 +131,8 @@ Un extra: no se escucha nada hasta que lo pidas. Elige “Sonoridad y altura” 
   medición: en “Gráficos”, en “Tablas”, en “Secciones” y para ordenar “Imágenes”.
 - “Tonos en el tiempo”, en “Gráficos”, hace una figura para una página.
 
+![Tonos, sonoridad y altura debajo de las pistas](../pictures/es/tones.png)
+
 Para oír la película mientras avanza, activa el altavoz pequeño debajo de la imagen. Queda activo
 hasta que lo apagues.
 
@@ -161,6 +163,8 @@ automáticamente…”. Marca lo que quieras que señale:
 Las caras, la escala de plano y las personas funcionan de inmediato. Para lo demás se descarga un
 archivo de internet la primera vez: 16 MB para el sonido, 36 MB para animales y vehículos. Todo
 ocurre en tu computador; tu película nunca sale de él.
+
+![Caras y escala de plano, encontradas por el programa](../pictures/es/found.png)
 
 El programa se equivoca, así que lo que encontró se ve más pálido hasta que lo compruebes:
 

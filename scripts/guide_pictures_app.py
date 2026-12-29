@@ -1,10 +1,12 @@
 """Makes the pictures of the guide to the whole app, from the running app.
 
-    python scripts/guide_pictures_app.py
-    KINOVOLUME_LANGUAGE=es python scripts/guide_pictures_app.py     # for the Spanish guide
+    python scripts/guide_pictures_app.py DESIGN_FOR_DREAMING.mp4
+    KINOVOLUME_LANGUAGE=es python scripts/guide_pictures_app.py …     # for the Spanish guide
 
-It uses the example film that comes with KinoVolume.  Run it again when the window looks
-different, and look at the pictures before you commit them.
+It uses the example film that comes with KinoVolume.  That one is silent, so the picture of the
+sound needs another (archive.org: Designfo1956, in the public domain); without it that picture
+stays as it was.  Run it again when the window looks different, and look at the pictures before
+you commit them.
 """
 
 import math
@@ -22,10 +24,12 @@ from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from export.time_shape import KINDS, TimeShape
+from processing.visible_parts import Show
 from ui.preview import camera_math
 from utils.language import tr
 
 _DANCE = (0, 199)
+_CARS = (4000, 4600)                            # of the film with sound
 _TILE = 420, 300
 _FLAT = "Rings", "Slice", "Slit-scan", "Slit-tear"
 #: kind of line, how much, where to look from (turn, height)
@@ -123,11 +127,45 @@ def shapes(app, view):
     run(app, 1)
 
 
-def make(app, window, mode, settings=None):
+def middle(window):
+    """The part of the window with the volume."""
+    return whole_window(window).copy(QRect(
+        window.preview_stack.mapTo(window, QPoint(0, 0)), window.preview_stack.size()))
+
+
+def sound(app, window, film):
+    """The tones of a film beside its volume."""
+    view = window._preview_3d
+    window.video_panel.open_path(film)
+    for frame, mark in ((_CARS[1], "mark_out"), (_CARS[0], "mark_in")):
+        window.frame_scrubber.go_to(frame)
+        getattr(window.frame_scrubber, mark)()
+    make(app, window, "Cuboid", {"cuboid_fill_mode": "Fill"}, _CARS)
+    until(app, lambda: not view.fill_is_loading())
+    view.set_visible_parts(Show())
+    view.set_sounding(True)
+    until(app, lambda: view.sound.is_ready())
+    view.show_view("fit")
+    run(app, 1)
+    save(middle(window), "sound")
+    view.set_sounding(False)
+
+
+def settings_window(app, window):
+    """The window with the settings of the app."""
+    from ui.preferences_window import VIEW
+    dialog = window.preferences_desk.open()
+    dialog.open_page(VIEW)
+    run(app, 0.3)
+    save(dialog.grab().toImage(), "settings")
+    dialog.close()
+
+
+def make(app, window, mode, settings=None, frames=_DANCE):
     window.mode_selector.combo.setCurrentText(mode)
     if settings:
         window.settings_desk.show({"version": 1, "mode": mode, "size": [480, 360],
-                                   "range": {"start": _DANCE[0], "end": _DANCE[1], "skip": 1},
+                                   "range": {"start": frames[0], "end": frames[1], "skip": 1},
                                    "settings": settings})
     before = window._last_result
     window._on_generate()
@@ -137,10 +175,9 @@ def make(app, window, mode, settings=None):
     return window._last_result
 
 
-def main():
+def main(with_sound=None):
     from ui.preview import preview_3d
     preview_3d.QtInteractor = OffScreen
-    from processing.visible_parts import Show
     from ui.main_window import MainWindow
     from ui.tour import example_film
 
@@ -164,8 +201,7 @@ def main():
     run(app, 1)
     view.camera.jump(camera_math.orbit(view.camera.goal(), 62, 14))
     run(app, 1)
-    save(whole_window(window).copy(QRect(
-        window.preview_stack.mapTo(window, QPoint(0, 0)), window.preview_stack.size())), "volume")
+    save(middle(window), "volume")
     tiles.append(tile(volume_image(view, 1000, 700), "Cuboid"))
     shapes(app, view)
     make(app, window, "Cylinder", {"cylinder_center_x": 240, "cylinder_center_y": 190,
@@ -192,12 +228,15 @@ def main():
     run(app, 1)
     save(numbered(window, (
         (window.video_panel, 0.93, 0.5), (window.mode_selector.combo, 0.5, 0.5),
-        (window.generate_panel.generate_btn, 0.12, 0.5), (window._btn_lab, 1.4, 0.5),
+        (window.generate_panel.generate_btn, 0.12, 0.5), (window._btn_lab, 1.05, 0.05),
         (window.preview_stack, 0.06, 0.08), (scrubber.slider, 0.62, 0.5),
         (scrubber.transport, 0.98, 0.5))), "window")
+    settings_window(app, window)
+    if with_sound:
+        sound(app, window, with_sound)
     sys.stdout.flush()
     os._exit(0)                                 # nothing here has to be kept
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:2])

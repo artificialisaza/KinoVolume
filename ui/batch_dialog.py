@@ -230,11 +230,19 @@ class BatchDialog(QDialog):
         self._add([_Row(path) for path in films_in(paths) if path not in known])
 
     def fill_lab_menu(self):
-        """What the open project has: its films, its groups, its words and labels."""
+        """What the open project has: its films, their shots, its groups, words and labels."""
         menu, project = self.lab_menu, self._lab.project
         menu.clear()
         menu.addAction(tr("All films ({sources})",
                           sources=len(project.sources)), self.add_lab_films)
+        cut = [(source, len(project.in_source("shots", source))) for source in project.sources]
+        if any(count for _, count in cut):
+            menu.addSection(tr("Every shot"))
+        for source, count in cut:
+            if count:
+                menu.addAction(counted(count, "{name}   (1 shot)", "{name}   ({n} shots)",
+                                       name=project.sources[source].title),
+                               lambda source=source: self.add_shots(source))
         groups = topics(project, GROUPS)
         ids = {topic.id for topic in groups}
         words = [topic for topic in topics(project, NAMES) if topic.id not in ids]
@@ -257,18 +265,24 @@ class BatchDialog(QDialog):
 
     def add_topic(self, topic):
         """Every stretch of a topic is a volume of its own."""
-        rows, known = [], {(row.path, row.own) for row in self._rows}
         for source in topic.sources():
-            stretches = topic.in_source(source)
-            path = self._lab.file_of(source)
-            for number, stretch in enumerate(stretches, 1):
-                label = f"{topic.name} {number}" if len(stretches) > 1 else topic.name
-                row = _Row(path or "", (int(stretch.start), int(stretch.end) - 1, label))
-                if not path:
-                    row.path = self._lab.project.sources[source].title()
-                    row.error = tr("The Lab doesn't know where this film is.")
-                if (row.path, row.own) not in known:
-                    rows.append(row)
+            self._add_stretches(source, topic.in_source(source), topic.name)
+
+    def add_shots(self, source):
+        """Every shot of a film is a volume of its own."""
+        self._add_stretches(source, self._lab.project.in_source("shots", source), tr("Shot"))
+
+    def _add_stretches(self, source, stretches, name):
+        rows, known = [], {(row.path, row.own) for row in self._rows}
+        path = self._lab.file_of(source)
+        for number, stretch in enumerate(stretches, 1):
+            label = f"{name} {number}" if len(stretches) > 1 else name
+            row = _Row(path or "", (int(stretch.start), int(stretch.end) - 1, label))
+            if not path:
+                row.path = self._lab.project.sources[source].title
+                row.error = tr("The Lab doesn't know where this film is.")
+            if (row.path, row.own) not in known:
+                rows.append(row)
         self._add(rows)
 
     def _add(self, rows):
@@ -318,8 +332,10 @@ class BatchDialog(QDialog):
         if row.own is not None:
             start, end, label = row.own
             end = min(end, film.frame_count - 1)
-            if start >= end:
+            if start > end:
                 raise ValueError(tr("This part isn't in the film."))
+            if start == end:
+                raise ValueError(tr("This part is only one frame long."))
             stretch = Stretch(film, start, end, label)
         else:
             stretch = stretch_of(film, self.part_combo.currentData(), self._marked)

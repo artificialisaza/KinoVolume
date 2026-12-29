@@ -341,6 +341,9 @@ def test_new_volumes_begin_with_the_chosen_look(window, dialog):
     assert values[0] == "" and "app:Only what moves" in values
     window._last_result = {"result_mode": "Cuboid", "fill_mode": "Fill", "frames_dir": "/x"}
     assert result_kind(window._last_result) == "cuboid_fill" and desk.wanted("new") is None
+    choose(box, "app:As at the start")                  # nothing stays of the one before it
+    assert desk.wanted("new")[look.VISIBLE]["what"] == "all"
+    assert desk.wanted("new")[look.COLOURS]["opacity"] == 1.0
     choose(box, "app:Only what moves")
     assert desk.wanted("new")[look.VISIBLE]
     window._last_result = {"result_mode": "Rings"}      # that has no frames inside

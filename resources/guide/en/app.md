@@ -145,6 +145,8 @@ An extra that stays off until you ask for it. The button with the small bars, at
 puts the sound of the film beside the volume. The sound of a moment lies beside the frame of that
 moment, also when time is bent.
 
+![The tones of a film beside its volume](../pictures/sound.png)
+
 - “Tones” is a picture of everything that sounds: low tones near the volume, high ones further
   away. Voices are stacks of lines, music is steps, noise is a cloud.
 - “Loudness” is a wave: wide where it is loud, red where the sound is low, blue where it is high.
@@ -223,7 +225,8 @@ go on where you were.
 
 - “Add to Queue” puts what is set now in line. You can go on working, also with another film.
 - “Many Films…” makes the same volume of every film in a list: of the whole film, of the same
-  time, of the same part, or of every stretch that has a certain word in the Lab.
+  time, of the same part, of every shot, or of every stretch that has a certain word in the Lab.
+  Shots and words are behind the button “From the Lab”.
 - “Comparison Sheet…”, in the list of results, puts them on one page. “One scale for all” shows
   a second equally long in every film; “All equally long” puts the middle of one under the
   middle of the other.
@@ -241,6 +244,8 @@ go on where you were.
 | “Video” | What “Render video” begins with |
 | “Lab” | Whether a new film is analysed by itself |
 | “Storage” | What the app keeps on this computer, how much it is, and buttons that delete it |
+
+![The page “3D view” of the settings](../pictures/settings.png)
 
 To change the language, choose it on the first page or at “General”. The app opens again, and what
 was open comes back. [Show me the settings](#show-settings)

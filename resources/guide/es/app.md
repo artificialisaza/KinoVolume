@@ -148,6 +148,8 @@ Un extra que está apagado hasta que lo pidas. El botón con las barras pequeña
 pone el sonido de la película junto al volumen. El sonido de un momento está al lado del fotograma
 de ese momento, también cuando el tiempo está doblado.
 
+![Los tonos de una película junto a su volumen](../pictures/es/sound.png)
+
 - “Tonos” es una imagen de todo lo que suena: los tonos graves cerca del volumen, los agudos más
   lejos. Las voces son líneas apiladas, la música son escalones, el ruido es una nube.
 - “Sonoridad” es una onda: ancha donde suena fuerte, roja donde el sonido es grave, azul donde es
@@ -231,7 +233,8 @@ también te ofrece seguir donde estabas.
 - “Añadir a la cola” pone en fila lo que está ajustado ahora. Puedes seguir trabajando, también con
   otra película.
 - “Muchas películas…” hace el mismo volumen de cada película de una lista: de la película entera, del
-  mismo tiempo, de la misma parte, o de cada tramo que tiene cierta palabra en el Laboratorio.
+  mismo tiempo, de la misma parte, de cada plano, o de cada tramo que tiene cierta palabra en el
+  Laboratorio. Los planos y las palabras están detrás del botón “Del Laboratorio”.
 - “Hoja de comparación…”, en la lista de resultados, los pone en una página. “Una escala para todos”
   muestra un segundo igual de largo en cada película; “Todos igual de largos” pone el medio de uno
   debajo del medio del otro.
@@ -249,6 +252,8 @@ app (⌘,) y en el menú “Proyecto” del Laboratorio. Lo que eliges vale de i
 | “Video” | Con qué empieza “Crear video” |
 | “Laboratorio” | Si una película nueva se analiza sola |
 | “Almacenamiento” | Lo que la app guarda en este computador, cuánto ocupa, y botones para eliminarlo |
+
+![La página “Vista 3D” de los ajustes](../pictures/es/settings.png)
 
 Para cambiar el idioma, elígelo en la primera página o en “General”. La app se abre de nuevo, y
 vuelve lo que estaba abierto. [Muéstrame los ajustes](#show-settings)

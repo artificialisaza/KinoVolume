@@ -257,7 +257,7 @@ The format and the paper in the sidebar are for the next results; Settings say w
   - the whole film
   - the same time: the marked 1:20 to 1:32 of every film
   - the same part: if the second quarter is marked, the second quarter of every film
-  - from the Lab: the films of the project, or every stretch with the same word, one volume for each
+  - from the Lab: the films of the project, every shot of a film, or every stretch with the same word, one volume for each
 - "At most N frames" gives short and long films volumes of about the same length. The list says how many frames come out, and which films can't be used.
 - While the queue works, Generate comes next in line and opens when it's done. Everything else waits under **Results**, without changing what you look at.
 
@@ -902,7 +902,6 @@ Like most GPL software, KinoVolume is distributed without warranty. Third-party 
 
 ## Current limitations
 
-- The Lab finds the shots of a film, but volumes can't be generated for all of them in one go yet.
 - Shot detection finds hard cuts and fades to black. Dissolves, wipes and fades to white have to be marked by hand.
 - AI segmentation depends on ONNX Runtime and downloaded model files.
 - Signed distribution requires a valid Apple Developer identity and notarization credentials on the build machine.

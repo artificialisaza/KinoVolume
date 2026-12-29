@@ -66,7 +66,7 @@ Effort: S under half a session, M about one, L one to two, XL several.
 | 3. Make videos | 011-013 | smooth camera, MRI scan, recording and camera moves |
 | 4. The Lab | 014-017 | measuring, labelling, comparing, charts, data |
 | 5. An easier Lab | 018-023 | marks and words anywhere, topics across films, charts of words, a guide |
-| 6. A workshop | 024 on | results you keep, presets, undo, batches, looks |
+| 6. A workshop | 024 on | results you keep, presets, undo, batches, looks, bent time, sound, objects to print, Blender, a tour, Spanish, settings |
 
 - 004 and 011 can be done early if they matter more to you.
 - 002 must come before 005, 006 and 011: they rely on correct scene handling.

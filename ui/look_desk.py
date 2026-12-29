@@ -82,11 +82,15 @@ class LookDesk(QObject):
         return None if found is None else looks.without(found, looks.PLANES)
 
     def start_choices(self):
-        """``(name, value)`` for the settings of the app, the usual one first."""
-        found = [(tr(name), f"app:{name}") for name, look in list(looks.BUILT_IN.items())[1:]
+        """``(name, value)`` for the settings of the app, the usual one first.
+
+        That one isn't a look: the camera, cut and scan are as at the start, and everything
+        else stays as the volume before it had it, for somebody who tries a crop again.
+        """
+        found = [(tr(name), f"app:{name}") for name, look in looks.BUILT_IN.items()
                  if looks.PLANES not in look]       # those are a setting of the sidebar
         own = [(name, f"own:{name}") for name in self.store.names(_GROUP)]
-        return [(tr(next(iter(looks.BUILT_IN))), ""), *found, *own]
+        return [(tr("Keep colours and shape"), ""), *found, *own]
 
     def remember(self):
         """Note how the volume on screen looks now, without changing anything."""

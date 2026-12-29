@@ -532,6 +532,40 @@ def test_parts_from_the_lab(window, dialog, tmp_path):
     assert ask.table.rowCount() == 6
 
 
+def test_every_shot_of_a_film(window, dialog, tmp_path):
+    from lab.model import Shot
+
+    lab = window.show_lab().session
+    first = lab.add_film(film(tmp_path / "one.mp4", frames=80))
+    second = lab.add_film(film(tmp_path / "two.mp4", frames=30))
+    lab.history.add(*(Shot(source=first, start=start, end=end)
+                      for start, end in ((0, 30), (30, 31), (31, 80))),
+                    Shot(source=second, start=0, end=30))
+    ask = dialog(lab, stretch=False)
+    ask.fill_lab_menu()
+    names = [action.text() for action in ask.lab_menu.actions()]
+    assert "one.mp4   (3 shots)" in names and "two.mp4   (1 shot)" in names
+    ask.lab_menu.actions()[names.index("one.mp4   (3 shots)")].trigger()
+    _read(ask)
+    planned = [(job.label, job.recipe["range"]["start"], job.recipe["range"]["end"])
+               for job in ask.jobs()]
+    assert planned == [("Shot 1", 0, 29), ("Shot 3", 31, 79)]
+    assert "only one frame" in ask.table.item(1, 4).text()
+
+
+def test_a_film_that_the_lab_lost_is_said_in_the_list(window, dialog, tmp_path):
+    from lab.model import Shot
+
+    lab = window.show_lab().session
+    lost = lab.add_film(film(tmp_path / "gone.mp4", frames=40))
+    lab.history.add(Shot(source=lost, start=0, end=40))
+    lab._paths[lost] = None
+    ask = dialog(lab, stretch=False)
+    ask.add_shots(lost)
+    assert "gone" in ask.table.item(0, 0).text()
+    assert "doesn't know where" in ask.table.item(0, 4).text() and not ask.jobs()
+
+
 # --- pictures for a sheet ----------------------------------------------------------------
 
 def _made(queue, path, base, mode, **settings):
