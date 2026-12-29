@@ -1,6 +1,7 @@
 """Runs exports one after another in the background."""
 
 import logging
+import os
 import time
 
 from PySide6.QtCore import QObject, QThread, Signal
@@ -25,9 +26,10 @@ class ExportJob(QThread):
     failed = Signal(str)
     cancelled = Signal()
 
-    def __init__(self, label, work, parent=None):
+    def __init__(self, label, work, parent=None, folder=""):
         super().__init__(parent)
         self.label = label
+        self.folder = os.path.abspath(folder) if folder else ""  # of the result it reads
         self._work = work
         self._stop = False
         self._percent = -1
@@ -78,9 +80,12 @@ class ExportQueue(QObject):
         self.current = None
         self.percent = 0
 
-    def add(self, label, work, saved=None, failed=None):
-        """Queue an export; *saved* and *failed* are called in this thread."""
-        job = ExportJob(label, work, self)
+    def add(self, label, work, saved=None, failed=None, folder=""):
+        """Queue an export; *saved* and *failed* are called in this thread.
+
+        *folder* is that of the result, so that it isn't taken away meanwhile.
+        """
+        job = ExportJob(label, work, self, folder)
         job.progress.connect(self._on_progress)
         if saved is not None:
             job.saved.connect(saved)
@@ -97,6 +102,24 @@ class ExportQueue(QObject):
     def waiting(self):
         """How many jobs come after the current one."""
         return len(self._waiting)
+
+    def is_busy_with(self, folder):
+        """Whether an export that reads the result in *folder* runs or waits."""
+        folder = os.path.abspath(folder)
+        return any(job.folder == folder for job in [self.current, *self._waiting] if job)
+
+    def drop(self, folder):
+        """Cancel the exports of the result in *folder* and return when none runs."""
+        folder = os.path.abspath(folder)
+        for job in [job for job in self._waiting if job.folder == folder]:
+            self._waiting.remove(job)
+            job.deleteLater()
+        job = self.current
+        if job is not None and job.folder == folder:
+            job.finished.disconnect(self._on_job_over)
+            job.cancel()
+            job.wait()
+            self._on_job_over()
 
     def cancel_current(self):
         if self.current is not None:

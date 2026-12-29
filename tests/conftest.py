@@ -5,6 +5,7 @@ folder must never be touched by a test run.
 """
 
 import os
+import shutil
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -40,8 +41,14 @@ def isolated_user_files(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def close_without_asking(monkeypatch):
-    """Windows closed at the end of a test stop their exports."""
+    """Windows closed at the end of a test stop their exports and keep all results.
+
+    The Trash of whoever runs the tests stays as it is, too.
+    """
     monkeypatch.setattr("ui.main_window.MainWindow._ask_about_exports", lambda self: "stop")
+    monkeypatch.setattr("ui.main_window.MainWindow._ask_what_to_keep",
+                        lambda self, items, question, go_on: items)
+    monkeypatch.setattr("utils.unsaved._to_trash", lambda folder: not shutil.rmtree(folder))
 
 
 def finish_exports(window, timeout=20.0):

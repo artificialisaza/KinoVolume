@@ -1,8 +1,10 @@
 import logging
 import os
+import shutil
 from functools import partial
 
-from PySide6.QtCore import QSize, Qt, QUrl
+import numpy as np
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -55,10 +57,12 @@ from export.export_result import export_result, has_mesh, save_fill, save_orthog
 from export.loaded_pictures import LoadedPictures
 from models.project_state import ProjectState
 from models.result import (
-    result_kind, result_mode, result_views, sampling_of, scene_id, tag_result,
+    picture_of, result_kind, result_mode, result_views, sampling_of, scene_id, tag_result,
 )
+from models.result_shelf import ResultShelf
 from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
+from ui.results_list import THUMBNAIL, KeepDialog, ResultsButton, readable_size
 from ui.sidebar.video_panel import VideoPanel
 from ui.sidebar.mode_selector import ModeSelector
 from ui.sidebar.slice_controls import SliceControls
@@ -74,12 +78,17 @@ from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
+from utils import unsaved
+from utils.captures import capture_name, default_output
 from utils.crash_log import log_dir
 from utils.find_video import describe_video
 from processing import processor_for
 from processing.export_job import ExportQueue
 
 logger = logging.getLogger(__name__)
+
+# Unsaved results that are together larger than this are a reason to ask
+_MANY_BYTES = 5_000_000_000
 
 
 class MainWindow(QMainWindow):
@@ -91,12 +100,16 @@ class MainWindow(QMainWindow):
         self.state = ProjectState(self)
         self._last_result = None
         self._generating_mode = None  # mode of the generation in progress
+        self._generating_folder = ""  # where it writes to
 
         # Drawing canvas model for Slit-Tear mode
         self._drawing_canvas = DrawingCanvas(self)
 
+        self.shelf = ResultShelf(self)
+        self._to_discard = []  # chosen in the question on closing
         self.exports = ExportQueue(self)
         self._closing_after_exports = False
+        self._looked = False  # for what the last session left
 
         self._load_stylesheet()
         self._build_ui()
@@ -239,6 +252,15 @@ class MainWindow(QMainWindow):
         self._preview_toolbar.addWidget(self._btn_lab)
         self._preview_toolbar.addStretch()
 
+        self._btn_save = QToolButton()
+        self._btn_save.setText("Save Result")
+        self._btn_save.setToolTip(
+            "Keep this result. Otherwise you are asked about it later, and it can go to the Trash")
+        self._btn_save.setVisible(False)
+        self._btn_results = ResultsButton(self.shelf)
+        self._preview_toolbar.addWidget(self._btn_save)
+        self._preview_toolbar.addWidget(self._btn_results)
+
         preview_layout.addLayout(self._preview_toolbar)
 
         # Stacked widget: page 0 = placeholder, page 1 = frame viewer
@@ -361,6 +383,15 @@ class MainWindow(QMainWindow):
         self.generate_panel.generation_cancelled.connect(self._on_generation_stopped)
         self.generate_panel.generation_failed.connect(self._on_generation_stopped)
 
+        # The results of the session
+        self.shelf.changed.connect(self._refresh_save_button)
+        self._btn_save.clicked.connect(lambda: self._save_results([self.shelf.current]))
+        self._btn_results.chosen.connect(self._open_shelved)
+        self._btn_results.save_wanted.connect(self._save_results)
+        self._btn_results.rename_wanted.connect(self._rename_result)
+        self._btn_results.reveal_wanted.connect(lambda item: self._reveal(item.folder))
+        self._btn_results.discard_wanted.connect(self._discard_results)
+
         # Preview toggle buttons
         self._preview_btn_group.idClicked.connect(self._on_preview_toggle)
 
@@ -469,6 +500,8 @@ class MainWindow(QMainWindow):
                 "Wait for it, cancel it, or choose another folder.")
             return
 
+        if not self._may_generate_again():
+            return
         if not self.generate_panel.warn_disk_space(output_dir):
             return
 
@@ -488,6 +521,9 @@ class MainWindow(QMainWindow):
             return
         made_folder = not os.path.isdir(output_dir)
         os.makedirs(output_dir, exist_ok=True)
+        if made_folder and self.export_controls.asks_what_to_keep():
+            unsaved.mark(output_dir)
+        self._generating_folder = output_dir
         processor = make(self.state, output_dir, parent=self)
         processor.remove_empty_folder = made_folder
 
@@ -525,15 +561,7 @@ class MainWindow(QMainWindow):
         except Exception as _meta_err:
             print(f"[Warning] Could not save generation metadata: {_meta_err}")
 
-        # Propagate base output dir to preview widgets for captures
-        captures_base = self.state.output_dir or os.path.join(
-            os.path.expanduser("~"), "Desktop", "KinoVolume"
-        )
-        if self._slice_preview is not None:
-            self._slice_preview.set_output_dir(captures_base)
-        if self._preview_3d is not None:
-            self._preview_3d.set_output_dir(captures_base)
-
+        self._shelve(result)
         self._open_result(result, self._preferred_view(result, respect_opt_out=True))
         self._export_mesh(result)
 
@@ -566,6 +594,7 @@ class MainWindow(QMainWindow):
         self._set_sidebar_visible(False)
         (self._btn_3d if view == "3d" else self._btn_2d).setChecked(True)
         self._present_result(result, view)
+        self._add_thumbnail(result)
 
     def _present_result(self, result, view):
         """Draw *result* as what it is.  The only place that picks a preview."""
@@ -574,6 +603,7 @@ class MainWindow(QMainWindow):
         kind = result_kind(result)
         if view == "3d":
             preview = self._ensure_preview_3d()
+            preview.set_output_dir(self.state.output_dir, capture_name(result))
             preview.begin_scene(scene_id(result))
             preview.scan.set_result(result)
             preview.set_quality(self.state.preview_quality)
@@ -623,6 +653,7 @@ class MainWindow(QMainWindow):
                 self.cuboid_controls.show_fill_settings)
             self._preview_3d.export_view_clicked.connect(self._export_view)
             self._preview_3d.film_wanted.connect(self._locate_scan_film)
+            self._preview_3d.captured.connect(self._report_capture)
             self.preview_stack.addWidget(self._preview_3d)
         return self._preview_3d
 
@@ -646,7 +677,7 @@ class MainWindow(QMainWindow):
             saved=lambda path: self.statusBar().showMessage(
                 f"Saved {os.path.basename(path)}", 5000),
             failed=lambda error: self._report_export_failure(
-                error, result.get("output_dir", "")))
+                error, result.get("output_dir", "")), folder=result.get("output_dir", ""))
 
     def _mesh_extension(self):
         return "obj" if "OBJ" in self.state.mesh_format else "glb"
@@ -682,6 +713,12 @@ class MainWindow(QMainWindow):
             self._closing_after_exports = False
             event.ignore()
             return
+        if not self._decide_before_closing():
+            self._closing_after_exports = False
+            event.ignore()
+            return
+        for item in self._to_discard:
+            self.exports.drop(item.folder)
         if self.exports.is_busy():
             answer = self._ask_about_exports()
             if answer == "stop":
@@ -696,6 +733,9 @@ class MainWindow(QMainWindow):
         if self._orthogonal_frames is not None:
             self._orthogonal_frames.close()
         self.generate_panel.stop_and_wait()
+        self._clear_away_the_rest()
+        self._throw_away(self._to_discard)
+        self._to_discard = []
         super().closeEvent(event)
 
     def _ask_about_exports(self):
@@ -713,7 +753,217 @@ class MainWindow(QMainWindow):
     def _on_generation_stopped(self):
         """Generation was cancelled or failed: give the controls back."""
         self._generating_mode = None
+        self._clear_away_the_rest()
         self._set_controls_enabled(True)
+
+    # --- The results of the session ---
+
+    def _shelve(self, result, folder=None):
+        """Put the open result in the list, saved unless its folder says otherwise."""
+        folder = folder or result.get("output_dir")
+        if folder:
+            self.shelf.show(self.shelf.add(result, folder, not unsaved.is_marked(folder)))
+
+    def _add_thumbnail(self, result):
+        """A small picture for the list, once the big one has been read anyway."""
+        item = self.shelf.current
+        if item is None or item.result is not result or item.thumbnail is not None:
+            return
+        path = picture_of(result)
+        try:
+            if path:
+                from PIL import Image
+                picture = Image.fromarray(self._pictures.read_rgb(path))
+                picture.thumbnail((2 * THUMBNAIL.width(), 2 * THUMBNAIL.height()))
+                item.thumbnail = np.array(picture)
+        except (OSError, ValueError):
+            logger.warning("No small picture of %s", path)
+
+    def _refresh_save_button(self):
+        item = self.shelf.current
+        self._btn_save.setVisible(item is not None and not item.saved)
+
+    def _open_shelved(self, item):
+        """Go back to a result of this session, in the view that is open now."""
+        self.playback.pause()
+        view = "2d" if self._btn_2d.isChecked() else None
+        if not os.path.isdir(item.folder):
+            self.statusBar().showMessage(f"{item.name} isn't in its place any more.", 8000)
+            return
+        if item.result is None:
+            self._on_preview_loaded(item.folder)
+            if self.shelf.current is not item:
+                self.statusBar().showMessage(
+                    f"{item.name} was never finished, so there is nothing to show.", 8000)
+            return
+        self._last_result = item.result
+        self.shelf.show(item)
+        if view not in result_views(item.result):
+            view = self._preferred_view(item.result)
+        self._open_result(item.result, view)
+
+    def _save_results(self, items):
+        items = [item for item in items if item is not None and not item.saved]
+        try:
+            self.shelf.save(items)
+        except OSError as error:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Not saved", f"The result couldn't be saved.\n\n{error}")
+            return
+        if items:
+            what = items[0].folder if len(items) == 1 else f"{len(items)} results"
+            self.statusBar().showMessage(f"Saved {what}", 6000)
+
+    def _keep_if_inside(self, path):
+        """Exporting into the folder of the open result means wanting that result."""
+        item = self.shelf.current
+        if item is not None and not item.saved and (
+                os.path.abspath(path) + os.sep).startswith(item.folder + os.sep):
+            self._save_results([item])
+
+    def _rename_result(self, item):
+        from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+        if self.exports.is_busy_with(item.folder):
+            QMessageBox.information(self, "Export running",
+                                    "Wait until the export of this result has ended.")
+            return
+        name, done = QInputDialog.getText(
+            self, "Rename result", "Name of its folder:", text=item.name)
+        if not done or not name.strip():
+            return
+        old, shown = item.folder, item is self.shelf.current
+        try:
+            self.shelf.rename(item, name)
+        except ValueError as error:
+            QMessageBox.warning(self, "Not renamed", str(error))
+            return
+        if self._lab is not None:
+            self._lab.result_moved(old, item.folder)
+        if shown and item.result is not None:
+            self._last_result = item.result
+            if self._orthogonal_frames is not None:
+                self._orthogonal_frames.leave()  # it knows the old paths
+            if self._btn_2d.isChecked() or self._btn_3d.isChecked():
+                self._present_result(item.result, "2d" if self._btn_2d.isChecked() else "3d")
+
+    def _discard_results(self, items):
+        """Move results to the Trash and show another one if the open one went."""
+        looking = self._btn_2d.isChecked() or self._btn_3d.isChecked()
+        self._throw_away(items)
+        if self.shelf.current is None and looking:
+            left = [item for item in self.shelf.items if item.result is not None]
+            if left:
+                self._open_shelved(left[-1])
+            else:
+                self._btn_mask.click()
+
+    def _throw_away(self, items):
+        items = [item for item in items if not item.saved]
+        if not items:
+            return
+        if self.shelf.current in items:
+            self._leave_result()
+        for item in items:
+            self.exports.drop(item.folder)
+        stuck = self.shelf.discard(items)
+        if stuck:
+            self._report_stuck(stuck)
+        else:
+            what = items[0].name if len(items) == 1 else f"{len(items)} results"
+            self.statusBar().showMessage(f"Moved {what} to the Trash", 6000)
+
+    def _report_stuck(self, items):
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.warning(
+            self, "Not moved to the Trash",
+            "These results couldn't be moved to the Trash and are still in their place:\n\n"
+            + "\n".join(item.folder for item in items))
+
+    def _leave_result(self):
+        """Nothing is open any more: its files may go."""
+        self._last_result = None
+        if self._orthogonal_frames is not None:
+            self._orthogonal_frames.leave()
+        if self._preview_3d is not None:
+            self._preview_3d.empty()
+        self._refresh_result_buttons()
+
+    def _clear_away_the_rest(self):
+        """What a cancelled or failed run left in the folder that was made for it."""
+        folder, self._generating_folder = self._generating_folder, ""
+        if folder and unsaved.is_marked(folder) and self.shelf.find(folder) is None:
+            unsaved.throw_away(folder)
+
+    def _may_generate_again(self):
+        """Ask about the earlier results if the user wants that, or if they fill the disk."""
+        waiting = self.shelf.unsaved()
+        if not waiting:
+            return True
+        if self.export_controls.asks_before_each():
+            question = "Keep the results you have before making a new one?"
+        else:
+            size = self.shelf.unsaved_size()
+            base = self.state.output_dir or default_output()
+            free = shutil.disk_usage(base).free if os.path.isdir(base) else size
+            if size < min(_MANY_BYTES, free):
+                return True
+            question = (f"The results that aren't saved take {readable_size(size)}, and "
+                        f"{readable_size(free)} are free. Which do you want to keep?")
+        kept = self._ask_what_to_keep(waiting, question, "Go On")
+        if kept is None:
+            return False
+        self._save_results(kept)
+        self._throw_away([item for item in waiting if item not in kept])
+        return True
+
+    def _decide_before_closing(self):
+        """Ask once which unsaved results to keep.  False if the window has to stay."""
+        waiting = self.shelf.unsaved()
+        if not waiting or waiting == self._to_discard:
+            return True
+        self._to_discard = []
+        count = len(waiting)
+        kept = self._ask_what_to_keep(
+            waiting, "Keep this result?" if count == 1 else f"Keep these {count} results?",
+            "Close")
+        if kept is None:
+            return False
+        self._save_results(kept)
+        self._to_discard = [item for item in waiting if not item.saved]
+        return True
+
+    def _ask_what_to_keep(self, items, question, go_on):
+        """The items to keep, or None if the user changed their mind."""
+        dialog = KeepDialog(items, question, self, go_on)
+        return dialog.kept() if dialog.exec() else None
+
+    def _look_for_unsaved(self):
+        """Results that the last session left open come back into the list."""
+        found = self.shelf.adopt(self.state.output_dir or default_output())
+        from utils.export_metadata import load_result
+        for item in found:
+            try:
+                item.result = load_result(item.folder)[0]
+            except (OSError, ValueError, KeyError, TypeError):
+                pass  # it was never finished
+        if found:
+            self.shelf.changed.emit()
+            what = "1 result" if len(found) == 1 else f"{len(found)} results"
+            self.statusBar().showMessage(
+                f"{what} of last time weren't saved. They are in the list under Results.", 15000)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._looked:
+            self._looked = True
+            QTimer.singleShot(0, self._look_for_unsaved)
+
+    def _reveal(self, folder):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    def _report_capture(self, path):
+        self.statusBar().showMessage(f"Saved {os.path.basename(path)} in Captures", 5000)
 
     def _export_view(self):
         """Save the volume as it is on screen."""
@@ -747,7 +997,9 @@ class MainWindow(QMainWindow):
 
         self.exports.add(
             os.path.splitext(path)[1][1:].upper(), work, saved=done,
-            failed=lambda error: self._report_export_failure(error, os.path.dirname(path)))
+            failed=lambda error: self._report_export_failure(error, os.path.dirname(path)),
+            folder=self._last_result.get("output_dir", ""))
+        self._keep_if_inside(path)
 
     def _export_fill_view(self):
         """Save the fill volume as it is on screen, after asking how."""
@@ -768,9 +1020,6 @@ class MainWindow(QMainWindow):
     def _show_cylinder_3d_preview(self, result):
         self._ensure_preview_3d()
 
-        captures_base = result.get("output_dir", "")
-        self._preview_3d.set_output_dir(captures_base)
-
         face_images = self._pictures.read_faces(result)
 
         self._preview_3d.display_cylinder(face_images, result["dimensions"])
@@ -779,11 +1028,6 @@ class MainWindow(QMainWindow):
     def _show_3d_preview(self, result):
         self._ensure_preview_3d()
 
-        captures_base = self.state.output_dir or os.path.join(
-            os.path.expanduser("~"), "Desktop", "KinoVolume"
-        )
-        self._preview_3d.set_output_dir(captures_base)
-
         face_images = self._pictures.read_faces(result)
 
         self._preview_3d.display_cuboid(face_images, result["dimensions"])
@@ -791,9 +1035,6 @@ class MainWindow(QMainWindow):
 
     def _show_cuboid_fill_3d(self, result):
         self._ensure_preview_3d()
-
-        captures_base = result.get("output_dir", "")
-        self._preview_3d.set_output_dir(captures_base)
 
         # The sliders of the 3D view update the sidebar too, so the state is
         # always the latest choice.
@@ -806,29 +1047,28 @@ class MainWindow(QMainWindow):
         self.preview_stack.setCurrentWidget(self._preview_3d)
 
     def _show_slice_preview(self, image_path):
+        preview = self._ensure_slice_preview()
+        preview.load_image(image_path)
+        self.preview_stack.setCurrentWidget(preview)
+
+    def _ensure_slice_preview(self):
+        """The 2D view, ready to save captures of the open result."""
         if self._slice_preview is None:
             from ui.preview.slice_preview import SlicePreview
             self._slice_preview = SlicePreview()
+            self._slice_preview.captured.connect(self._report_capture)
             self.preview_stack.addWidget(self._slice_preview)
-            captures_base = self.state.output_dir or os.path.join(
-                os.path.expanduser("~"), "Desktop", "KinoVolume"
-            )
-            self._slice_preview.set_output_dir(captures_base)
-
-        self._slice_preview.load_image(image_path)
-        self.preview_stack.setCurrentWidget(self._slice_preview)
+        self._slice_preview.set_output_dir(
+            self.state.output_dir, capture_name(self._last_result))
+        return self._slice_preview
 
     def _show_unfolded_preview(self, result):
         """Show unfolded cuboid faces in the SlicePreview widget."""
         face_images = self._pictures.read_faces(result)
 
-        if self._slice_preview is None:
-            from ui.preview.slice_preview import SlicePreview
-            self._slice_preview = SlicePreview()
-            self.preview_stack.addWidget(self._slice_preview)
-
-        self._slice_preview.load_cuboid_faces(face_images)
-        self.preview_stack.setCurrentWidget(self._slice_preview)
+        preview = self._ensure_slice_preview()
+        preview.load_cuboid_faces(face_images)
+        self.preview_stack.setCurrentWidget(preview)
 
     def _on_preview_toggle(self, btn_id):
         """Switch between Mask(0), 2D(1) and 3D(2) previews and the Lab(3)."""
@@ -929,6 +1169,7 @@ class MainWindow(QMainWindow):
                 "face_paths": face_paths,
                 "dimensions": dims,
             }, "Cuboid")
+            self._shelve(self._last_result)
             self._open_result(self._last_result, "3d")
             return
 
@@ -941,6 +1182,7 @@ class MainWindow(QMainWindow):
                     continue
                 img_path = os.path.join(folder_path, fname)
                 self._last_result = {"image_path": img_path}
+                self._shelve(self._last_result, folder_path)
                 self._open_result(self._last_result, "2d")
                 return
 
@@ -951,33 +1193,9 @@ class MainWindow(QMainWindow):
         found in the selected folder.  Raises on any unrecoverable error so the
         caller can fall back to the heuristic approach.
         """
-        from utils.export_metadata import (
-            load_export_metadata, resolve_preview_result_paths, restore_crop,
-        )
+        from utils.export_metadata import load_result
 
-        meta = load_export_metadata(folder_path)
-        mode = meta.get("mode", "")
-        preview_result = meta.get("preview_result", {})
-        result = resolve_preview_result_paths(preview_result, folder_path)
-
-        result = tag_result(result, mode)
-        result["source_video"] = meta.get("source_video", {})
-        if "display_frames" in meta:
-            result["shown_frames"] = meta["display_frames"]
-        source = os.path.splitext(meta.get("source_video", {}).get("filename", ""))[0]
-        if source:
-            result.setdefault("video_name", source)
-        sampling = meta.get("sampling", {})
-        if result.get("fill_mode") and "start" in sampling:
-            result.setdefault("source_start", int(sampling["start"]))
-            result.setdefault("source_step", int(sampling.get("skip", 1)))
-        if "start" in sampling and "end" in sampling:
-            result.setdefault("frame_range", f"{sampling['start']}-{sampling['end']}")
-
-        settings = meta.get("state_snapshot", {}).get("mode_settings", {})
-        result.setdefault("sampling", {**sampling,
-                                       "reversed": bool(settings.get("reverse_time"))})
-        restore_crop(result, sampling, settings)
+        result, settings = load_result(folder_path)
         if result_kind(result) == "cuboid_fill" and "fill_count" in settings:
             self.cuboid_controls.show_fill_settings(
                 int(settings["fill_count"]), float(settings["fill_spacing"]),
@@ -985,13 +1203,10 @@ class MainWindow(QMainWindow):
 
         view = self._preferred_view(result)
         if view is None:
-            raise ValueError(f"Cannot restore preview for mode={mode!r}")
+            raise ValueError(f"Cannot restore preview for mode={result_mode(result)!r}")
 
-        if self._slice_preview is not None:
-            self._slice_preview.set_output_dir(folder_path)
-        if self._preview_3d is not None:
-            self._preview_3d.set_output_dir(folder_path)
         self._last_result = result
+        self._shelve(result)
         self._open_result(result, view)
 
     # --- Chroma helpers ---
@@ -1185,7 +1400,6 @@ class MainWindow(QMainWindow):
 
     def _show_orthogonal_2d_preview(self, result):
         """Stack vertical and horizontal slice images vertically for 2D preview."""
-        import numpy as np
         from PIL import Image as PILImage
 
         v_img = self._pictures.read_rgb(result["vertical_path"])
@@ -1236,7 +1450,9 @@ class MainWindow(QMainWindow):
                            scale_mode=controls.scale_combo.currentText().lower()),
             saved=self._report_export_done,
             failed=lambda error: self._report_export_failure(
-                error, result.get("output_dir", ""), "PDF"))
+                error, result.get("output_dir", ""), "PDF"),
+            folder=result.get("output_dir", ""))
+        self._keep_if_inside(result["output_dir"])
 
     # --- Slit-Tear helpers ---
 
@@ -1292,9 +1508,6 @@ class MainWindow(QMainWindow):
         if frame_w is None or frame_h is None:
             return
 
-        captures_base = result.get("output_dir", "")
-        self._preview_3d.set_output_dir(captures_base)
-
         image_path = result.get("image_path")
         if not image_path:
             return
@@ -1340,8 +1553,6 @@ class MainWindow(QMainWindow):
             return
 
         depth = result.get("frames_processed", 1)
-        captures_base = result.get("output_dir", "")
-        self._preview_3d.set_output_dir(captures_base)
         self._preview_3d.display_slitscan_oblique(
             oblique_points, vs.width, vs.height, depth,
         )
@@ -1361,8 +1572,6 @@ class MainWindow(QMainWindow):
             "depth": result.get("frames_processed", 1),
             "mask_type": result.get("mask_type", "Vertical"),
         }
-        captures_base = result.get("output_dir", "")
-        self._preview_3d.set_output_dir(captures_base)
         self._preview_3d.display_slitscan_void(
             dims,
             result.get("mask_left", 0),

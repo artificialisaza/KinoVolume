@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from utils.captures import default_output
 from utils.settings import (
     load_last_output_dir, load_setting, save_last_output_dir, save_setting,
 )
@@ -92,6 +93,21 @@ class ExportControls(QGroupBox):
         self.subfolder_label.setWordWrap(True)
         layout.addWidget(self.subfolder_label)
 
+        # What happens with results nobody saved
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Unsaved results:"))
+        self.keep_combo = QComboBox()
+        for text, value in (("Ask when I close", "close"), ("Ask before the next one", "next"),
+                            ("Save every one", "keep")):
+            self.keep_combo.addItem(text, value)
+        self.keep_combo.setCurrentIndex(max(0, self.keep_combo.findData(
+            load_setting("unsaved_results", "close"))))
+        self.keep_combo.setToolTip(
+            "Results are kept until you decide. Those you don't want go to the Trash.\n"
+            "Without “Auto-name subfolder” every result is saved at once.")
+        row.addWidget(self.keep_combo)
+        layout.addLayout(row)
+
         # Printable unfold (PDF) section
         self.pdf_row = QWidget()
         pdf_layout = QVBoxLayout(self.pdf_row)
@@ -144,8 +160,7 @@ class ExportControls(QGroupBox):
 
         # Set default output directory
         if not self._state.output_dir:
-            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-            default_dir = os.path.join(desktop, "KinoVolume")
+            default_dir = default_output()
             self._state.output_dir = default_dir
             self.dir_edit.setText(default_dir)
 
@@ -154,6 +169,9 @@ class ExportControls(QGroupBox):
         self.mesh_combo.currentTextChanged.connect(self._on_mesh_changed)
         self.browse_btn.clicked.connect(self._browse_dir)
         self.auto_subfolder_check.toggled.connect(self._update_subfolder_label)
+        self.auto_subfolder_check.toggled.connect(self.keep_combo.setEnabled)
+        self.keep_combo.currentIndexChanged.connect(
+            lambda _: save_setting("unsaved_results", self.keep_combo.currentData()))
         self.pdf_btn.clicked.connect(self.export_pdf_clicked.emit)
         self.video_path_check.toggled.connect(self._on_video_path_toggled)
 
@@ -207,15 +225,18 @@ class ExportControls(QGroupBox):
         """Enable or disable the PDF export button."""
         self.pdf_btn.setEnabled(enabled)
 
-    def get_output_dir(self):
-        """Return the final output directory (with auto-subfolder if enabled).
+    def asks_what_to_keep(self):
+        """Whether a new result stays unsaved until the user decides."""
+        return self.auto_subfolder_check.isChecked() and self.keep_combo.currentData() != "keep"
 
-        If no directory has been selected, defaults to ~/Desktop/Deep-vid Visualizer.
-        """
+    def asks_before_each(self):
+        return self.asks_what_to_keep() and self.keep_combo.currentData() == "next"
+
+    def get_output_dir(self):
+        """The folder for the next result, a new one inside the output folder if enabled."""
         base = self._state.output_dir
         if not base:
-            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-            base = os.path.join(desktop, "KinoVolume")
+            base = default_output()
             self._state.output_dir = base
             self.dir_edit.setText(base)
         if self.auto_subfolder_check.isChecked():

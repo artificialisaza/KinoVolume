@@ -27,7 +27,12 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
    `_present_result(result, view)` is the only place that picks a preview, and
    `export/export_result.py` the only one that picks a 3D exporter. Never use
    `state.current_mode` for an existing result.
-6. "Load Preview" rebuilds a result from `metadata.json`, or guesses from file names.
+6. "Load Preview" rebuilds a result from `metadata.json` (`load_result`), or guesses from
+   file names.
+7. Every result is on `MainWindow.shelf` (`models/result_shelf.py`). A folder that the app
+   made has the file `.not-saved` until the user keeps it. **Only `unsaved.throw_away` may
+   remove a result, only with that mark, and only to the Trash.** Before files go or move,
+   call `_leave_result` (no view reads them) and `exports.drop(folder)`.
 
 ## Files
 
@@ -37,6 +42,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/project_state.py` | all settings for all modes in one object |
 | `models/video_source.py` | video access; `get_frame` seeks, `get_frame_range` reads in sequence |
 | `processing/` | one processor per mode, plus chroma, object and cut detection |
+| `models/result_shelf.py`, `ui/results_list.py` | the results of the session; their list and the question what to keep |
+| `utils/unsaved.py`, `utils/captures.py` | marks, sizes and the Trash; folder and names of captures |
 | `export/fill_scene.py` | which Fill frames are shown, where; used by the preview **and** the export |
 | `export/fill_mesh.py` | writes the Fill volume as GLB or OBJ |
 | `export/export_result.py` | result -> files, whole or not at all; no Qt |
@@ -303,6 +310,9 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - An export works on what it was given when it was added. Nothing in it may read
   `ProjectState` or a widget. Trimesh exports can be cancelled only between steps.
 - Don't generate into the folder of a running export; `MainWindow` refuses it.
+- Captures of every view go to `captures_dir(state.output_dir)`; name them with
+  `capture_path`. `_present_result` tells the views where before it draws.
+- Tests: `conftest.py` answers the closing questions and replaces the Trash.
 - Tests: call `finish_exports(window)` before looking for exported files.
 - After changing a processor or exporter, run `scripts/benchmark.py`; hashes must match.
 - Many `except Exception` blocks and `print` warnings hide failures. Log and show instead.

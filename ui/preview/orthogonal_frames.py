@@ -80,6 +80,12 @@ class OrthogonalFrames(QObject):
         """More frames of the open result are on disk now."""
         self._saved.update(files)
 
+    def leave(self):
+        """The result goes: read nothing of it any more."""
+        self._file_timer.stop()
+        self._files, self._saved, self._result = [], {}, None
+        self._use_video(None)
+
     def close(self):
         """End the decoder.  Returns whether it ended in time."""
         self._file_timer.stop()

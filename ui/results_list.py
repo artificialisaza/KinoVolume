@@ -1,0 +1,272 @@
+"""The results of this session: a button with their list, and the question what to keep."""
+
+import time
+
+from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QPushButton, QToolButton, QVBoxLayout,
+)
+
+THUMBNAIL = QSize(96, 60)
+_ROW = 68
+_MOST_ROWS = 6
+
+_STYLE = """
+QFrame#resultsPopup { background: #252526; border: 1px solid #4a4a4a; border-radius: 6px; }
+QListWidget { background: #1e1e1e; border: 1px solid #3c3c3c; border-radius: 4px;
+              color: #e0e0e0; font-size: 12px; outline: 0; }
+QListWidget::item { padding: 3px; border-bottom: 1px solid #2d2d2d; }
+QListWidget::item:selected { background: #4a2828; color: #ffffff; }
+QListWidget::item:hover:!selected { background: #2f2f30; }
+QLabel { color: #b0b0b0; font-size: 12px; background: transparent; }
+"""
+
+
+def readable_size(size):
+    """Bytes as a person says them."""
+    if size >= 1e9:
+        return f"{size / 1e9:.1f} GB"
+    return f"{size / 1e6:.0f} MB" if size >= 1e6 else f"{max(1, round(size / 1e3))} KB"
+
+
+def describe(item):
+    """The two lines about a result in a list."""
+    details = [time.strftime("%H:%M" if time.localtime()[:3] == time.localtime(item.made)[:3]
+                             else "%d %B, %H:%M", time.localtime(item.made))]
+    frames = (item.result or {}).get("frame_range")
+    if frames:
+        details.append(f"frames {frames.replace('-', '–')}")
+    details.append(readable_size(item.size))
+    details.append("saved" if item.saved else "not saved")
+    return f"{item.title}\n{' · '.join(details)}"
+
+
+def _icon(item):
+    picture = QPixmap(THUMBNAIL)
+    picture.fill(QColor("#141414"))
+    if item.thumbnail is not None:
+        height, width = item.thumbnail.shape[:2]
+        image = QImage(item.thumbnail.tobytes(), width, height, 3 * width,
+                       QImage.Format_RGB888).copy()
+        painter = QPainter(picture)
+        small = image.scaled(THUMBNAIL, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        painter.drawImage((THUMBNAIL.width() - small.width()) // 2,
+                          (THUMBNAIL.height() - small.height()) // 2, small)
+        painter.end()
+    icon = QIcon(picture)
+    icon.addPixmap(picture, QIcon.Selected)  # not tinted
+    return icon
+
+
+def _fill(widget, items):
+    widget.clear()
+    widget.setIconSize(THUMBNAIL)
+    for item in items:
+        row = QListWidgetItem(_icon(item), describe(item))
+        row.setData(Qt.UserRole, item)
+        row.setSizeHint(QSize(0, _ROW))
+        row.setToolTip(item.folder)
+        if not item.saved:
+            row.setForeground(QColor("#f0c987"))
+        widget.addItem(row)
+    widget.setFixedHeight(_ROW * max(1, min(_MOST_ROWS, len(items))) + 6)
+
+
+class ResultsButton(QToolButton):
+    """Opens the list.  What is asked for goes out as a signal; the window does it."""
+
+    chosen = Signal(object)
+    save_wanted = Signal(list)
+    rename_wanted = Signal(object)
+    reveal_wanted = Signal(object)
+    discard_wanted = Signal(list)
+
+    def __init__(self, shelf, parent=None):
+        super().__init__(parent)
+        self._shelf = shelf
+        self.setToolTip("All results of this session: go back to one, save it or delete it")
+        self.setVisible(False)
+
+        self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
+        self.popup.setObjectName("resultsPopup")
+        self.popup.setStyleSheet(_STYLE)
+        self.popup.setFixedWidth(470)
+        layout = QVBoxLayout(self.popup)
+        layout.setContentsMargins(10, 10, 10, 10)
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        self.list = QListWidget()
+        self.list.setTextElideMode(Qt.ElideMiddle)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.itemClicked.connect(self._on_clicked)
+        self.list.currentRowChanged.connect(self._refresh_buttons)
+        layout.addWidget(self.hint)
+        layout.addWidget(self.list)
+
+        self.save_btn = self._button("Save", lambda item: self.save_wanted.emit([item]))
+        self.rename_btn = self._button("Rename…", self.rename_wanted.emit)
+        self.reveal_btn = self._button("Show in Folder", self.reveal_wanted.emit)
+        self.discard_btn = self._button(
+            "Move to Trash", lambda item: self.discard_wanted.emit([item]))
+        row = QHBoxLayout()
+        for button in (self.save_btn, self.rename_btn, self.reveal_btn, self.discard_btn):
+            row.addWidget(button)
+        layout.addLayout(row)
+
+        self.save_all_btn = QPushButton()
+        self.save_all_btn.clicked.connect(
+            lambda: self._ask(self.save_wanted, self._shelf.unsaved()))
+        self.discard_all_btn = QPushButton()
+        self.discard_all_btn.clicked.connect(
+            lambda: self._ask(self.discard_wanted, self._shelf.unsaved()))
+        row = QHBoxLayout()
+        row.addWidget(self.save_all_btn)
+        row.addWidget(self.discard_all_btn)
+        layout.addLayout(row)
+
+        self.clicked.connect(self.open)
+        shelf.changed.connect(self._refresh)
+        self._refresh()
+
+    def _button(self, text, action):
+        button = QPushButton(text)
+
+        def act():
+            item = self.selected()
+            if item is not None:
+                self.popup.hide()
+                action(item)
+        button.clicked.connect(act)
+        return button
+
+    def _ask(self, signal, items):
+        self.popup.hide()
+        signal.emit(items)
+
+    def selected(self):
+        row = self.list.currentItem()
+        return row.data(Qt.UserRole) if row is not None else None
+
+    def open(self):
+        """Show the list under the button, inside the screen."""
+        self._shelf.measure()
+        self.popup.adjustSize()
+        corner = self.mapToGlobal(QPoint(self.width() - self.popup.width(), self.height() + 4))
+        area = self.screen().availableGeometry()
+        corner.setX(max(area.left() + 4, corner.x()))
+        self.popup.move(corner)
+        self.popup.show()
+        self.list.setFocus()
+
+    def _on_clicked(self, row):
+        item = row.data(Qt.UserRole)
+        if item is not self._shelf.current:
+            self.chosen.emit(item)
+
+    def _refresh(self):
+        shelf = self._shelf
+        waiting = len(shelf.unsaved())
+        self.setVisible(bool(shelf.items))
+        self.setText(f"Results: {len(shelf.items)} ▾")
+        self.hint.setText(
+            f"{waiting} not saved yet. Click a result to see it." if waiting
+            else "All are saved. Click a result to see it.")
+        chosen = shelf.current or self.selected()
+        self.list.blockSignals(True)
+        shown = shelf.items[::-1]  # the newest first
+        _fill(self.list, shown)
+        if chosen in shown:
+            self.list.setCurrentRow(shown.index(chosen))
+        self.list.blockSignals(False)
+        self.save_all_btn.setText(f"Save All ({waiting})")
+        self.discard_all_btn.setText(f"Move All Unsaved to Trash ({waiting})")
+        self.save_all_btn.setVisible(waiting > 1)
+        self.discard_all_btn.setVisible(waiting > 1)
+        self._refresh_buttons()
+
+    def _refresh_buttons(self, *_):
+        item = self.selected()
+        for button in (self.rename_btn, self.reveal_btn):
+            button.setEnabled(item is not None)
+        for button in (self.save_btn, self.discard_btn):
+            button.setEnabled(item is not None and not item.saved)
+
+
+class KeepDialog(QDialog):
+    """Which unsaved results to keep.  The rest goes to the Trash."""
+
+    def __init__(self, items, question, parent=None, go_on="Close"):
+        super().__init__(parent)
+        self.setWindowTitle("Unsaved results")
+        self.setStyleSheet(_STYLE)
+        self.setMinimumWidth(520)
+        self._go_on = go_on
+        layout = QVBoxLayout(self)
+        title = QLabel(question)
+        title.setStyleSheet("color: #e0e0e0; font-size: 14px; font-weight: bold;")
+        title.setWordWrap(True)
+        layout.addWidget(title)
+        note = QLabel("Tick the ones to keep. The others go to the Trash, where you can still "
+                      "get them back. Pictures and videos in Captures always stay.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        self.list = QListWidget()
+        self.list.setTextElideMode(Qt.ElideMiddle)
+        self.list.setSelectionMode(QListWidget.NoSelection)
+        _fill(self.list, items[::-1])
+        for index in range(self.list.count()):
+            row = self.list.item(index)
+            row.setFlags(row.flags() | Qt.ItemIsUserCheckable)
+            row.setCheckState(Qt.Checked)
+        self.list.itemChanged.connect(self._refresh)
+        self.list.itemClicked.connect(self._toggle)
+        layout.addWidget(self.list)
+
+        row = QHBoxLayout()
+        self.all_btn, self.none_btn = QPushButton("Keep All"), QPushButton("Keep None")
+        self.all_btn.clicked.connect(lambda: self._tick(Qt.Checked))
+        self.none_btn.clicked.connect(lambda: self._tick(Qt.Unchecked))
+        row.addWidget(self.all_btn)
+        row.addWidget(self.none_btn)
+        row.addStretch()
+        layout.addLayout(row)
+
+        buttons = QDialogButtonBox()
+        self.accept_btn = buttons.addButton("", QDialogButtonBox.AcceptRole)
+        buttons.addButton(QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        self.accept_btn.setDefault(True)
+        layout.addWidget(buttons)
+        self._before = {}
+        self._refresh()
+
+    def _toggle(self, row):
+        """A click anywhere on the row counts, also one that hit the box itself."""
+        if self._before.get(id(row.data(Qt.UserRole))) == row.checkState():
+            row.setCheckState(
+                Qt.Unchecked if row.checkState() == Qt.Checked else Qt.Checked)
+        self._remember()
+
+    def _tick(self, state):
+        for index in range(self.list.count()):
+            self.list.item(index).setCheckState(state)
+        self._remember()
+
+    def _remember(self):
+        rows = (self.list.item(index) for index in range(self.list.count()))
+        self._before = {id(row.data(Qt.UserRole)): row.checkState() for row in rows}
+
+    def kept(self):
+        rows = (self.list.item(index) for index in reversed(range(self.list.count())))
+        return [row.data(Qt.UserRole) for row in rows if row.checkState() == Qt.Checked]
+
+    def _refresh(self, *_):
+        if not self._before:
+            self._remember()
+        kept, count = len(self.kept()), self.list.count()
+        steps = [f"Save {kept}"] * bool(kept) + [f"Trash {count - kept}"] * (kept < count)
+        self.accept_btn.setText(f"{', '.join(steps)} and {self._go_on}")

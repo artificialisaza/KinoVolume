@@ -204,7 +204,8 @@ DMG-only packaging (no rebuild):
 6. Choose the output image format, output directory, and, where available, 3D export format.
 7. Click **Generate**.
 8. Switch between **Mask Selection**, **2D Preview**, and **3D Preview** after generation.
-9. If needed, use **Load Preview...** later to reopen a previously generated output folder.
+9. Press **Save Result** if you want to keep it. **Results** at the top right lists everything you made in this session; see [Results you keep](#results-you-keep).
+10. If needed, use **Load Preview...** later to reopen a previously generated output folder.
 
 Useful workflow tip: the frame scrubber includes **Prev Cut** and **Next Cut** helpers for quickly finding likely hard cuts when you want to isolate a shot manually.
 
@@ -220,6 +221,7 @@ If you are new to the app, start with a short frame range and a higher sampling 
 | Image format | `PNG` or `TIFF` | PNG is usually the best default; TIFF is useful for archival or print workflows |
 | Preview buttons | Toggle between mask, 2D result, and 3D result | Helps you validate settings before committing to another run |
 | Auto-name subfolder | Creates `{video}_{mode}_{timestamp}` | Keeps experimental runs separated and easier to revisit |
+| Unsaved results | Ask when you close, ask before the next one, or save every one | Tries don't pile up in your folder |
 
 ## Mode guide
 
@@ -646,7 +648,22 @@ By default, the app saves into a timestamped subfolder inside your selected outp
 output_directory/
   video_mode_YYYYMMDD_HHMMSS/
     ...generated files...
+  Captures/
+    video_mode_3d_YYYYMMDD_HHMMSS.png
 ```
+
+All pictures and videos that you take of a view, in any mode, go to `Captures`.
+
+### Results you keep
+
+You often make ten volumes to find a good one. A new result is **not saved** until you say so:
+
+- **Save Result**, at the top right, keeps the one you're looking at. Exporting a PDF or a view into its folder keeps it too.
+- **Results** lists everything from this session, with a small picture, its frames and its size. Click one to go back to it, so several can be open at once. You can also rename a result there, show it in its folder, or move it to the Trash.
+- When you close the app, it asks which unsaved results to keep. The others go to the **Trash**, so you can still get them back. Captures always stay.
+- Under Export, "Unsaved results" changes this: ask before each new one, or save every one as before. Without "Auto-name subfolder" everything is saved at once.
+
+If the app stops unexpectedly, nothing is lost: the unsaved results are in the list the next time. The app also asks when unsaved results take more than 5 GB or more than what is free on the disk.
 
 Typical examples:
 

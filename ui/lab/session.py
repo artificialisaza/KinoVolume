@@ -251,6 +251,14 @@ class LabSession(QObject):
             self.attempt(self.history.add, volume, text="Add volume")
         return volume
 
+    def result_moved(self, old, new):
+        """Volumes keep knowing where their pictures are."""
+        ids = [volume.id for volume in self.project.volumes.values()
+               if volume.result_folder == old]
+        with self.history.group("Rename result"):
+            for volume_id in ids:
+                self.history.change(volume_id, "Rename result", result_folder=new)
+
     def show_film(self, source_id):
         if source_id == self.source_id and source_id:
             return

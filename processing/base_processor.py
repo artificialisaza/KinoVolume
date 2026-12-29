@@ -5,6 +5,8 @@ import tempfile
 import numpy as np
 from PySide6.QtCore import QThread, Signal
 
+from utils import unsaved
+
 logger = logging.getLogger(__name__)
 
 
@@ -76,6 +78,9 @@ class BaseProcessor(QThread):
                 logger.warning("Could not remove %s", path)
         self._temporary = []
         folders = self._folders + [self._output_dir] * bool(self.remove_empty_folder)
+        if self.remove_empty_folder and os.path.isdir(self._output_dir) and os.listdir(
+                self._output_dir) == [unsaved.MARK]:
+            unsaved.keep(self._output_dir)  # nothing is there to decide about
         for folder in folders:
             try:
                 os.rmdir(folder)  # only works if there is nothing in it

@@ -569,6 +569,10 @@ class LabWorkspace(QWidget):
             return
         self._bring_film(path, values)
 
+    def result_moved(self, old, new):
+        """The folder of a result has another name now."""
+        self.session.result_moved(old, new)
+
     def _locate(self, info, values):
         path, _ = ask_for_video(self, info, "")
         if path:

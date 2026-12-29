@@ -5,6 +5,7 @@ import os
 from copy import deepcopy
 from datetime import datetime, timezone
 
+from models.result import tag_result
 from utils.find_video import describe_video
 
 METADATA_FILENAME = "metadata.json"
@@ -256,6 +257,29 @@ def resolve_preview_result_paths(preview_result, folder_path):
         data["display_frames"] = resolved_frames
 
     return data
+
+
+def load_result(folder_path):
+    """Rebuild the result in a folder; returns ``(result, settings of its mode)``."""
+    meta = load_export_metadata(folder_path)
+    result = tag_result(resolve_preview_result_paths(
+        meta.get("preview_result", {}), folder_path), meta.get("mode", ""))
+    result["source_video"] = meta.get("source_video", {})
+    if "display_frames" in meta:
+        result["shown_frames"] = meta["display_frames"]
+    source = os.path.splitext(meta.get("source_video", {}).get("filename", ""))[0]
+    if source:
+        result.setdefault("video_name", source)
+    sampling = meta.get("sampling", {})
+    if result.get("fill_mode") and "start" in sampling:
+        result.setdefault("source_start", int(sampling["start"]))
+        result.setdefault("source_step", int(sampling.get("skip", 1)))
+    if "start" in sampling and "end" in sampling:
+        result.setdefault("frame_range", f"{sampling['start']}-{sampling['end']}")
+    settings = meta.get("state_snapshot", {}).get("mode_settings", {})
+    result.setdefault("sampling", {**sampling, "reversed": bool(settings.get("reverse_time"))})
+    restore_crop(result, sampling, settings)
+    return result, settings
 
 
 def restore_crop(result, sampling, settings):

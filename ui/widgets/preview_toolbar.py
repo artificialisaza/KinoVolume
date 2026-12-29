@@ -6,7 +6,7 @@ Features
 - Pan arrows (left / right / up / down)  — shown when pan controls are needed
 - Rotate CW / CCW                        — 2D only, shown/hidden by caller
 - Background-colour picker               — popover with presets + custom colour
-- Camera capture                         — saves the current view to captures/
+- Camera capture                         — saves the current view in Captures
 
 Usage
 -----
@@ -313,7 +313,7 @@ class PreviewToolbar(FloatingPanel):
         util_row.setContentsMargins(0, 0, 0, 0)
         util_row.setSpacing(2)
         self._bg_btn = _IconBtn("bg-color", "Change preview background colour")
-        self._capture_btn = _IconBtn("camera", "Take a snapshot of the current view\n(saved to captures/ inside the output folder)")
+        self._capture_btn = _IconBtn("camera", "Take a snapshot of the current view\n(saved in the Captures folder, beside the results)")
         util_row.addWidget(self._bg_btn)
         util_row.addWidget(self._capture_btn)
         body_layout.addWidget(self._util_widget)

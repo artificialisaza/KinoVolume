@@ -38,6 +38,7 @@ handed to an agent that has never seen this project.
 | [021](021-lab-films-compared.md) | Lab: the same topic in several films, connected and counted | P1 | L | MED | 019 | DONE, screen check pending |
 | [022](022-lab-charts-of-words.md) | Lab: charts of words and topics, and how they look | P1 | L | MED | 021 | DONE, screen check pending |
 | [023](023-easy-guide.md) | An easy guide to the Lab, in the app and in the docs | P1 | M | LOW | 018-022 | DONE, screen check pending |
+| [024](024-results-you-keep.md) | Results wait to be saved; one folder for captures | P1 | M | MED | 010 | DONE, screen check pending |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -49,6 +50,8 @@ Effort: S under half a session, M about one, L one to two, XL several.
 | 2. Comfortable | 007-010 | playback with I and O, live sliders, live orthogonal frames, no freezing |
 | 3. Make videos | 011-013 | smooth camera, MRI scan, recording and camera moves |
 | 4. The Lab | 014-017 | measuring, labelling, comparing, charts, data |
+| 5. An easier Lab | 018-023 | marks and words anywhere, topics across films, charts of words, a guide |
+| 6. A workshop | 024 on | results you keep, presets, undo, batches, looks |
 
 - 004 and 011 can be done early if they matter more to you.
 - 002 must come before 005, 006 and 011: they rely on correct scene handling.

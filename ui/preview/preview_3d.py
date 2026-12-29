@@ -1,8 +1,6 @@
 """Interactive 3D preview using PyVistaQt for cuboid visualization."""
 
 import logging
-import os
-from datetime import datetime
 
 import numpy as np
 from PIL import Image
@@ -44,6 +42,7 @@ from ui.widgets.preview_toolbar import PreviewToolbar
 from ui.widgets.view_panels import (
     VIEW_BUTTONS, ClipPanel, SpinPanel, ViewsPanel, panel_style,
 )
+from utils.captures import capture_path, captures_dir
 
 logger = logging.getLogger(__name__)
 
@@ -84,11 +83,6 @@ _SLIDER_MS = 16        # the fill sliders redraw at most this often
 _LOADED_MS = 100       # newly loaded planes are shown in batches
 
 
-def _now():
-    """The time, for the name of a file."""
-    return datetime.now().strftime("%Y%m%d_%H%M%S")
-
-
 class Preview3D(QWidget):
     """Embeddable 3D preview widget for textured cuboid display."""
 
@@ -109,12 +103,16 @@ class Preview3D(QWidget):
     # The user wants to say where the film of a scanned volume is.
     film_wanted = Signal()
 
+    # A picture of the view was saved here.
+    captured = Signal(str)
+
     # "Export this view..." was clicked.
     export_view_clicked = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._output_dir = None  # set by main_window after generation
+        self._output_dir = None  # set by main_window before a result is drawn
+        self._capture_name = ""
         self._last_display_call = None  # (method_name, args, kwargs) for re-render
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -495,9 +493,10 @@ class Preview3D(QWidget):
     # New toolbar methods
     # ------------------------------------------------------------------
 
-    def set_output_dir(self, output_dir: str):
-        """Tell the preview where to save capture images."""
+    def set_output_dir(self, output_dir: str, name: str = ""):
+        """Tell the preview where captures go, and what their names begin with."""
         self._output_dir = output_dir
+        self._capture_name = name
 
     def quality(self) -> str:
         """The chosen quality: Low, Medium, High, Ultra or Full."""
@@ -532,15 +531,11 @@ class Preview3D(QWidget):
 
     def captures_dir(self):
         """The folder for pictures and videos of this view."""
-        base_dir = self._output_dir or os.path.join(
-            os.path.expanduser("~"), "Desktop", "KinoVolume")
-        return os.path.join(base_dir, "Captures")
+        return captures_dir(self._output_dir)
 
     def _capture(self):
         """Save a PNG screenshot of the 3D view at the current preview quality."""
-        captures_dir = self.captures_dir()
-        os.makedirs(captures_dir, exist_ok=True)
-        path = os.path.join(captures_dir, f"capture_{_now()}.png")
+        path = capture_path(self.captures_dir(), self._capture_name, "3d", "png")
 
         handle = self.scan.show_handle(False)  # a tool, not part of the picture
         self.plotter.render()
@@ -549,6 +544,7 @@ class Preview3D(QWidget):
         )
         self.scan.show_handle(handle)
         self.plotter.render()
+        self.captured.emit(path)
 
     def _on_quality_changed(self, text):
         """Redraw the current scene at the newly selected quality."""
@@ -742,6 +738,14 @@ class Preview3D(QWidget):
         self._last_display_call = None
         self._full_approved = False
         return True
+
+    def empty(self):
+        """Show nothing: the files of the scene are about to go."""
+        self.begin_scene(None)
+        self.scan.set_result(None)
+        self._start_scene()
+        self._dims = None
+        self.plotter.render()
 
     def _start_scene(self, images=(), kind=None):
         """Common first step of every ``display_*`` method.
@@ -1149,7 +1153,8 @@ class Preview3D(QWidget):
     def set_recording(self, on):
         """Record what happens in the view, or stop and save."""
         if on and self._dims is not None:
-            self.recorder.start(os.path.join(self.captures_dir(), f"view_{_now()}.mp4"))
+            self.recorder.start(
+                capture_path(self.captures_dir(), self._capture_name, "view", "mp4"))
         else:
             self.recorder.stop()
         self._on_recording()

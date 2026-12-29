@@ -7,7 +7,7 @@ import os
 import numpy as np
 from PIL import Image
 
-from PySide6.QtCore import Qt, QPointF, QSize
+from PySide6.QtCore import Qt, QPointF, QSize, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap, QPainter
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.preview_toolbar import PreviewToolbar
+from utils.captures import capture_path, captures_dir
 
 
 def _icon_path(name):
@@ -27,6 +28,8 @@ def _icon_path(name):
 
 class SlicePreview(QWidget):
     """Displays a generated slice image or unfolded cuboid faces."""
+
+    captured = Signal(str)  # a picture of the view was saved here
 
     FIT = "fit"
     ACTUAL = "1:1"
@@ -48,8 +51,9 @@ class SlicePreview(QWidget):
         self._bg_color = QColor(self._DEFAULT_BG)
         self._rotation = 0  # 0 / 90 / 180 / 270
 
-        # Capture output directory (set by main_window after generation)
+        # Capture output directory (set by main_window before a result is drawn)
         self._output_dir = None
+        self._capture_name = ""
 
         # Cuboid unfolded state
         self._face_images = None
@@ -152,9 +156,10 @@ class SlicePreview(QWidget):
     # Public API
     # ------------------------------------------------------------------
 
-    def set_output_dir(self, output_dir: str):
-        """Tell the preview where to save capture images."""
+    def set_output_dir(self, output_dir: str, name: str = ""):
+        """Tell the preview where captures go, and what their names begin with."""
         self._output_dir = output_dir
+        self._capture_name = name
 
     def load_image(self, path):
         """Load and display a single image (slice mode)."""
@@ -312,18 +317,10 @@ class SlicePreview(QWidget):
         self._canvas.update()
 
     def _capture(self):
-        """Save a PNG snapshot of the current canvas to Captures/ subfolder."""
-        import datetime
-        base_dir = self._output_dir
-        if not base_dir:
-            base_dir = os.path.join(os.path.expanduser("~"), "Desktop",
-                                    "KinoVolume")
-        captures_dir = os.path.join(base_dir, "Captures")
-        os.makedirs(captures_dir, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = os.path.join(captures_dir, f"capture_{ts}.png")
-        pixmap = self._canvas.grab()
-        pixmap.save(path, "PNG")
+        """Save the view as it is on screen."""
+        path = capture_path(captures_dir(self._output_dir), self._capture_name, "2d", "png")
+        self._canvas.grab().save(path, "PNG")
+        self.captured.emit(path)
 
     # ------------------------------------------------------------------
     # Face toggle logic  (solo / add / reset)
@@ -388,19 +385,12 @@ class SlicePreview(QWidget):
         self._auto_flip_btn.setVisible(False)
 
     def _save_preview(self):
-        """Save the current 2D preview pixmap as a timestamped PNG."""
-        import datetime
+        """Save the whole picture at its own size."""
         if self._pixmap is None:
             return
-        base_dir = self._output_dir
-        if not base_dir:
-            base_dir = os.path.join(os.path.expanduser("~"), "Desktop",
-                                    "KinoVolume")
-        captures_dir = os.path.join(base_dir, "Captures")
-        os.makedirs(captures_dir, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = os.path.join(captures_dir, f"preview_2d_{ts}.png")
+        path = capture_path(captures_dir(self._output_dir), self._capture_name, "2d", "png")
         self._pixmap.save(path, "PNG")
+        self.captured.emit(path)
 
     # ------------------------------------------------------------------
     # Layout helpers

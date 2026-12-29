@@ -5,6 +5,8 @@ preview, the exports and the buttons must all depend on the mode that made it:
 the user is free to select another mode while an older result is open.
 """
 
+import os
+
 RESULT_MODE_KEY = "result_mode"
 
 PLANAR_CUT = "Planar cut (3D)"
@@ -79,6 +81,23 @@ def result_mode(result):
 def result_views(result):
     """The views a result supports: any of ``"2d"``, ``"3d"`` and ``"pdf"``."""
     return _VIEWS.get(result_kind(result), frozenset())
+
+
+def picture_of(result):
+    """The path of one picture that shows what *result* looks like, or None."""
+    kind = result_kind(result)
+    if kind == "cuboid_fill":
+        folder = result["frames_dir"]
+        try:
+            names = sorted(name for name in os.listdir(folder)
+                           if name.lower().endswith((".png", ".tif", ".tiff")))
+        except OSError:
+            return None
+        return os.path.join(folder, names[0]) if names else None
+    faces = result.get("face_paths") or {} if result else {}
+    return {None: None, "cuboid_void": faces.get("front"), "cylinder": faces.get("surface"),
+            "orthogonal": (result or {}).get("vertical_path"),
+            }.get(kind, (result or {}).get("image_path"))
 
 
 def scene_id(result):
