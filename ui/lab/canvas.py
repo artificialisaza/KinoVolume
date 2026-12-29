@@ -290,6 +290,8 @@ class SliceView(_Canvas):
         levels = []                 # themes that overlap are drawn above each other
         for group, first, last in theme_spans(session.project, session.source_id,
                                               session.highlight or None):
+            if group.id in self.tools.hidden:
+                continue
             level = next((index for index, until in enumerate(levels) if until <= first), None)
             if level is None:
                 level = len(levels)

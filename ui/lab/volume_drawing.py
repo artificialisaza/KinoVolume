@@ -8,9 +8,9 @@ from dataclasses import dataclass
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPen, QPolygonF, QTransform
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF, QTransform
 
-from lab.coding import theme_spans
+from lab.coding import is_hidden, theme_spans
 from lab.model import LabProject, Shot
 from lab.units import seconds
 from ui.lab import style
@@ -21,6 +21,8 @@ _LENGTHS = ("time_span", "count")       # measurements that are only a stretch o
 _LEVEL = 0.1                    # between two rows of brackets, as a share of the height
 _ROOMY_LEVEL = 27               # the same in pixels, if names are written along the rows
 _MOST_LEVEL = 0.2               # else the rows run away when time comes towards the viewer
+_LOWEST = 1.2                   # heights that all rows together may take
+_LEAST_LEVEL = 0.035
 _TICK = 0.03
 _MOST_NAMES = 60
 _MOST_CUTS = 400
@@ -57,7 +59,7 @@ class Scene:
     highlight: frozenset = frozenset()
     selection: tuple = ()               # drawn thicker
     shots: tuple = ()                   # ids of the shots that get a bracket
-    hidden: frozenset = frozenset()     # tracks
+    hidden: frozenset = frozenset()     # ids of tracks, words, groups and measurements
     shows: frozenset = EVERYTHING
     only: frozenset | None = None       # ids of the sections and measurements to draw
     bar: bool = False                   # a length with its number of seconds
@@ -67,8 +69,9 @@ class Scene:
     def source(self):
         return self.project.sources[self.source_id]
 
-    def takes(self, item_id):
-        return self.only is None or item_id in self.only
+    def takes(self, item):
+        """Whether a section or a measurement is wanted, by itself and by its word."""
+        return (self.only is None or item.id in self.only) and not is_hidden(item, self.hidden)
 
     def block(self, camera, width, height):
         """The block in a view of this size.  *camera*: a ``BoxCamera`` or ``Look``."""
@@ -98,6 +101,15 @@ def bar_text(length):
     return f"{length:g} s"
 
 
+def measured(scene, block):
+    """A ``VolumeDrawing`` that knows how much room everything takes, without a picture."""
+    image = QImage(1, 1, QImage.Format_ARGB32_Premultiplied)
+    with QPainter(image) as painter:
+        drawing = VolumeDrawing(scene, block, QRectF(-1e6, -1e6, 2e6, 2e6))
+        drawing.draw(painter, None)
+    return drawing
+
+
 class VolumeDrawing:
     """Draws a scene once.  Afterwards it knows what is where."""
 
@@ -109,6 +121,7 @@ class VolumeDrawing:
         self.bar = None                 # both ends of the bar on the screen
         self.box = _around(block.places([place for line in block.edges() for place in line]))
         self.level = 1                  # rows of brackets so far, with one for the cuts
+        self.rows = 0                   # rows that there will be
 
     def draw(self, painter, pictures, smooth=True):
         """*pictures* gives the planes, see ``boxes.Pictures``; None: only the lines."""
@@ -180,37 +193,61 @@ class VolumeDrawing:
 
     def _draw_sections(self, painter):
         """Brackets below the block, a row for each track and each theme."""
+        rows = [row for entries in self._entries() for row in self._apart(entries)]
+        self.rows = len(rows)
+        return [name for row in rows for name in self._row(painter, row)]
+
+    def _entries(self):
+        """What belongs together: ``(id, start, end, colour, text, meaning)`` for each."""
         scene, project, shows = self.scene, self.scene.project, self.scene.shows
-        names, by_track = [], {}
+        by_track = {}
         for item in project.in_source("annotations", scene.source_id):
-            if "sections" in shows and scene.takes(item.id):
+            if "sections" in shows and scene.takes(item):
                 by_track.setdefault(item.track, []).append(item)
         for track in project.tracks.values():
-            if track.id in scene.hidden or not by_track.get(track.id):
-                continue
             entries = []
-            for item in by_track[track.id]:
+            for item in by_track.get(track.id, ()):
                 word = project.categories.get(item.category)
                 text = " ".join(filter(None, (word.name if word else "", item.label)))
                 entries.append((item.id, item.start, item.end, word.color if word else "", text,
                                 word.name if word else ""))
-            names += self._row(painter, entries)
+            yield entries
         rows = {}
         if "groups" in shows:
             for group, start, end in theme_spans(project, scene.source_id,
                                                  scene.highlight or None):
-                rows.setdefault(group.id, []).append(
-                    ("", start, end, group.color, group.code,
-                     f"{group.code}  {group.name}" if group.code != group.name else group.name))
-        for entries in rows.values():
-            names += self._row(painter, entries)
-        spans = [(item.id, item.start, item.end, "", item.title, "")
+                if group.id not in scene.hidden:
+                    rows.setdefault(group.id, []).append(
+                        ("", start, end, group.color, group.code, f"{group.code}  {group.name}"
+                         if group.code != group.name else group.name))
+        yield from rows.values()
+        spans = [(item.id, item.start, item.end, "", self._name_of(item), "")
                  for item in project.in_source("measurements", scene.source_id)
-                 if item.kind in _LENGTHS and "measurements" in shows and scene.takes(item.id)]
+                 if item.kind in _LENGTHS and "measurements" in shows and scene.takes(item)]
         chosen = [project.find(entry) for entry in scene.shots]
-        spans += [(item.id, item.start, item.end, "", item.label, "") for item in chosen
-                  if isinstance(item, Shot) and item.source == scene.source_id]
-        return names + self._row(painter, spans)
+        yield spans + [(item.id, item.start, item.end, "", item.label, "") for item in chosen
+                       if isinstance(item, Shot) and item.source == scene.source_id]
+
+    def _name_of(self, item):
+        """In a figure only what says something: a label, or how long a stretch is."""
+        if item.label or not self.scene.roomy:
+            return item.title
+        if item.kind not in _LENGTHS:
+            return ""
+        return f"{seconds(item.end - item.start, self.scene.source.fps):.4g} s"
+
+    def _apart(self, entries):
+        """The entries in the shown stretch, in as few rows as nothing overlaps in."""
+        low, high = self.block.span
+        rows = []
+        for entry in sorted((entry for entry in entries if entry[1] < high and entry[2] > low),
+                            key=lambda entry: entry[1:3]):
+            row = next((row for row in rows if row[-1][2] <= entry[1]), None)
+            if row is None:
+                rows.append([entry])
+            else:
+                row.append(entry)
+        return rows
 
     def down(self, level=None):
         """How far down a row of brackets hangs, in pixels of the film."""
@@ -223,23 +260,20 @@ class VolumeDrawing:
             # What counts is how far a row is from the next one, not how far below it
             apart = abs(line[0] * drop[1] - line[1] * drop[0]) / long if long else 0
             gap = max(_LEVEL, min(_ROOMY_LEVEL / apart, _MOST_LEVEL)) if apart > 1 else _LEVEL
+        if not self.scene.roomy and self.rows * gap > _LOWEST:
+            gap = max(_LEAST_LEVEL, _LOWEST / self.rows)
         return high * (1 + gap * level)
 
     def _row(self, painter, entries):
-        """One more row; without brackets there is no gap either."""
+        """One more row of brackets."""
         names = self._brackets(painter, self.side(), self.down(), entries)
-        if names is None:
-            return []
         self.level += 1
         return names
 
     def _brackets(self, painter, side, down, entries):
-        """Draw them and return the names that belong to them; None if none is in the span."""
+        """Draw them and return the names that belong to them."""
         block, chosen = self.block, self.scene.selection
         low, high = block.span
-        entries = [entry for entry in entries if entry[1] < high and entry[2] > low]
-        if not entries:
-            return None
         for *_, color, _, meaning in entries:
             if color and meaning and (color, meaning) not in self.legend:
                 self.legend.append((color, meaning))
@@ -278,7 +312,7 @@ class VolumeDrawing:
         low, high = block.span
         for item in scene.project.in_source("measurements", scene.source_id):
             if (item.kind in _LENGTHS or item.end <= low or item.start >= high
-                    or "measurements" not in scene.shows or not scene.takes(item.id)):
+                    or "measurements" not in scene.shows or not scene.takes(item)):
                 continue
             here = item.id in scene.selection
             lines, at = self._lines_of(item, block)
@@ -293,7 +327,9 @@ class VolumeDrawing:
                 painter.setBrush(style.ACCENT if here else style.TEXT)
                 painter.drawEllipse(QPointF(*points[0]), 3.5, 3.5)
                 painter.setBrush(Qt.NoBrush)
-            names.append((here, 30.0, place, item.title, self.inks.ink, None))
+            name = self._name_of(item)
+            if name:
+                names.append((here, 30.0, place, name, self.inks.ink, None))
         return names
 
     @staticmethod

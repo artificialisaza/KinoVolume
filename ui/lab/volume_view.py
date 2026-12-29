@@ -4,6 +4,8 @@ Sections are brackets under the block, regions with a time are tubes, points are
 ``volume_drawing`` draws them.
 """
 
+from dataclasses import replace
+
 import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QPainter
@@ -13,13 +15,15 @@ from PySide6.QtWidgets import (
 
 from lab.units import seconds
 from ui.lab import style
-from ui.lab.boxes import VIEWS, BoxCamera, Pictures, place_under
+from ui.lab.boxes import VIEWS, BoxCamera, Pictures, clamp_zoom, place_under
 from ui.lab.canvas import image_of
-from ui.lab.volume_drawing import EVERYTHING, Scene, VolumeDrawing
+from ui.lab.marks_list import MarksButton
+from ui.lab.volume_drawing import EVERYTHING, Scene, VolumeDrawing, measured
 from ui.preview.navigation import Navigation, NavigationSettings
 
 _REACH = 8
 _DRAG = 4
+_FIT = "Fit"
 
 
 class Hand(Navigation):
@@ -51,7 +55,6 @@ class VolumeCanvas(QWidget):
         self.on_key = None
         self.camera = BoxCamera(self)
         self.solid = False
-        self.names = True
         self.depth = 2.0                # in heights of the picture
         self._pictures = None
         self._planes = []
@@ -77,10 +80,6 @@ class VolumeCanvas(QWidget):
 
     def set_solid(self, on):
         self.solid = on
-        self.update()
-
-    def set_names(self, on):
-        self.names = on
         self.update()
 
     def set_depth(self, percent):
@@ -127,11 +126,30 @@ class VolumeCanvas(QWidget):
             session.project, session.source_id, (start, end),
             (min(max(cursor.frame, start), end - 1), cursor.x, cursor.y), self.solid, self.depth,
             session.cut_frames(), frozenset(session.highlight), session.selection,
-            session.selection, frozenset(self.tools.hidden),
-            EVERYTHING if self.names else EVERYTHING - {"names"})
+            session.selection, self.tools.hidden, self.tools.shows,
+            frozenset(session.selection) if self.tools.only else None)
 
     def block(self):
         return self.scene().block(self.camera, self.width(), self.height())
+
+    def fit(self):
+        """Come as near as everything that is drawn allows, from the side one looks from."""
+        room, look = QRectF(self.rect()).adjusted(12, 22, -12, -12), self.camera.look()
+        if self.session.source is None or room.width() < 20 or room.height() < 20:
+            return
+        look = replace(look, zoom=1.0, shift=(0.0, 0.0))
+        for _ in range(4):              # names keep their size, so once isn't enough
+            box = measured(self.scene(), self.scene().block(
+                look, self.width(), self.height())).box
+            zoom = clamp_zoom(look.zoom * min(room.width() / max(1, box.width()),
+                                              room.height() / max(1, box.height())))
+            grow = zoom / look.zoom
+            half = self.width() / 2, self.height() / 2
+            look = replace(look, zoom=zoom, shift=tuple(
+                to - grow * (at - middle - old) - middle for to, at, middle, old in zip(
+                    (room.center().x(), room.center().y()), (box.center().x(), box.center().y()),
+                    half, look.shift)))
+        self.camera.look_from(look)
 
     def paintEvent(self, _event):
         with QPainter(self) as painter:
@@ -183,19 +201,17 @@ class VolumeView(QWidget):
         super().__init__(parent)
         self.canvas = VolumeCanvas(session, tools, service)
         self.view = QComboBox()
-        self.view.addItems(["View…", *VIEWS])
+        self.view.addItems(["View…", _FIT, *VIEWS])
         self.view.setAccessibleName("Look from")
         self.view.setMinimumWidth(74)
-        self.view.setToolTip("Look at the volume from a fixed side")
+        self.view.setToolTip("Look at the volume from a fixed side.\n"
+                             "Fit: as near as possible with everything in sight")
         self.view.activated.connect(self._on_view)
         self.solid = QCheckBox("Solid")
         self.solid.setToolTip("Show the film as a block that begins at the current frame.\n"
                               "Off: three planes that cross at the crosshair")
         self.solid.toggled.connect(self.canvas.set_solid)
-        self.names = QCheckBox("Names")
-        self.names.setChecked(True)
-        self.names.setToolTip("Write names beside sections and measurements")
-        self.names.toggled.connect(self.canvas.set_names)
+        self.marks = MarksButton(session, tools)
         self.depth = QSlider(Qt.Horizontal)
         self.depth.setRange(30, 800)
         self.depth.setValue(200)
@@ -208,7 +224,7 @@ class VolumeView(QWidget):
         bar = QHBoxLayout()
         bar.setContentsMargins(6, 2, 6, 2)
         bar.setSpacing(6)
-        for widget in (self.view, self.solid, self.names, self.depth_name, self.depth):
+        for widget in (self.view, self.solid, self.marks, self.depth_name, self.depth):
             bar.addWidget(widget)
         bar.addStretch(1)
         self.save = QToolButton()
@@ -229,19 +245,20 @@ class VolumeView(QWidget):
         self.depth_name.setVisible(self.width() > 400)
 
     def _on_view(self, index):
-        if index:
-            self.canvas.camera.view(self.view.itemText(index))
+        name = self.view.itemText(index)
+        if name == _FIT:
+            self.canvas.fit()
+        elif index:
+            self.canvas.camera.view(name)
         self.view.setCurrentIndex(0)
 
     def state(self):
         camera = self.canvas.camera
-        return {"solid": self.solid.isChecked(), "names": self.names.isChecked(),
-                "depth": self.depth.value(), "yaw": camera.yaw, "pitch": camera.pitch,
-                "zoom": camera.zoom}
+        return {"solid": self.solid.isChecked(), "depth": self.depth.value(),
+                "yaw": camera.yaw, "pitch": camera.pitch, "zoom": camera.zoom}
 
     def restore(self, state):
         self.solid.setChecked(bool(state.get("solid", False)))
-        self.names.setChecked(bool(state.get("names", True)))
         self.depth.setValue(int(state.get("depth", 200)))
         camera = self.canvas.camera
         for name in ("yaw", "pitch", "zoom"):

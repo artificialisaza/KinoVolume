@@ -22,7 +22,7 @@ from models.video_source import VideoSource
 from ui.lab import style
 from ui.lab.boxes import VIEWS, Look
 from ui.lab.canvas import image_of
-from ui.lab.volume_drawing import PAPER, SCREEN, Inks, Scene, VolumeDrawing
+from ui.lab.volume_drawing import PAPER, SCREEN, Inks, Scene, VolumeDrawing, measured
 from ui.preview.video_recorder import (
     MP4, PRORES, VideoRecorder, even, free_name, is_transparent)
 
@@ -30,7 +30,9 @@ _MOST_LAYERS = 4000
 _MARGIN = 20                    # around what is drawn, in pixels of the screen
 _MOST_LOOKS = 60                # to find out how much room a move needs
 _LEGEND_ROW = 20
-_LEGEND_MARGIN = 12
+_LEGEND_MARGIN = _MARGIN
+_TITLE_SIZE = 18
+_TITLE_ROOM = 40
 _DOTS_PER_INCH = 96             # at which a figure is as large as the view on the screen
 _SWING = 30.0                   # degrees to each side
 
@@ -67,17 +69,22 @@ class View:
     ground: Ground
     legend: bool = False
     sheet: QRectF | None = None
+    whole: bool = True                  # also what is beyond the edge of the panel
+    shape: float | None = None          # width through height of the sheet
+    title: str = ""
 
     def block(self):
         return self.scene.block(self.look, *self.size)
 
+    def settled(self):
+        """The view with a block that isn't cut: from the same side, but not from so near."""
+        if not self.whole or QRectF(0, 0, *self.size).contains(_outline_of(self.block())):
+            return self
+        return replace(self, look=replace(self.look, zoom=1.0, shift=(0.0, 0.0)))
+
     def outline(self):
         """What would be drawn, without drawing it: a ``VolumeDrawing``."""
-        image = QImage(1, 1, QImage.Format_ARGB32_Premultiplied)
-        with QPainter(image) as painter:
-            drawing = VolumeDrawing(self.scene, self.block(), QRectF(-1e6, -1e6, 2e6, 2e6))
-            drawing.draw(painter, None)
-        return drawing
+        return measured(self.scene, self.block())
 
     def legend_entries(self):
         """``(colour, meaning)`` of everything in the picture that has a colour."""
@@ -86,14 +93,15 @@ class View:
     def needed(self):
         """The part of the sheet that has something on it, with a margin.
 
-        Where the block goes on beyond the view, because one looks from close up, the
-        edge of the view stays the edge.
+        Unless the *whole* is wanted, the edge of the view stays the edge where the block
+        goes on beyond it, because one looks from close up.
         """
         drawing = self.outline()
-        block = QRectF(QPolygonF([drawing.block.place(*place) for line in drawing.block.edges()
-                                  for place in line]).boundingRect())
-        view, box = QRectF(0, 0, *self.size), drawing.box.adjusted(
+        block, box = _outline_of(drawing.block), drawing.box.adjusted(
             -_MARGIN, -_MARGIN, _MARGIN, _MARGIN)
+        view = QRectF(0, 0, *self.size)
+        if self.whole:
+            return box
         if block.left() < view.left():
             box.setLeft(view.left())
         if block.top() < view.top():
@@ -103,6 +111,11 @@ class View:
         if block.bottom() > view.bottom():
             box.setBottom(view.bottom())
         return box if box.isValid() else view
+
+
+def _outline_of(block):
+    return QRectF(QPolygonF([block.place(*place) for line in block.edges()
+                             for place in line]).boundingRect())
 
 
 # -- the planes, from the film --------------------------------------------------------------
@@ -206,11 +219,29 @@ def _draw_legend(painter, entries, width, top, inks):
                          metrics.elidedText(meaning, Qt.ElideRight, int(room.width())))
 
 
+def title_height(view):
+    return _TITLE_ROOM if view.title.strip() else 0
+
+
+def _draw_title(painter, view, width):
+    font = painter.font()
+    font.setPixelSize(_TITLE_SIZE)
+    font.setBold(True)
+    painter.save()
+    painter.setFont(font)
+    painter.setPen(view.ground.inks.ink)
+    room = QRectF(_MARGIN, _MARGIN / 2, max(1.0, width - 2 * _MARGIN), _TITLE_ROOM - _MARGIN / 2)
+    text = painter.fontMetrics().elidedText(view.title.strip(), Qt.ElideRight,
+                                            int(room.width()))
+    painter.drawText(room, Qt.AlignLeft | Qt.AlignVCenter, text)
+    painter.restore()
+
+
 def draw(view, pixels, times, pictures, entries=()):
     """An image of *pixels* (width, height), and what was drawn in it.
 
-    The sheet takes the upper part, the legend the rest.  *times*: how large a pixel of
-    the screen becomes.
+    The title stands above the sheet and the legend below it.  *times*: how large a pixel
+    of the screen becomes.
     """
     image = QImage(*pixels, QImage.Format_ARGB32_Premultiplied)
     if image.isNull():
@@ -221,6 +252,9 @@ def draw(view, pixels, times, pictures, entries=()):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.TextAntialiasing)
         painter.scale(times, times)
+        if title_height(view):
+            _draw_title(painter, view, sheet.width())
+            painter.translate(0, title_height(view))
         painter.translate(-sheet.topLeft())
         painter.setClipRect(sheet)
         drawing = VolumeDrawing(view.scene, view.block(), sheet, view.ground.inks)
@@ -232,12 +266,25 @@ def draw(view, pixels, times, pictures, entries=()):
 
 
 def still(view, times):
-    """``(view, pixels, legend entries)`` of the whole figure, cut to what is on it."""
-    view, entries = replace(view, sheet=view.needed()), view.legend_entries()
-    width = view.sheet.width()
-    pixels = (round(width * times),
-              round((view.sheet.height() + legend_height(entries, width)) * times))
+    """``(view, pixels, legend entries)`` of the figure, cut to what is on it or in shape."""
+    view = view.settled()
+    entries, sheet = view.legend_entries(), view.needed()
+    if view.shape:
+        wide = sheet.width()
+        for _ in range(3):              # a wider sheet can need fewer rows for the legend
+            around = legend_height(entries, wide) + title_height(view)
+            wide = max(sheet.width(), (sheet.height() + around) * view.shape)
+        sheet = _around(sheet, wide, wide / view.shape - around)
+    view, width = replace(view, sheet=sheet), sheet.width()
+    pixels = (round(width * times), round(
+        (sheet.height() + legend_height(entries, width) + title_height(view)) * times))
     return view, tuple(max(1, side) for side in pixels), entries
+
+
+def _around(sheet, width, height):
+    """A sheet of another size with the same middle."""
+    middle = sheet.center()
+    return QRectF(middle.x() - width / 2, middle.y() - height / 2, width, height)
 
 
 def draw_still(view, times, pictures):
@@ -256,6 +303,7 @@ def describe(scene):
 
 def save_still(path, folder, name, view, times, progress=lambda done, total: None):
     """Save the view of the film at *path* as a PNG and return its name."""
+    view = view.settled()
     with SharpPictures(path, view, [view.look], times, progress) as pictures:
         image, _ = draw_still(view, times, pictures)
     dots = round(_DOTS_PER_INCH * times / 0.0254)
@@ -322,6 +370,7 @@ def fitted(view, move, pixels):
 
     The sheet has room for everything that is on it at any time of the move.
     """
+    view = view.settled()
     entries, count = view.legend_entries(), min(move.count, _MOST_LOOKS)
     numbers = {round(index * (move.count - 1) / max(1, count - 1)) for index in range(count)}
     if move.camera == STILL:
@@ -331,12 +380,11 @@ def fitted(view, move, pixels):
         needed = needed.united(move.at(view, number).needed())
     wide = needed.width()
     for _ in range(3):                  # a wider sheet can need fewer rows for the legend
-        times = min(pixels[0] / wide,
-                    pixels[1] / (needed.height() + legend_height(entries, wide)))
+        around = legend_height(entries, wide) + title_height(view)
+        times = min(pixels[0] / wide, pixels[1] / (needed.height() + around))
         wide = pixels[0] / times
-    size = pixels[0] / times, pixels[1] / times - legend_height(entries, wide)
-    middle = needed.center()
-    sheet = QRectF(middle.x() - size[0] / 2, middle.y() - size[1] / 2, *size)
+    around = legend_height(entries, wide) + title_height(view)
+    sheet = _around(needed, wide, pixels[1] / times - around)
     return replace(view, sheet=sheet), times, entries
 
 

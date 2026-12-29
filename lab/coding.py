@@ -219,6 +219,20 @@ def themes_of(project, item):
             if any(member.ref == item.id for member in group.members)]
 
 
+def no_word(track_id):
+    """What stands for the sections of a track that have no word, where ids are hidden."""
+    return track_id + ":none"
+
+
+def is_hidden(item, hidden):
+    """Whether *hidden*, a set of ids, has an item, its track or its word."""
+    if not hidden:
+        return False
+    track = getattr(item, "track", "")
+    return item.id in hidden or bool(track) and (
+        track in hidden or (item.category or no_word(track)) in hidden)
+
+
 def theme_spans(project, source_id, groups=None):
     """``(group, start, end)`` for each section of the themes in a film, by time."""
     result = [(group, *project.span_of(member)) for group in project.groups.values()

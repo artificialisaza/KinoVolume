@@ -8,13 +8,14 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QSlider, QTabWidget, QVBoxLayout, QWidget)
+    QHBoxLayout, QLabel, QLineEdit, QSlider, QTabWidget, QVBoxLayout, QWidget)
 
 from lab import package
 from lab.units import seconds
 from ui.lab import figure, style
 from ui.lab.boxes import Pictures
 from ui.lab.canvas import image_of
+from ui.lab.marks_list import MarksList, marks_of
 from ui.preview.render_video import RATES, SIZES
 from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent)
@@ -24,11 +25,9 @@ PICTURE, VIDEO = range(2)
 _FOLDER = "lab_export_folder"
 _PREVIEW = 460, 300
 _WIDTH, _HEIGHT = 800, 500      # pixels of the screen that a figure has at least
-_SHOWS = (("sections", "Sections", "The sections of all tracks that are shown"),
-          ("groups", "Groups", "The stretches that belong to a group"),
-          ("measurements", "Measurements", "Points, regions, paths and time spans"),
-          ("cuts", "Cuts", "A short line at each cut"),
-          ("names", "Names", "The names of all these"))
+_SHAPES = (("Cut to what is on it", None), ("Wide, 16:9", 16 / 9), ("Slide, 4:3", 4 / 3),
+           ("Square", 1.0), ("Upright, 4:5", 4 / 5))
+_LETTERS = (("Small", 0.75), ("Normal", 1.0), ("Large", 1.35), ("Very large", 1.8))
 
 
 def _roomy(size, look):
@@ -67,9 +66,12 @@ class FigureDialog(QDialog):
         self.moment.setToolTip("Look at another moment of the video")
         self.about = QLabel()
         self.about.setWordWrap(True)
+        self.about.setFixedWidth(_PREVIEW[0])
+        self.about.setMinimumHeight(40)
+        self.about.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.about.setStyleSheet("color: #999999")
 
-        self.shows, contents = self._contents()
+        contents = self._contents()
         self.kinds = QTabWidget()
         self.kinds.addTab(self._picture_page(), "Picture")
         self.kinds.addTab(self._video_page(), "Video")
@@ -81,13 +83,13 @@ class FigureDialog(QDialog):
         left.addWidget(self.preview)
         left.addWidget(self.moment)
         left.addWidget(self.about)
+        left.addWidget(self._arrangement())
         left.addStretch(1)
         right = QVBoxLayout()
         right.setSpacing(12)
         right.addWidget(self.kinds)
         right.addWidget(QLabel("What to show"))
-        right.addLayout(contents)
-        right.addStretch(1)
+        right.addLayout(contents, 1)
         both = QHBoxLayout()
         both.setSpacing(16)
         both.addLayout(left)
@@ -122,24 +124,46 @@ class FigureDialog(QDialog):
         return box
 
     def _contents(self):
-        column, boxes, row = QVBoxLayout(), {}, None
+        """The marks to draw.  They begin as in the view, and the view stays as it is."""
+        self.marks = MarksList()
+        self.marks.setMinimumHeight(250)
+        self.marks.layout().setContentsMargins(0, 0, 0, 0)
+        scene = self._scene
+        chosen = [item for item in self.session.selected() if hasattr(item, "source")]
+        self.marks.fill(marks_of(self._project, [scene.source_id]), scene.shows, scene.hidden,
+                        scene.only is not None, bool(chosen))
+        self.marks.only.setText(f"Only what is chosen ({len(chosen)})")
+        self.marks.changed.connect(self._changed)
+        self.bar = self._tick("Scale bar in seconds",
+                              "Its length holds everywhere along the time axis", True)
+        self.legend = self._tick("Legend", "What the colours mean, below the picture", True)
+        column, row = QVBoxLayout(), QHBoxLayout()
         column.setSpacing(5)
-        names = [*_SHOWS, ("bar", "Scale bar in seconds", "Its length holds everywhere "
-                                                          "along the time axis"),
-                 ("legend", "Legend", "What the colours mean, below the picture")]
-        for number, (name, title, about) in enumerate(names):
-            if number % 2 == 0:
-                row = QHBoxLayout()
-                column.addLayout(row)
-            boxes[name] = self._tick(title, about, name in self._scene.shows
-                                     or name in ("bar", "legend"))
-            row.addWidget(boxes[name], 1)
-        self.only = self._tick("", "Leave out all other sections and measurements", False)
-        count = len([item for item in self.session.selected() if hasattr(item, "source")])
-        self.only.setText(f"Only what is chosen ({count})")
-        self.only.setEnabled(bool(count))
-        row.addWidget(self.only, 1)
-        return boxes, column
+        row.addWidget(self.bar)
+        row.addWidget(self.legend)
+        row.addStretch(1)
+        column.addLayout(row)
+        column.addWidget(self.marks, 1)
+        return column
+
+    def _arrangement(self):
+        """What a picture and a video both have: how much is in it, and its letters."""
+        page, form = self._page()
+        form.setContentsMargins(0, 6, 0, 0)
+        self.whole = self._box((("The whole volume", True), ("As on the screen", False)),
+                               "How much of the volume")
+        self.whole.setToolTip("The whole volume: nothing is cut off, also if you look from very "
+                              "near.\nAs on the screen: what goes beyond the panel is cut")
+        self.letters = self._box(_LETTERS, "Letters")
+        self.letters.setCurrentIndex(1)
+        self.heading = QLineEdit()
+        self.heading.setPlaceholderText("None")
+        self.heading.setAccessibleName("Title in the picture")
+        self.heading.textChanged.connect(lambda _: self._changed())
+        form.addRow("Shows:", self.whole)
+        form.addRow("Letters:", self.letters)
+        form.addRow("Title:", self.heading)
+        return page
 
     @staticmethod
     def _page():
@@ -155,7 +179,9 @@ class FigureDialog(QDialog):
         self.times = self._box([(f"{times} ×", times) for times in (1, 2, 3, 4)], "Size")
         self.times.setCurrentIndex(3)
         self.ground = self._box([(name, name) for name in figure.GROUNDS], "Background")
+        self.shape = self._box(_SHAPES, "Shape")
         form.addRow("Size:", self.times)
+        form.addRow("Shape:", self.shape)
         form.addRow("Background:", self.ground)
         return page
 
@@ -204,13 +230,22 @@ class FigureDialog(QDialog):
         return self.kinds.currentIndex() == VIDEO
 
     def view(self):
-        ticked = {name for name, box in self.shows.items() if box.isChecked()}
-        chosen = frozenset(self.session.selection) if self.only.isChecked() else None
-        scene = replace(self._scene, shows=frozenset(ticked - {"bar", "legend"}), only=chosen,
-                        bar="bar" in ticked, roomy=True)
+        chosen = frozenset(self.session.selection) if self.marks.only.isChecked() else None
+        scene = replace(self._scene, shows=self.marks.shows(), hidden=self.marks.hidden(),
+                        only=chosen, bar=self.bar.isChecked(), roomy=True)
         ground = self.video_ground if self.is_video() else self.ground
-        return figure.View(scene, self._look, self._size,
-                           figure.GROUNDS[ground.currentData()], "legend" in ticked)
+        # Large letters are a small sheet that is drawn larger
+        letters = self.letters.currentData()
+        size = tuple(round(side / letters) for side in self._size)
+        look = replace(self._look, shift=tuple(side / letters for side in self._look.shift))
+        return figure.View(
+            scene, look, size, figure.GROUNDS[ground.currentData()], self.legend.isChecked(),
+            whole=self.whole.currentData(), title=self.heading.text(),
+            shape=None if self.is_video() else self.shape.currentData())
+
+    def scale(self, times=None):
+        """How large a pixel of the sheet becomes in the picture."""
+        return (times or self.times.currentData()) * self.letters.currentData()
 
     def video_move(self):
         return figure.Move(self.move.currentData(), self.scan.isChecked(), self.length.value(),
@@ -241,7 +276,7 @@ class FigureDialog(QDialog):
             pixels = max(1, int(width * times)), max(1, int(height * times))
             image, drawing = figure.draw(view, pixels, times, self._pictures, entries)
             for index in range(self.times.count()):
-                size = figure.still(self.view(), self.times.itemData(index))[1]
+                size = figure.still(self.view(), self.scale(self.times.itemData(index)))[1]
                 self.times.setItemText(index, "{} ×  ({} × {} pixels)".format(
                     self.times.itemData(index), *size))
         self.preview.setPixmap(self._on_ground(image, view.ground, ratio))
@@ -303,8 +338,7 @@ class FigureDialog(QDialog):
                            self.video_size.currentData(), self.kind.currentData())
         else:
             title = "Picture"
-            work = partial(figure.save_still, self._path, folder, name, view,
-                           self.times.currentData())
+            work = partial(figure.save_still, self._path, folder, name, view, self.scale())
         self.session.exports.add(f"Saving the {title.lower()}", work,
                                  saved=lambda path: self.saved(title, [path]),
                                  failed=lambda error: self.failed(title, error))

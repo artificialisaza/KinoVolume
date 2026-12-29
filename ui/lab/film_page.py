@@ -11,6 +11,7 @@ from ui.lab.film_view import Tools
 from ui.lab.player import LabPlayer
 from ui.lab.slices import SliceService
 from ui.lab.timeline import Timeline
+from ui.lab.volume_drawing import EVERYTHING
 from ui.lab.volume_view import VolumeView
 
 LAYOUTS = (("All views", "all"), ("Picture", "frame"), ("3D volume", "volume"),
@@ -155,13 +156,16 @@ class FilmPage(QWidget):
 
     def state(self):
         return {"layout": self.layout_box.currentData(), "snap": self.snap.isChecked(),
-                "hidden": sorted(self.tools.hidden), "volume": self.volume.state()}
+                "hidden": sorted(self.tools.hidden), "shows": sorted(self.tools.shows),
+                "only": self.tools.only, "volume": self.volume.state()}
 
     def restore(self, state):
         self.show_view(state.get("layout") if state.get("layout") in dict(
             (name, title) for title, name in LAYOUTS) else "all")
         self.snap.setChecked(bool(state.get("snap", True)))
-        self.tools.hide(str(entry) for entry in state.get("hidden") or ())
+        shows = state.get("shows")
+        self.tools.show(EVERYTHING if shows is None else EVERYTHING & set(map(str, shows)),
+                        map(str, state.get("hidden") or ()), state.get("only", False))
         self.volume.restore(state.get("volume") or {})
 
     def close_threads(self):

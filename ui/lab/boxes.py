@@ -38,6 +38,10 @@ class Look:
                          [math.sin(a), math.cos(a) * math.sin(b), math.cos(a) * math.cos(b)]])
 
 
+def clamp_zoom(zoom):
+    return min(max(zoom, _ZOOM[0]), _ZOOM[1])
+
+
 class BoxCamera(QObject):
     """From where one looks.  Views that share one are linked."""
 
@@ -74,7 +78,7 @@ class BoxCamera(QObject):
         """The horizon stays level here."""
 
     def zoom_by(self, factor, pointer, viewport):
-        zoom = min(max(self.zoom * factor, _ZOOM[0]), _ZOOM[1])
+        zoom = clamp_zoom(self.zoom * factor)
         factor, self.zoom = zoom / self.zoom, zoom
         at = (0.0, 0.0) if pointer is None else (pointer[0] - viewport[0] / 2,
                                                  pointer[1] - viewport[1] / 2)
@@ -83,6 +87,10 @@ class BoxCamera(QObject):
 
     def look(self):
         return Look(self.yaw, self.pitch, self.zoom, self.shift)
+
+    def look_from(self, look):
+        self.yaw, self.pitch, self.zoom, self.shift = look.yaw, look.pitch, look.zoom, look.shift
+        self.changed.emit()
 
     def axes(self):
         return Look(self.yaw, self.pitch).axes()

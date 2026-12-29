@@ -223,8 +223,85 @@ class TestMoves:
         still, pixels, _ = figure.still(view, 1)
         assert still.sheet.contains(view.outline().box)
         assert still.sheet.width() - view.outline().box.width() == pytest.approx(40)
-        near = replace(view, look=Look(35, 24, 8.0))            # the block is all around
+        near = replace(view, look=Look(35, 24, 8.0), whole=False)   # the block is all around
         assert figure.still(near, 2)[1] == (800, 600)
+
+
+class TestTheWholeVolume:
+    """A picture was once cut at three sides, because the view was from near."""
+
+    NEAR = Look(35, 24, 6.0, (140.0, -60.0))
+
+    @pytest.fixture
+    def crowded(self, session):
+        track = coding.add_track(session.history, "people")
+        session.history.add(
+            *[Annotation(source=session.source_id, track=track.id, start=start, end=start + 9,
+                         label=f"Person {start}") for start in range(0, 110, 10)],
+            *[Measurement(source=session.source_id, kind="time_span",
+                          geometry={"start": start, "end": start + 50}) for start in range(0, 60, 5)],
+            text="Many marks")
+        return session
+
+    @staticmethod
+    def edges(view):
+        block = view.block()
+        return [block.place(*place) for line in block.edges() for place in line]
+
+    def test_nothing_is_cut_in_a_picture(self, crowded):
+        view, pixels, _ = figure.still(view_of(crowded, self.NEAR, bar=True, roomy=True), 2)
+        assert view.sheet.contains(view.outline().box)
+        assert all(view.sheet.contains(place) for place in self.edges(view))
+        assert (view.look.yaw, view.look.pitch) == (35, 24)
+        assert max(pixels) < 4000                       # and not eight times as large
+
+    def test_nor_in_a_video(self, crowded):
+        view, move = view_of(crowded, self.NEAR), Move(figure.TURN, length=1, fps=12)
+        fitted, _, _ = figure.fitted(view, move, (640, 360))
+        for number in range(move.count):
+            turned = move.at(fitted, number)
+            assert all(fitted.sheet.contains(place) for place in self.edges(turned))
+            assert fitted.sheet.contains(turned.outline().box)
+
+    def test_a_view_that_fits_stays_as_it_is(self, session):
+        view = view_of(session, Look(35, 24, 0.8, (15.0, -20.0)))
+        assert view.settled() is view
+
+    def test_overlapping_spans_get_their_own_rows(self, crowded):
+        drawing = view_of(crowded, shows=frozenset(["measurements"])).outline()
+        assert drawing.rows == 10                       # 50 long, 5 apart
+        spans, = (entries for entries in drawing._entries() if entries)
+        for row in drawing._apart(spans):
+            assert all(first[2] <= second[1] for first, second in zip(row, row[1:]))
+
+    def test_unnamed_marks_say_how_long_they_are_or_nothing(self, session):
+        session.history.add(
+            Measurement(source=session.source_id, kind="time_span",
+                        geometry={"start": 0, "end": 50}),
+            Measurement(source=session.source_id, kind="point",
+                        geometry={"frame": 20, "x": 10, "y": 10}), text="Marks")
+        span, point = session.project.measurements.values()
+
+        def names(roomy):
+            drawing = view_of(session, roomy=roomy).outline()
+            return drawing._name_of(span), drawing._name_of(point)
+        assert names(True) == ("2 s", "")
+        assert names(False) == ("Time span", "Point")
+
+    @pytest.mark.parametrize("shape", [16 / 9, 1.0, 4 / 5])
+    def test_a_picture_can_have_a_shape(self, crowded, shape):
+        view = replace(view_of(crowded, legend=True), shape=shape, title="Night of the dead")
+        view, (width, height), _ = figure.still(view, 2)
+        assert width / height == pytest.approx(shape, abs=0.01)
+        assert view.sheet.contains(view.outline().box)
+
+    def test_a_title_stands_above_the_volume(self, session):
+        plain, plain_drawing = figure.draw_still(view_of(session), 1, None)
+        titled, drawing = figure.draw_still(replace(view_of(session), title="A title"), 1, None)
+        more = titled.height() - plain.height()
+        assert more > 20 and drawing.area == plain_drawing.area
+        assert (pixels(titled)[:more, :, :3] < 100).any()
+        assert (pixels(titled)[more:] == pixels(plain)).all()
 
 
 class TestVideo:
@@ -321,6 +398,20 @@ class TestDialog:
         for kind, clear in ((CLEAR_FRAMES, True), (FRAMES, False)):
             dialog.kind.setCurrentIndex(dialog.kind.findData(kind))
             assert (figure.GROUNDS[dialog.video_ground.currentData()].color is None) == clear
+
+    def test_large_letters_need_no_larger_file(self, dialog):
+        def width():
+            return figure.still(dialog.view(), dialog.scale())[1][0]
+        normal, sheet = width(), dialog.view().size[0]
+        dialog.letters.setCurrentText("Large")
+        assert dialog.view().size[0] == round(sheet / 1.35)
+        assert width() == pytest.approx(normal, rel=0.08)
+
+    def test_marks_are_hidden_in_the_picture_and_not_in_the_view(self, session, dialog):
+        dialog.marks.boxes["cuts"].setChecked(False)
+        dialog.marks.hide_all()
+        assert "cuts" not in dialog.view().scene.shows
+        assert dialog._scene.hidden == frozenset() and "cuts" in dialog._scene.shows
 
     def test_it_keeps_what_was_there_when_it_opened(self, session, dialog):
         before = dialog.view().scene

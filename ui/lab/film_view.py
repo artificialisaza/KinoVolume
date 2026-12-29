@@ -13,6 +13,7 @@ from PySide6.QtGui import QPen
 from PySide6.QtWidgets import QWidget
 
 from lab import LabError
+from lab.coding import is_hidden
 from lab.model import Annotation, Measurement, Shot
 from lab.tools import (
     TOOLS, VIEWS, constrain, geometry, handles, moved_handle, needs, shapes, shifted, snap,
@@ -20,6 +21,7 @@ from lab.tools import (
 from lab.wording import short
 from lab.units import seconds
 from ui.lab import style
+from ui.lab.volume_drawing import EVERYTHING
 
 _REACH = 7                  # pixels from which something can be taken
 _DRAG = 4                   # pixels after which a press is a drag
@@ -36,7 +38,9 @@ class Tools(QObject):
         super().__init__(parent)
         self.current = TOOLS["select"]
         self.snapping = True
-        self.hidden = frozenset()       # ids of tracks that aren't shown
+        self.hidden = frozenset()       # ids of tracks, words, groups, measurements
+        self.shows = EVERYTHING         # kinds of marks in the volumes
+        self.only = False               # volumes show only what is chosen
 
     def take(self, name):
         if TOOLS[name] is not self.current:
@@ -47,9 +51,14 @@ class Tools(QObject):
         self.snapping = on
         self.changed.emit()
 
-    def hide(self, track_ids):
-        if frozenset(track_ids) != self.hidden:
-            self.hidden = frozenset(track_ids)
+    def hide(self, ids):
+        self.show(self.shows, ids, self.only)
+
+    def show(self, shows, hidden, only=False):
+        """Say which marks are drawn."""
+        wanted = frozenset(shows), frozenset(hidden), bool(only)
+        if wanted != (self.shows, self.hidden, self.only):
+            self.shows, self.hidden, self.only = wanted
             self.hidden_changed.emit()
 
 
@@ -117,7 +126,8 @@ class FilmView(QWidget):
         """The items of this film that can be seen in this view."""
         if self._items is None:
             self._items = [item for item in self.session.project.in_source(
-                "measurements", self.session.source_id)]
+                "measurements", self.session.source_id)
+                if not is_hidden(item, self.tools.hidden)]
         return self._items
 
     def _chosen_here(self):
@@ -157,6 +167,8 @@ class FilmView(QWidget):
         """``(item, name, place on screen)`` for what is chosen."""
         where = self.session.place()
         for item in self._chosen_here():
+            if is_hidden(item, self.tools.hidden):
+                continue
             for name, (across, down) in handles(item, self.view, where).items():
                 yield item, name, self.to_screen(across, down)
 

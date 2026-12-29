@@ -12,7 +12,7 @@ from PySide6.QtCore import QLineF, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy
 
-from lab.coding import theme_spans
+from lab.coding import is_hidden, theme_spans
 from lab.features import FEATURES
 from lab.measure import SERIES
 from lab.sections import envelope, limits
@@ -82,7 +82,8 @@ class Timeline(FilmView):
 
     def _region_items(self):
         return [item.id for item in self._chosen_here()
-                if getattr(item, "kind", "") in ("box", "region_time")]
+                if getattr(item, "kind", "") in ("box", "region_time")
+                and not is_hidden(item, self.tools.hidden)]
 
     def rows(self):
         if self._rows is not None:
@@ -94,12 +95,14 @@ class Timeline(FilmView):
         rows.append(self._with_items(_Row("shots", f"Shots  {len(shots) or ''}", _ROW), shots))
         sections = {}
         for item in (project.in_source("annotations", source) if source else []):
-            sections.setdefault(item.track, []).append(item)
+            if not is_hidden(item, self.tools.hidden):
+                sections.setdefault(item.track, []).append(item)
         for track in project.tracks.values():
             if track.kind != "shots" and track.id not in self.tools.hidden:
                 rows.append(self._with_items(_Row("track", track.name, _ROW, id=track.id),
                                              sections.get(track.id, [])))
-        spans = theme_spans(project, source)
+        spans = [span for span in theme_spans(project, source)
+                 if span[0].id not in self.tools.hidden]
         if spans:
             order = list(dict.fromkeys(group.id for group in project.groups.values()
                                        if any(span[0].id == group.id for span in spans)))
@@ -319,6 +322,8 @@ class Timeline(FilmView):
                                    area.top() + 5, area.bottom() - 5))
         for group, start, end in theme_spans(self.session.project, self.session.source_id,
                                              self.session.highlight or None):
+            if group.id in self.tools.hidden:
+                continue
             painter.fillRect(QRectF(GUTTER + start * scale, area.bottom() - 4,
                                     max(1.0, (end - start) * scale), 4),
                              style.color_of(group.color))
