@@ -2,7 +2,7 @@
 
 import os
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QColorDialog, QFileDialog, QHeaderView, QInputDialog, QLabel, QMenu,
@@ -13,6 +13,7 @@ from lab import coding, codebooks, films
 from lab.model import Category, Track
 from lab.units import clock
 from ui.lab import actions, style
+from ui.lab.film_view import WORD
 from ui.locate_video import confirm_other_film
 
 _ID = Qt.UserRole
@@ -195,13 +196,34 @@ class FilmList(QWidget):
         session.attempt(session.history.delete, source.id, text="Remove film")
 
 
+class _WordTree(QTreeWidget):
+    """Its words can be dragged to the timeline."""
+
+    is_word = staticmethod(lambda item_id: False)
+
+    def mimeTypes(self):
+        return [WORD]
+
+    def mimeData(self, entries):
+        word = next((entry.data(0, _ID) for entry in entries), "")
+        if not self.is_word(word):
+            return None
+        data = QMimeData()
+        data.setData(WORD, word.encode())
+        return data
+
+
 class TrackList(QWidget):
     """The tracks with their words.  The bold one gets what number keys say."""
 
     def __init__(self, session, tools, parent=None):
         super().__init__(parent)
         self.session, self.tools = session, tools
-        self.tree = QTreeWidget()
+        self.tree = _WordTree()
+        self.tree.is_word = lambda item_id: item_id in session.project.categories
+        self.tree.setDragEnabled(True)
+        self.tree.setToolTip("Drag a word to the timeline, or double click it to put it on what "
+                             "is named below")
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels(["Track, word", "Key", "Used"])
         self.tree.setAccessibleName("Tracks and words")
@@ -243,6 +265,12 @@ class TrackList(QWidget):
         column.setSpacing(4)
         column.addWidget(heading("TRACKS AND WORDS"))
         column.addWidget(self.tree, 1)
+        self.goal = QLabel()
+        self.goal.setWordWrap(True)
+        self.goal.setStyleSheet("color: #bbbbbb")
+        self.goal.setToolTip("What gets the next word.  Of what you marked and what you chose, "
+                             "the newest counts")
+        column.addWidget(self.goal)
         column.addLayout(more)
         column.addLayout(row)
         self._filling = False
@@ -250,6 +278,10 @@ class TrackList(QWidget):
         for signal in (session.replaced, session.changed, session.selection_changed,
                        tools.hidden_changed):
             signal.connect(self.renew)
+        for signal in (session.replaced, session.changed, session.selection_changed,
+                       session.marks_changed, session.film_changed, session.cursor.moved):
+            signal.connect(self._show_goal)
+        self._show_goal()
         self.renew()
 
     # -- showing ----------------------------------------------------------------------
@@ -343,6 +375,11 @@ class TrackList(QWidget):
         if not self._filling and track is not None and track.id != self.session.track_id:
             self.session.track_id = track.id
             self.session.selection_changed.emit()
+
+    def _show_goal(self):
+        text = "The next word goes on " + self.session.goal_text()
+        if text != self.goal.text():
+            self.goal.setText(text)
 
     def _on_double_click(self, entry, column):
         """A double click on a word codes, like its key."""

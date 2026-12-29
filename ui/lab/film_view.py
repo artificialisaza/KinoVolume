@@ -25,6 +25,7 @@ from ui.lab.volume_drawing import EVERYTHING
 
 _REACH = 7                  # pixels from which something can be taken
 _DRAG = 4                   # pixels after which a press is a drag
+WORD = "application/x-kinovolume-word"      # a word that is dragged: its id
 _drags = count()
 
 
@@ -261,6 +262,8 @@ class FilmView(QWidget):
         found = self._handle_at(event.position())
         if found is not None:
             item, name = found
+            if item.id not in self.session.selection:
+                self.session.select(item.id)
             self._drag = ("handle", item.id, name, f"drag {next(_drags)}", item, None)
             return
         item = self.item_at(event.position())

@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from PySide6.QtCore import Qt
 
 from tests.conftest import wait
 from tests.lab.conftest import write_film
@@ -17,6 +18,17 @@ def scenes(frames, length, size=SIZE):
         left = index % length * 2
         picture[40:60, left:left + 10] = 255
     return pictures
+
+
+@pytest.fixture(autouse=True)
+def no_key_stays_held():
+    """Qt remembers the keys that came with the last simulated event, for the next test too."""
+    yield
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QWidget
+    if QApplication.instance() is not None and QApplication.keyboardModifiers():
+        QTest.mouseMove(widget := QWidget())
+        QTest.mouseClick(widget, Qt.LeftButton, Qt.NoModifier)
 
 
 @pytest.fixture(scope="session")

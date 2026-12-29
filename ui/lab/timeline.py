@@ -9,9 +9,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from PySide6.QtCore import QLineF, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy
 
+from lab import coding
 from lab.coding import is_hidden, theme_spans
 from lab.features import FEATURES
 from lab.measure import SERIES
@@ -20,7 +21,7 @@ from lab.units import seconds
 from lab.wording import number
 from ui.lab import style
 from ui.lab.canvas import veil
-from ui.lab.film_view import FilmView, zoom_time
+from ui.lab.film_view import _DRAG, WORD, FilmView, _far, zoom_time
 
 GUTTER = 108                    # for the names of the rows
 _RULER, _OVERVIEW, _ROW, _THEME, _CURVE = 20, 22, 24, 11, 44
@@ -52,6 +53,8 @@ class Timeline(FilmView):
         self.features = ["brightness", "change_brightness"]     # shown as curves
         self._rows = None
         self._curves = {}
+        self._ghost = None          # (word, span) that is being dragged over the timeline
+        self.setAcceptDrops(True)
         self._overview = None       # how the overview is being dragged, see _take_overview
         session.window_changed.connect(self._on_window)
         session.features_changed.connect(self._forget)
@@ -198,7 +201,31 @@ class Timeline(FilmView):
             if row is not None and self._row_of(item, self.rows()) is row and abs(
                     at.x() - place.x()) < nearest:
                 best, nearest = (item, name), abs(at.x() - place.x())
-        return best
+        return best or self._edge_of_section(row, place)
+
+    def _edge_of_section(self, row, place):
+        """An edge that can be taken though its section isn't chosen.
+
+        Not of a shot, because its edge is a cut that isn't moved by accident.
+        """
+        item = self.item_at(place) if row is not None and row.kind == "track" else None
+        if item is None:
+            return None
+        ends = {name: self.to_screen(frame, 0).x()
+                for name, frame in (("start", item.start), ("end", item.end))}
+        name = min(ends, key=lambda name: abs(ends[name] - place.x()))
+        if ends["end"] - ends["start"] < 4 * _EDGE or abs(ends[name] - place.x()) >= _EDGE:
+            return None
+        return item, name
+
+    def _edge_of_marks(self, place):
+        row = self.row_at(place.y())
+        if self.session.marks is None or row is None or row.kind != "ruler":
+            return None
+        away = {name: abs(self.to_screen(frame, 0).x() - place.x())
+                for name, frame in zip(("start", "end"), self.session.marks)}
+        name = min(away, key=away.get)
+        return name if away[name] < _EDGE else None
 
     @staticmethod
     def _row_of(item, rows):
@@ -206,6 +233,122 @@ class Timeline(FilmView):
         kind = "track" if track else "shots" if hasattr(item, "transition") else "ruler"
         return next((row for row in rows if row.kind == kind and (not track or row.id == track)),
                     None)
+
+    # -- marking with the mouse -------------------------------------------------------
+
+    def _press_select(self, event):
+        """Dragging over the empty part of a track marks a stretch, and so does Shift in the
+        ruler; there the ends of the marks can be taken too."""
+        place, row = event.position(), self.row_at(event.position().y())
+        edge = self._edge_of_marks(place)
+        empty = (row is not None and row.kind in ("track", "ruler")
+                 and self.item_at(place) is None and self._handle_at(place) is None)
+        if edge is not None:
+            start, end = self.session.marks
+            self._drag = ("marks", None, "", "", None, end if edge == "start" else start)
+            return
+        if empty and (row.kind == "track") != bool(event.modifiers() & Qt.ShiftModifier):
+            across, _ = self._position(event, with_cursor=False)
+            self.session.select()
+            self._move_cursor(event)
+            self._drag = ("marks", None, "", "", None, round(across))
+            return
+        super()._press_select(event)
+
+    def _move_drag(self, event):
+        if self._drag[0] != "marks":
+            super()._move_drag(event)
+            return
+        if _far(event.position(), self._pressed) < _DRAG and not self._dragging:
+            return
+        self._dragging = True
+        across, _ = self._position(event, with_cursor=False)
+        other, count = self._drag[5], self.session.source.frame_count
+        start, end = sorted((min(max(round(across), 0), count), other))
+        if end > start:
+            self.session.set_marks((start, end))
+            self.session.cursor.set(min(max(round(across), start), end - 1))
+
+    # -- words that are dropped here --------------------------------------------------
+
+    def _span_for(self, word_id, place):
+        """Where a word goes that is let go at this place: ``(start, end)`` or None."""
+        session, project = self.session, self.session.project
+        row, track = self.row_at(place.y()), project.track_of(word_id)
+        if session.source is None or track is None or row is None or place.x() < GUTTER:
+            return None
+        count = session.source.frame_count
+        frame = min(max(math.floor(self.to_film(place)[0]), 0), count - 1)
+        if session.marks and session.marks[0] <= frame < session.marks[1]:
+            return session.marks
+        if row.kind == "shots":
+            shot = session.shot_at(frame)
+            if shot is not None:
+                return shot.start, shot.end
+        before, after = 0, count
+        for item in project.in_source("annotations", session.source_id):
+            if item.track != track.id:
+                continue
+            if item.start <= frame < item.end:
+                return item.start, item.end
+            if item.end <= frame:
+                before = max(before, item.end)
+            elif item.start > frame:
+                after = min(after, item.start)
+        first, last = session.window
+        half = max(math.ceil((last - first) / 16), 4)
+        return max(before, frame - half), min(after, frame + half)
+
+    @staticmethod
+    def _word_in(event):
+        data = event.mimeData()
+        return bytes(data.data(WORD)).decode() if data.hasFormat(WORD) else ""
+
+    def dragEnterEvent(self, event):
+        if self._word_in(event):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event):
+        word = self._word_in(event)
+        span = self._span_for(word, event.position()) if word else None
+        self._ghost = (word, span) if span else None
+        self.update()
+        event.setAccepted(span is not None)
+
+    def dragLeaveEvent(self, _event):
+        self._ghost = None
+        self.update()
+
+    def dropEvent(self, event):
+        word, self._ghost = self._word_in(event), None
+        span = self._span_for(word, event.position()) if word else None
+        if span is not None:
+            session = self.session
+            made = session.attempt(coding.code_spans, session.history,
+                                   session.project.track_of(word).id,
+                                   [(session.source_id, *span)], word)
+            if made:
+                session.select(*(item.id for item in made))
+            event.acceptProposedAction()
+        self.update()
+
+    def _draw_ghost(self, painter, rows):
+        word_id, (start, end) = self._ghost
+        project = self.session.project
+        word, track = project.categories.get(word_id), project.track_of(word_id)
+        row = next((row for row in rows if row.id == track.id), None) if word else None
+        left, right = self.to_screen(start, 0).x(), self.to_screen(end, 0).x()
+        area = self.shown_area()
+        painter.fillRect(QRectF(left, area.top(), right - left, area.height()), style.MARKED)
+        if row is None:
+            return
+        box = QRectF(left, row.top + 2, max(2.0, right - left), row.height - 4)
+        painter.fillRect(box, style.color_of(word.color, 190))
+        painter.setPen(QPen(style.TEXT, 1, Qt.DashLine))
+        painter.drawRect(box)
+        painter.setFont(style.small())
+        painter.setPen(style.text_on(QColor(word.color or style.NO_COLOR)))
+        painter.drawText(box.adjusted(5, 0, -3, 0), Qt.AlignVCenter, word.name)
 
     # -- the mouse --------------------------------------------------------------------
 
@@ -273,8 +416,8 @@ class Timeline(FilmView):
             self._drag_overview(event)
             return
         super().mouseMoveEvent(event)
-        if not event.buttons() and self.session.source is not None \
-                and self._overview_edge(event.position()):
+        if not event.buttons() and self.session.source is not None and (
+                self._overview_edge(event.position()) or self._edge_of_marks(event.position())):
             self.setCursor(Qt.SizeHorCursor)
 
     def mouseReleaseEvent(self, event):
@@ -314,6 +457,8 @@ class Timeline(FilmView):
             veil(painter, self, self.session, self.shown_area())
         self._draw_marks(painter, rows)
         self._draw_chosen(painter, rows)
+        if self._ghost is not None:
+            self._draw_ghost(painter, rows)
         self._draw_cursor(painter)
         painter.restore()
         self.draw_live(painter)
@@ -506,6 +651,12 @@ class Timeline(FilmView):
             left, right = (self.to_screen(frame, 0).x() for frame in self.session.marks)
             area = self.shown_area()
             painter.fillRect(QRectF(left, 0, right - left, 3), style.TEXT)
+            for x, way in ((left, 1), (right, -1)):         # ends that can be dragged
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(style.TEXT)
+                painter.drawPolygon(QPolygonF([QPointF(x, 0), QPointF(x + 7 * way, 0),
+                                               QPointF(x, 12)]))
+            painter.setBrush(Qt.NoBrush)
             painter.fillRect(QRectF(left, area.top(), right - left, area.height()), style.MARKED)
 
     def _draw_chosen(self, painter, rows):

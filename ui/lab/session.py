@@ -17,6 +17,7 @@ from lab.history import History
 from lab.measure import summary
 from lab.model import Annotation, LabProject, Measurement, Shot, VolumeRef
 from lab.tools import Place, needs, value_of
+from lab.units import clock, seconds
 from models.video_source import VideoSource
 from processing.analysis_job import analyse
 from processing.export_job import ExportQueue
@@ -56,6 +57,7 @@ class LabSession(QObject):
         self.selection = ()         # ids, the one chosen last at the end
         self.window = (0, 1)
         self.marks = None           # (start, end) that was marked
+        self._marks_last = False    # marked after something was chosen
         self.highlight = frozenset()
         self.track_id = ""          # the track that number keys write in
         self.shown = None           # (source id, frame, picture) on screen
@@ -331,8 +333,10 @@ class LabSession(QObject):
                             + length)
 
     def set_marks(self, marks):
-        if marks != self.marks:
-            self.marks = marks
+        """Mark a stretch, or none with None."""
+        newest = marks is not None
+        if marks != self.marks or newest != self._marks_last:
+            self.marks, self._marks_last = marks, newest
             self.marks_changed.emit()
 
     def mark(self, side):
@@ -369,8 +373,9 @@ class LabSession(QObject):
     def select(self, *item_ids, go=False):
         """Choose items.  With *go* the last one's film and beginning are shown."""
         chosen = tuple(dict.fromkeys(entry for entry in item_ids if self.project.find(entry)))
-        if chosen != self.selection:
+        if chosen != self.selection or (chosen and self._marks_last):
             self.selection = chosen
+            self._marks_last = self._marks_last and not chosen
             self.selection_changed.emit()
         if go and chosen:
             self.show_item(self.project.find(chosen[-1]))
@@ -395,25 +400,60 @@ class LabSession(QObject):
     def selected(self):
         return [self.project.find(entry) for entry in self.selection]
 
+    def goal(self):
+        """What the next word goes on: ``("chosen", items)``, ``("marks", span)``, ``("shot",
+        shot)`` or None.  Of what is chosen and what is marked, the newest counts."""
+        items = [item for item in self.selected() if hasattr(item, "source")]
+        if self.marks and (self._marks_last or not items):
+            return "marks", self.marks
+        if items:
+            return "chosen", items
+        shot = self.shot_at()
+        return ("shot", shot) if shot else None
+
+    def goal_text(self):
+        """The same in words."""
+        goal = self.goal()
+        if goal is None:
+            return "nothing yet: choose a shot, or mark a stretch with I and O"
+        kind, what = goal
+        if kind == "marks":
+            start, end = what
+            fps = self.source.fps
+            return (f"the marked stretch, {clock(start, fps)[:-2]} to {clock(end, fps)[:-2]} "
+                    f"({float(seconds(end - start, fps)):.1f} s)")
+        if kind == "shot":
+            return f"shot {self._number_of(what)}, the one at the current frame"
+        kinds = {type(item) for item in what}
+        name = {Shot: "shot", Annotation: "section"}.get(
+            next(iter(kinds)) if len(kinds) == 1 else None, "item")
+        if len(what) > 1:
+            return f"{len(what)} chosen {name}s"
+        item, = what
+        if name == "shot":
+            return f"the chosen shot {self._number_of(item)}"
+        fps = self.project.sources[item.source].fps
+        return f"the chosen {name}, {clock(item.start, fps)[:-2]} to {clock(item.end, fps)[:-2]}"
+
+    def _number_of(self, shot):
+        shots = self.project.in_source("shots", shot.source)
+        return next((number for number, other in enumerate(shots, 1) if other.id == shot.id), "?")
+
     def selected_spans(self):
         """``(source, start, end)`` of what is chosen, or marked, or the shot here."""
-        items = [item for item in self.selected() if hasattr(item, "source")]
-        if items:
-            return [(item.source, item.start, item.end) for item in items]
-        if self.marks:
-            return [(self.source_id, *self.marks)]
-        shot = self.shot_at()
-        return [(shot.source, shot.start, shot.end)] if shot else []
+        kind, what = self.goal() or ("", None)
+        if kind == "marks":
+            return [(self.source_id, *what)]
+        items = what if kind == "chosen" else [what] if kind == "shot" else []
+        return [(item.source, item.start, item.end) for item in items]
 
     def selected_members(self):
         """The same as entries of a group."""
-        items = [item for item in self.selected() if hasattr(item, "source")]
-        if items:
-            return [coding.member_for(item) for item in items]
-        if self.marks:
-            return [coding.span_member(self.source_id, *self.marks)]
-        shot = self.shot_at()
-        return [coding.member_for(shot)] if shot else []
+        kind, what = self.goal() or ("", None)
+        if kind == "marks":
+            return [coding.span_member(self.source_id, *what)]
+        items = what if kind == "chosen" else [what] if kind == "shot" else []
+        return [coding.member_for(item) for item in items]
 
     def set_highlight(self, groups):
         groups = frozenset(groups)

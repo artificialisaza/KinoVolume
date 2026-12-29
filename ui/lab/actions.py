@@ -33,8 +33,8 @@ def cut_here(session):
 def code(session, category_id):
     """Give what is chosen, the marked stretch or the shot here a word."""
     track = session.project.track_of(category_id)
-    items = session.selected()
-    if items and all(isinstance(item, Annotation) and item.track == track.id for item in items):
+    kind, items = session.goal() or ("", None)
+    if kind == "chosen" and all(isinstance(item, Annotation) and item.track == track.id for item in items):
         with session.history.group("Change word"):      # not a second section over the first
             for item in items:
                 session.attempt(session.history.change, item.id, category=category_id)
