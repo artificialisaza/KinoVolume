@@ -1,6 +1,7 @@
 """Makes the pictures of the guide to the whole app, from the running app.
 
     python scripts/guide_pictures_app.py
+    KINOVOLUME_LANGUAGE=es python scripts/guide_pictures_app.py     # for the Spanish guide
 
 It uses the example film that comes with KinoVolume.  Run it again when the window looks
 different, and look at the pictures before you commit them.
@@ -17,6 +18,8 @@ import pyvista as pv
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
+
+from utils.language import tr
 
 _DANCE = (0, 199)
 _TILE = 420, 300
@@ -73,7 +76,7 @@ def tile(picture, name):
     font.setPixelSize(17)
     painter.setFont(font)
     painter.setPen(QColor("#e8e0dc"))
-    painter.drawText(QRect(0, high - 4, wide, 30), Qt.AlignCenter, name)
+    painter.drawText(QRect(0, high - 4, wide, 30), Qt.AlignCenter, tr(name))
     painter.end()
     return result
 

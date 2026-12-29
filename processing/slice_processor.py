@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image
 
 from processing.base_processor import BaseProcessor
+from utils.language import tr
 
 
 class SliceProcessor(BaseProcessor):
@@ -90,7 +91,7 @@ class SliceProcessor(BaseProcessor):
             self.progress.emit(count, total)
 
         if count == 0:
-            self.error.emit("No frames were processed.")
+            self.error.emit(tr("No frames were processed."))
             return
 
         # Trim in case fewer frames were decoded than expected.
@@ -161,7 +162,7 @@ class SliceProcessor(BaseProcessor):
             self.progress.emit(count, total)
 
         if count == 0:
-            self.error.emit("No frames were processed.")
+            self.error.emit(tr("No frames were processed."))
             return
 
         # The central frame may lie between two sampled ones

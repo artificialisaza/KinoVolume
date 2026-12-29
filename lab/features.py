@@ -17,6 +17,7 @@ import numpy as np
 from lab import LabError
 from lab.measure import LUMA
 from utils import settings as app_settings
+from utils.language import tr
 
 VERSION = 1                     # raise it when a formula below changes
 LOOK_BACK = 3                  # frames that the comparisons need before the first
@@ -27,38 +28,44 @@ _HUES = 180                     # OpenCV counts hue in steps of two degrees
 @dataclass(frozen=True)
 class Feature:
     label: str
-    unit: str
+    unit: str                   # in English, as in tables; wording.unit_name says it
     explanation: str
     compares: bool = False      # with the frame before, so it means nothing at a cut
 
 
 FEATURES = {
     "brightness": Feature(
-        "Brightness", "0 to 1", "Average brightness of the picture (BT.709)."),
+        tr("Brightness"), "0 to 1", tr("Average brightness of the picture (BT.709).")),
     "contrast": Feature(
-        "Contrast", "0 to 1", "Standard deviation of the brightness inside the picture."),
+        tr("Contrast"), "0 to 1", tr("Standard deviation of the brightness inside the "
+                                         "picture.")),
     "lightness": Feature(
-        "Lightness (L*)", "0 to 100", "Average L* in CIELAB: brightness as the eye sees it."),
+        tr("Lightness (L*)"), "0 to 100", tr("Average L* in CIELAB: brightness as the eye sees "
+                                                 "it.")),
     "green_red": Feature(
-        "Green to red (a*)", "a*", "Average a* in CIELAB: below 0 is green, above 0 red."),
+        tr("Green to red (a*)"), "a*", tr("Average a* in CIELAB: below 0 is green, above 0 red.")),
     "blue_yellow": Feature(
-        "Blue to yellow (b*)", "b*", "Average b* in CIELAB: below 0 is blue, above 0 yellow."),
+        tr("Blue to yellow (b*)"), "b*", tr("Average b* in CIELAB: below 0 is blue, above 0 "
+                                            "yellow.")),
     "colorfulness": Feature(
-        "Colourfulness", "M", "Hasler and Süsstrunk's measure: 0 is grey, above 80 very vivid."),
+        tr("Colourfulness"), "M", tr("Hasler and Süsstrunk's measure: 0 is grey, above 80 very "
+                                     "vivid.")),
     "edges": Feature(
-        "Edges", "0 to 1", "Share of the picture that is a sharp edge (Canny)."),
+        tr("Edges"), "0 to 1", tr("Share of the picture that is a sharp edge (Canny).")),
     "change_brightness": Feature(
-        "Change of brightness", "0 to 1", "Average change of each pixel since the last frame.",
+        tr("Change of brightness"), "0 to 1", tr("Average change of each pixel since the last "
+                                                     "frame."),
         True),
     "change_saturation": Feature(
-        "Change of saturation", "0 to 1", "Average change of each pixel since the last frame; "
-        "dark pixels count less.", True),
+        tr("Change of saturation"), "0 to 1", tr("Average change of each pixel since the last "
+                                                     "frame; dark pixels count less."), True),
     "change_hue": Feature(
-        "Change of hue", "0 to 1", "Average change of each pixel since the last frame; "
-        "grey and dark pixels count less, because they have no clear hue.", True),
+        tr("Change of hue"), "0 to 1", tr("Average change of each pixel since the last frame; "
+                                              "grey and dark pixels count less, because they have "
+                                              "no clear hue."), True),
     "motion": Feature(
-        "Movement", "% of width/s", "Average speed in the picture (Farnebäck's optical flow); "
-        "movement of the camera counts too.", True),
+        tr("Movement"), "% of width/s", tr("Average speed in the picture (Farnebäck's optical "
+                                               "flow); movement of the camera counts too."), True),
 }
 # For finding shots: how much changed since one, two and three frames ago, see _change
 _HELPERS = ("change_1", "change_2", "change_3")
@@ -278,8 +285,8 @@ class FeatureCache:
                                         fingerprint=source.fingerprint, **features.values)
                 os.replace(partial, path)
             except OSError as error:
-                raise LabError("The analysis can't be saved: "
-                               f"{error.strerror or error}") from None
+                raise LabError(tr("The analysis can't be saved: {value}",
+                                  value=error.strerror or error)) from None
             finally:
                 if os.path.exists(partial):
                     os.remove(partial)

@@ -19,6 +19,8 @@ from ui.lab import style
 from ui.lab.choices import Section, fill
 from ui.lab.on_volume import WordTarget
 from ui.lab.side_panel import swatch
+from ui.widgets.short_label import ShortLabel
+from utils.language import tr
 
 _NAMES = 150                    # pixels for the titles
 _EDGE = 12
@@ -66,7 +68,7 @@ class StripsCanvas(WordTarget, QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMouseTracking(True)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.setAccessibleName("Films as strips")
+        self.setAccessibleName(tr("Films as strips"))
         for signal in (session.changed, session.replaced, session.highlight_changed,
                        session.films_changed):
             signal.connect(self.renew)
@@ -510,7 +512,8 @@ class StripsCanvas(WordTarget, QWidget):
     def _draw_scale(self, painter):
         if not self.session.project.sources:
             painter.setPen(style.DIM)
-            painter.drawText(self.rect(), Qt.AlignCenter, "Add films to see them under each other")
+            painter.drawText(self.rect(), Qt.AlignCenter,
+                             tr("Add films to see them under each other"))
             return
         y = sum(self._height(entry) for entry in self._lanes) + 4.0
         painter.setPen(style.DIM)
@@ -539,13 +542,13 @@ def _parts(first, last):
 
 
 MEASURES = {
-    "count": ("How often", "How many sections of this film have it",
+    "count": (tr("How often"), tr("How many sections of this film have it"),
               lambda entry: number(entry.count)),
-    "time": ("Time together", "Seconds with it. What overlaps is counted once",
+    "time": (tr("Time together"), tr("Seconds with it. What overlaps is counted once"),
              lambda entry: with_unit(entry.time, "s")),
-    "share": ("Share of the film", "Its time through the length of the film",
+    "share": (tr("Share of the film"), tr("Its time through the length of the film"),
               lambda entry: f"{100 * entry.share:.1f} %"),
-    "mean": ("Mean length", "How long one section with it is",
+    "mean": (tr("Mean length"), tr("How long one section with it is"),
              lambda entry: "–" if entry.mean is None else with_unit(entry.mean, "s")),
 }
 
@@ -557,7 +560,7 @@ class TopicsTable(QTableWidget):
         super().__init__(parent)
         self.session, self.canvas, self.measure = session, canvas, "count"
         self._quiet = False
-        self.setAccessibleName("Topics in each film")
+        self.setAccessibleName(tr("Topics in each film"))
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.setSelectionMode(QAbstractItemView.SingleSelection)
         self.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -578,18 +581,19 @@ class TopicsTable(QTableWidget):
         project = self.session.project
         films, found = list(project.sources.values()), self.canvas.topics
         self.setColumnCount(1 + len(films))
-        self.setHorizontalHeaderLabels(["Topic", *(source.title for source in films)])
+        self.setHorizontalHeaderLabels([tr("Topic"), *(source.title for source in films)])
         self.setRowCount(len(found))
         _, about, words = MEASURES[self.measure]
         for row, topic in enumerate(found):
             name = QTableWidgetItem(swatch(topic.color), topic.name)
-            name.setToolTip(f"{topic.name}: choose the row to see only this topic")
+            name.setToolTip(tr("{name}: choose the row to see only this topic", name=topic.name))
             self.setItem(row, 0, name)
             for column, source in enumerate(films, 1):
                 totals = topics.totals(project, topic, source.id)
                 entry = QTableWidgetItem(words(totals) if totals.count else "–")
                 entry.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                entry.setToolTip(f"{topic.name} in {source.title}\n{about}")
+                entry.setToolTip(tr("{name} in {title}", name=topic.name,
+                                    title=source.title) + f"\n{about}")
                 self.setItem(row, column, entry)
         header = self.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
@@ -621,20 +625,24 @@ class StripsView(QWidget):
         self.session = session
         self.canvas = StripsCanvas(session)
         self.canvas.opened.connect(self.opened)
-        self.what = self._box((), "Topics to show",
-                              "What the coloured lines are. By name: groups, words and labels "
-                              "that are written alike are one topic")
-        self.what.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.what.setMinimumContentsLength(12)
-        self.how = self._box((("In order", topics.IN_ORDER), ("Every one", topics.EVERY),
-                              ("Not", _NO_BANDS)), "Connect the films",
-                             "In order: the first section with the first in the next film, the "
-                             "second with the second.\nEvery one: each with all in the next film")
-        self.scale = self._box((("Seconds", False), ("% of film", True)), "Scale of the strips",
-                               "Seconds: a second is equally long in all films.\n"
-                               "% of film: all films are equally long")
+        self.what = self._box((), tr("Topics to show"),
+                              tr("What the coloured lines are. By name: groups, words and labels "
+                                 "that are written alike are one topic"))
+        self.what.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self.how = self._box(((tr("In order"), topics.IN_ORDER), (tr("Every one"), topics.EVERY),
+                              (tr("Not"), _NO_BANDS)), tr("Connect the films"),
+                             tr("In order: the first section with the first in the next film, "
+                                "the second with the second.\n"
+                                "Every one: each with all in the next film"))
+        self.scale = self._box(((tr("Seconds"), False), (tr("% of film"), True)),
+                               tr("Scale of the strips"),
+                               tr("Seconds: a second is equally long in all films.\n"
+                                  "% of film: all films are equally long"))
         self.measure = self._box([(entry[0], name) for name, entry in MEASURES.items()],
-                                 "Measure in the table", "What the numbers in the table are")
+                                 tr("Measure in the table"),
+                                 tr("What the numbers in the table are"))
+        for box in (self.what, self.how, self.scale):
+            box.setMinimumWidth(90)             # the lists give way first in a narrow window
         self.table = TopicsTable(session, self.canvas)
         self.what.activated.connect(lambda _: self.canvas.show_key(self.what.currentData()))
         self.how.currentIndexChanged.connect(
@@ -643,17 +651,17 @@ class StripsView(QWidget):
         self.measure.currentIndexChanged.connect(
             lambda _: self.table.show_measure(self.measure.currentData()))
         self.all = QToolButton()
-        self.all.setText("All topics")
-        self.all.setToolTip("End the focus on one topic")
+        self.all.setText(tr("All topics"))
+        self.all.setToolTip(tr("End the focus on one topic"))
         self.all.clicked.connect(lambda: self.canvas.look_at(""))
         self.chart = QToolButton()
-        self.chart.setText("Make a chart…")
-        self.chart.setToolTip("Draw what is on this page as a chart, to style and save")
+        self.chart.setText(tr("Make a chart…"))
+        self.chart.setToolTip(tr("Draw what is on this page as a chart, to style and save"))
         self.chart.setPopupMode(QToolButton.InstantPopup)
         menu = QMenu(self.chart)
-        for text, kind in (("The films with their connections", "connected"),
-                           ("The numbers of the table as bars", "amounts"),
-                           ("Lengths of the sections, film beside film", "values")):
+        for text, kind in ((tr("The films with their connections"), "connected"),
+                           (tr("The numbers of the table as bars"), "amounts"),
+                           (tr("Lengths of the sections, film beside film"), "values")):
             menu.addAction(text, lambda kind=kind: self.make_chart(kind))
         self.chart.setMenu(menu)
         self.canvas.focused.connect(self._show_state)
@@ -664,28 +672,28 @@ class StripsView(QWidget):
         for line in (bar, below):
             line.setSpacing(6)
         self.lined = QToolButton()
-        self.lined.setText("Line up")
+        self.lined.setText(tr("Line up"))
         self.lined.setCheckable(True)
-        self.lined.setToolTip("Every film begins, on the common scale, with its first section of "
-                              "the topic in focus.\nWithout a focus: with its first section")
+        self.lined.setToolTip(tr("Every film begins, on the common scale, with its first section "
+                                 "of the topic in focus.\n"
+                                 "Without a focus: with its first section"))
         self.lined.toggled.connect(self.canvas.line_up)
         self.near, self.whole = QToolButton(), QToolButton()
-        self.near.setText("Zoom to it")
-        self.near.setToolTip("So near that the sections of the topic fill the width.\n"
-                             "⌘ and scrolling zooms, scrolling sideways moves")
+        self.near.setText(tr("Zoom to it"))
+        self.near.setToolTip(tr("So near that the sections of the topic fill the width.\n"
+                                "⌘ and scrolling zooms, scrolling sideways moves"))
         self.near.clicked.connect(self.canvas.show_topic)
-        self.whole.setText("Whole films")
-        self.whole.setToolTip("Zoom out again")
+        self.whole.setText(tr("Whole films", sense="zoom out"))
+        self.whole.setToolTip(tr("Zoom out again"))
         self.whole.clicked.connect(self.canvas.show_all)
         self.canvas.moved.connect(self._show_state)
-        for widget in (QLabel("Show"), self.what, QLabel("Connect"), self.how, self.scale,
+        for widget in (QLabel(tr("Show")), self.what, QLabel(tr("Connect")), self.how, self.scale,
                        self.lined, self.near, self.whole):
             bar.addWidget(widget)
         bar.addStretch(1)
-        self.words = QLabel()
+        self.words = ShortLabel()
         self.words.setStyleSheet("color: #999999")
-        self.words.setMinimumWidth(1)
-        for widget in (QLabel("Table"), self.measure, self.chart, self.all):
+        for widget in (QLabel(tr("Table")), self.measure, self.chart, self.all):
             below.addWidget(widget)
         below.addWidget(self.words, 1)
         area = QScrollArea()
@@ -727,11 +735,11 @@ class StripsView(QWidget):
     def _fill(self):
         project = self.session.project
         used = {item.track for item in project.annotations.values() if item.category}
-        fill(self.what, [("All, by name", topics.NAMES),
-                         ("Groups", topics.GROUPS),
-                         *((f"Track: {track.name}", track.id)
+        fill(self.what, [(tr("All, by name"), topics.NAMES),
+                         (tr("Groups"), topics.GROUPS),
+                         *((tr("Track: {name}", name=track.name), track.id)
                            for track in project.tracks.values() if track.id in used),
-                         ("Labels only", topics.LABELS)])
+                         (tr("Labels only"), topics.LABELS)])
         if self.what.currentData() != self.canvas.key:
             self.canvas.show_key(self.what.currentData())
 
@@ -744,11 +752,11 @@ class StripsView(QWidget):
         topic = next((entry for entry in canvas.topics if entry.id == canvas.focus), None)
         common = sum(len(entry.sources()) > 1 for entry in canvas.topics)
         self.words.setText(
-            f"“{topic.name}” is in {len(topic.sources())} of "
-            f"{len(self.session.project.sources)} films" if topic is not None else
-            "Give sections words, labels or a group to compare them here" if not canvas.topics
-            else f"{common} of {len(canvas.topics)} topics are in more than one film. "
-            "Click one to see it alone, double-click to open it")
+            tr("“{name}” is in {len} of {sources} films", name=topic.name, len=len(topic.sources()),
+               sources=len(self.session.project.sources)) if topic is not None else
+            tr("Give sections words, labels or a group to compare them here") if not canvas.topics
+            else tr("{common} of {topics} topics are in more than one film. Click one to see it "
+                    "alone, double-click to open it", common=common, topics=len(canvas.topics)))
         self.words.setToolTip(self.words.text())
 
     def make_chart(self, kind):

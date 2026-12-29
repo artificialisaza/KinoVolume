@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from lab import tables, topics
 from lab.features import FEATURES
 from lab.model import Chart
+from lab.wording import unit_name
+from utils.language import tr
 
 VERSION = 1                     # of the spec; raise it when an old one would be read wrongly
 GROUPS = "groups"               # instead of a track: the groups themselves
@@ -21,23 +23,23 @@ _POINTS = 2000                  # values along a curve; more can't be seen
 SIZES = {                       # width and height in inches, size of the letters in points
     "column": (3.35, 2.6, 7), "wide": (6.9, 3.9, 8), "slide": (13.33, 7.5, 17),
     "poster": (23.4, 16.5, 30)}
-SIZE_NAMES = {"column": "One column (85 mm)", "wide": "Two columns (175 mm)",
-              "slide": "Slide (16:9)", "poster": "Poster (A2)", "own": "Own size"}
-LOOKS = {"color": "Colour", "grey": "Greyscale", "dark": "Dark"}
+SIZE_NAMES = {"column": tr("One column (85 mm)"), "wide": tr("Two columns (175 mm)"),
+              "slide": tr("Slide (16:9)"), "poster": tr("Poster (A2)"), "own": tr("Own size")}
+LOOKS = {"color": tr("Colour"), "grey": tr("Greyscale"), "dark": tr("Dark")}
 PALETTES = {                    # beside that of the look, which is safe for colour-blind readers
-    "bright": ("Bright", ("#4477aa", "#ee6677", "#228833", "#ccbb44", "#66ccee", "#aa3377",
+    "bright": (tr("Bright"), ("#4477aa", "#ee6677", "#228833", "#ccbb44", "#66ccee", "#aa3377",
                           "#bbbbbb", "#222255")),
-    "soft": ("Soft", ("#88ccee", "#cc6677", "#ddcc77", "#117733", "#332288", "#aa4499",
+    "soft": (tr("Soft"), ("#88ccee", "#cc6677", "#ddcc77", "#117733", "#332288", "#aa4499",
                       "#44aa99", "#999933")),
-    "warm": ("Warm", ("#7a0403", "#c22f22", "#e8623a", "#f39c5b", "#f7c98b", "#8c5a3c",
+    "warm": (tr("Warm"), ("#7a0403", "#c22f22", "#e8623a", "#f39c5b", "#f7c98b", "#8c5a3c",
                       "#5c3a2e", "#b98b73")),
-    "cold": ("Cold", ("#08306b", "#1f6aa5", "#4a9bc7", "#8cc3dd", "#2a7f62", "#66b38f",
+    "cold": (tr("Cold"), ("#08306b", "#1f6aa5", "#4a9bc7", "#8cc3dd", "#2a7f62", "#66b38f",
                       "#5a5f8c", "#9aa0c7")),
     "reds": ("KinoVolume", ("#c05050", "#4a4a4a", "#e09a6a", "#8a8a8a", "#7a2c2c", "#d9b8a0",
                             "#2c5a6a", "#a8a8a8")),
 }
-LEGENDS = {"auto": "Where there is room", "right": "At the right", "below": "Below",
-           "none": "None"}
+LEGENDS = {"auto": tr("Where there is room"), "right": tr("At the right"), "below": tr("Below"),
+           "none": tr("None")}
 LETTERS, LINES = (0.6, 2.5), (0.4, 4.0)     # the least and the most, as factors
 CENTIMETRES = (4.0, 120.0)
 CLEAR = "none"                  # a ground that lets through what is behind
@@ -63,91 +65,99 @@ class Kind:
     needs: tuple                # tables, see tables_for
 
 
-_LOG = Option("log", "Logarithmic", False)
-_OF_GROUPS = Option("groups", "Mark the groups", True)
-_COMPARE = Option("of", "Lines for", "films", (("films", "Films"),
-                                               ("groups", "Sections of groups")))
-_TOPICS = Option("of", "What", topics.NAMES, "topics")
+_LOG = Option("log", tr("Logarithmic"), False)
+_OF_GROUPS = Option("groups", tr("Mark the groups"), True)
+_COMPARE = Option("of", tr("Lines for"), "films", (("films", tr("Films")),
+                                               ("groups", tr("Sections of groups"))))
+_TOPICS = Option("of", tr("What"), topics.NAMES, "topics")
 
 KINDS = {
     "shot_lengths": Kind(
-        "Shot lengths over time", "Does the film speed up?",
-        (Option("x", "Along", "time", (("time", "Time"), ("number", "Number of the shot"))),
-         Option("window", "Average of", 9, ((0, "No average"), *(
-             (n, f"{n} shots") for n in (3, 5, 9, 15, 31, 61)))),
-         Option("degree", "Trend", 3, ((0, "No trend"), (1, "Straight"), (2, "One bend"),
-                                       (3, "Two bends"), (6, "Up to five bends"))),
+        tr("Shot lengths over time"), tr("Does the film speed up?"),
+        (Option("x", tr("Along"), "time",
+                (("time", tr("Time")), ("number", tr("Number of the shot")))),
+         Option("window", tr("Average of"), 9, ((0, tr("No average")), *(
+             (n, tr("{n} shots", n=n)) for n in (3, 5, 9, 15, 31, 61)))),
+         Option("degree", tr("Trend"), 3, ((0, tr("No trend")), (1, tr("Straight")),
+                                           (2, tr("One bend")),
+                                       (3, tr("Two bends")), (6, tr("Up to five bends")))),
          _LOG, _OF_GROUPS), ("shots", "themes")),
     "lengths": Kind(
-        "How long shots are", "Is the editing regular or varied?",
-        (Option("bins", "Bars", 0, ((0, "Automatic"), *((n, str(n)) for n in (10, 20, 40)))),
+        tr("How long shots are"), tr("Is the editing regular or varied?"),
+        (Option("bins", tr("Bars"), 0,
+                ((0, tr("Automatic")), *((n, str(n)) for n in (10, 20, 40)))),
          _LOG), ("shots", "themes")),
     "groups": Kind(
-        "Groups compared", "How do two sections differ?",
-        (Option("y", "Measure", "duration_s", "measure"),
-         Option("of", "Dots are", "shots", (("shots", "Shots inside"),
-                                            ("sections", "The sections themselves"))),
+        tr("Groups compared"), tr("How do two sections differ?"),
+        (Option("y", tr("Measure"), "duration_s", "measure"),
+         Option("of", tr("Dots are"), "shots", (("shots", tr("Shots inside")),
+                                            ("sections", tr("The sections themselves")))),
          _LOG), ("shots", "themes")),
     "feature": Kind(
-        "Measure over time", "Where do brightness, colour or movement change?",
-        (Option("feature", "Measure", "brightness", "feature"),
-         Option("bands", "Show the shots", True), _OF_GROUPS),
+        tr("Measure over time"), tr("Where do brightness, colour or movement change?"),
+        (Option("feature", tr("Measure"), "brightness", "feature"),
+         Option("bands", tr("Show the shots"), True), _OF_GROUPS),
         ("shots", "themes", "timeseries")),
     "ribbon": Kind(
-        "Colour ribbon", "What is the palette through time?",
-        (Option("by", "One colour for", "time", (("time", "Each moment"), ("shot", "Each shot"))),),
+        tr("Colour ribbon"), tr("What is the palette through time?"),
+        (Option("by", tr("One colour for"), "time", (
+            ("time", tr("Each moment")), ("shot", tr("Each shot")))),),
         ("shots", "themes", "timeseries")),
     "categories": Kind(
-        "Words over time, and their totals", "How much screen time does each word have?",
-        (Option("track", "Track", "", "track"),), ("observations", "themes", "codebook")),
+        tr("Words over time, and their totals"), tr("How much screen time does each word have?"),
+        (Option("track", tr("Track"), "", "track"),), ("observations", "themes", "codebook")),
     "together": Kind(
-        "Words that occur together", "Which words occur at the same time?",
-        (Option("value", "Numbers are", "percent", (("percent", "% of the word in the row"),
-                                                    ("seconds", "Seconds"))),),
+        tr("Words that occur together"), tr("Which words occur at the same time?"),
+        (Option("value", tr("Numbers are"), "percent", (("percent", tr("% of the word in the row")),
+                                                    ("seconds", tr("Seconds")))),),
         ("observations", "themes", "codebook")),
     "scatter": Kind(
-        "Two measures against each other", "Is shot length related to movement?",
-        (Option("unit", "Dots are", "shot", "track or shots"),
-         Option("x", "Across", "duration_s", "measure"),
-         Option("y", "Up", "motion", "measure"),
-         Option("log", "Logarithmic across", False)), ("shots", "themes", "matrix")),
+        tr("Two measures against each other"), tr("Is shot length related to movement?"),
+        (Option("unit", tr("Dots are"), "shot", "track or shots"),
+         Option("x", tr("Across"), "duration_s", "measure"),
+         Option("y", tr("Up"), "motion", "measure"),
+         Option("log", tr("Logarithmic across"), False)), ("shots", "themes", "matrix")),
     "rhythm": Kind(
-        "Rhythm of films of any length", "How do films of different length compare?",
-        (_COMPARE, Option("parts", "Equal parts", 20, tuple((n, str(n)) for n in (4, 10, 20, 50))),
-         Option("relative", "Relative to the own average", False)), ("shots", "themes")),
+        tr("Rhythm of films of any length"), tr("How do films of different length compare?"),
+        (_COMPARE, Option("parts", tr("Equal parts"), 20,
+                          tuple((n, str(n)) for n in (4, 10, 20, 50))),
+         Option("relative", tr("Relative to the own average"), False)), ("shots", "themes")),
 }
 KINDS |= {
     "amounts": Kind(
-        "Bars of words, labels and groups", "How much is there of each word, in each film?",
+        tr("Bars of words, labels and groups"), tr("How much is there of each word, in each film?"),
         (_TOPICS,
-         Option("measure", "Measure", "count", (
-             ("count", "How often"), ("rate", "How often per minute"),
-             ("time", "Time together"), ("share", "Share of the film"),
-             ("mean", "Mean length"))),
-         Option("bars", "Bars", "films", (
-             ("films", "One for each film"), ("all", "All films in one"),
-             ("topics", "Film by film, a bar for each word"),
-             ("stacked", "Film by film, words on each other"),
-             ("filled", "Film by film, words as parts of 100 %"))),
-         Option("order", "Order", "project", (
-             ("project", "As in the project"), ("most", "The largest first"),
-             ("least", "The smallest first"), ("name", "By name"))),
-         Option("most", "Words", 0, ((0, "All"), *((n, f"The first {n}")
+         Option("measure", tr("Measure"), "count", (
+             ("count", tr("How often")), ("rate", tr("How often per minute")),
+             ("time", tr("Time together")), ("share", tr("Share of the film")),
+             ("mean", tr("Mean length")))),
+         Option("bars", tr("Bars"), "films", (
+             ("films", tr("One for each film")), ("all", tr("All films in one")),
+             ("topics", tr("Film by film, a bar for each word")),
+             ("stacked", tr("Film by film, words on each other")),
+             ("filled", tr("Film by film, words as parts of 100 %")))),
+         Option("order", tr("Order"), "project", (
+             ("project", tr("As in the project")), ("most", tr("The largest first")),
+             ("least", tr("The smallest first")), ("name", tr("By name")))),
+         Option("most", tr("Words"), 0, ((0, tr("All")), *((n, tr("The first {n}", n=n))
                                                     for n in (3, 5, 8, 12, 20)))),
-         Option("upright", "Upright bars", False), Option("numbers", "Numbers on them", True)),
+         Option("upright", tr("Upright bars"), False), Option("numbers", tr("Numbers on them"),
+                                                              True)),
         ("topics", "themes")),
     "connected": Kind(
-        "The same words, connected", "Where does each film have it?",
+        tr("The same words, connected"), tr("Where does each film have it?"),
         (_TOPICS,
-         Option("how", "Connect", topics.IN_ORDER, (
-             (topics.IN_ORDER, "In order"), (topics.EVERY, "Every one"), ("none", "Not"))),
-         Option("scale", "Scale", "time", (("time", "Seconds"), ("percent", "% of the film"))),
-         Option("near", "Only the part with sections", False),
-         Option("words", "Names in the sections", False)), ("topics", "themes")),
+         Option("how", tr("Connect"), topics.IN_ORDER, (
+             (topics.IN_ORDER, tr("In order")), (topics.EVERY, tr("Every one")), ("none",
+                                                                                  tr("Not")))),
+         Option("scale", tr("Scale"), "time", (("time", tr("Seconds")),
+                                               ("percent", tr("% of the film")))),
+         Option("near", tr("Only the part with sections"), False),
+         Option("words", tr("Names in the sections"), False)), ("topics", "themes")),
     "values": Kind(
-        "A measure of the same word in several films",
-        "Are the close-ups of one film longer, darker or calmer?",
-        (_TOPICS, Option("y", "Measure", "duration_s", "length or feature"), _LOG),
+        tr("A measure of the same word in several films"),
+        tr("Are the close-ups of one film longer, darker or calmer?"),
+        (_TOPICS, Option("y", tr("Measure"), "duration_s", "length or feature"), _LOG),
         ("topics", "themes")),
 }
 # How a chart looks.  A style can be given to other charts
@@ -241,7 +251,8 @@ def style_of(spec):
 def title_of(chart):
     """What a :class:`~lab.model.Chart` is called in lists."""
     kind = KINDS.get(chart.spec.get("kind"))
-    return chart.label or str(chart.spec.get("title") or "") or (kind.title if kind else "Chart")
+    return chart.label or str(chart.spec.get("title") or "") or (
+        kind.title if kind else tr("Chart"))
 
 
 def new_chart(spec, label=""):
@@ -292,8 +303,10 @@ def measures(project, features=None):
 
 def measure_title(name):
     if name == "duration_s":
-        return "Length (s)"
+        return tr("Length (s)")
     if name in FEATURES:
         feature = FEATURES[name]
-        return f"{feature.label} ({feature.unit})"
-    return f"{name.replace('theme=', 'Group: ', 1)} (share, 0 to 1)"
+        return f"{feature.label} ({unit_name(feature.unit)})"
+    if name.startswith("theme="):
+        name = tr("Group: {name}", name=name[len("theme="):])
+    return tr("{name} (share, 0 to 1)", name=name)

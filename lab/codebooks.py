@@ -6,6 +6,7 @@ import os
 from lab import LabError
 from lab.coding import PALETTE
 from lab.model import Category, Track
+from utils.language import tr
 
 FORMAT = "kinovolume-codebook"
 VERSION = 1
@@ -13,18 +14,18 @@ SUFFIX = ".kvcodebook"
 
 # (track, how it is meant, ((word, key, description), ...)).  Every word can be changed.
 STARTER = (
-    ("Shot scale", "How much of the person or place the picture shows", (
-        ("Close-up", "1", "A face or one object fills the picture"),
-        ("Medium", "2", "A person from about the waist up"),
-        ("Long", "3", "The whole person with the surroundings"),
-        ("Extreme long", "4", "The place; people are small or absent"),
-        ("Extreme close-up", "5", "A part of a face or object"))),
-    ("Camera movement", "What the camera does during the section", (
-        ("Still", "1", "The camera doesn't move"),
-        ("Pan or tilt", "2", "It turns on the spot"),
-        ("Travelling", "3", "It moves through the place"),
-        ("Zoom", "4", "Only the lens changes"),
-        ("Handheld", "5", "It moves with the person who carries it"))),
+    (tr("Shot scale"), tr("How much of the person or place the picture shows"), (
+        (tr("Close-up"), "1", tr("A face or one object fills the picture")),
+        (tr("Medium", sense="shot"), "2", tr("A person from about the waist up")),
+        (tr("Long"), "3", tr("The whole person with the surroundings")),
+        (tr("Extreme long"), "4", tr("The place; people are small or absent")),
+        (tr("Extreme close-up"), "5", tr("A part of a face or object")))),
+    (tr("Camera movement"), tr("What the camera does during the section"), (
+        (tr("Still"), "1", tr("The camera doesn't move")),
+        (tr("Pan or tilt"), "2", tr("It turns on the spot")),
+        (tr("Travelling"), "3", tr("It moves through the place")),
+        (tr("Zoom"), "4", tr("Only the lens changes")),
+        (tr("Handheld"), "5", tr("It moves with the person who carries it")))),
 )
 
 
@@ -51,14 +52,15 @@ def to_document(project, track_ids=None):
 def save(project, path, track_ids=None):
     document = to_document(project, track_ids)
     if not document["tracks"]:
-        raise LabError("There is no track to save yet")
+        raise LabError(tr("There is no track to save yet"))
     partial = path + ".partial"
     try:
         with open(partial, "w", encoding="utf-8") as file:
             json.dump(document, file, ensure_ascii=False, indent=1)
         os.replace(partial, path)
     except OSError as error:
-        raise LabError(f"The codebook can't be saved: {error.strerror or error}") from None
+        raise LabError(tr("The codebook can't be saved: {value}",
+                          value=error.strerror or error)) from None
     finally:
         if os.path.exists(partial):
             os.remove(partial)
@@ -69,13 +71,14 @@ def load(path):
         with open(path, encoding="utf-8") as file:
             document = json.load(file)
     except OSError as error:
-        raise LabError(f"The codebook can't be opened: {error.strerror or error}") from None
+        raise LabError(tr("The codebook can't be opened: {value}",
+                          value=error.strerror or error)) from None
     except ValueError:
         document = None
     if not isinstance(document, dict) or document.get("format") != FORMAT:
-        raise LabError("This isn't a KinoVolume codebook")
+        raise LabError(tr("This isn't a KinoVolume codebook"))
     if document.get("version") != VERSION:
-        raise LabError("This codebook was saved by a newer KinoVolume")
+        raise LabError(tr("This codebook was saved by a newer KinoVolume"))
     return document
 
 
@@ -88,7 +91,7 @@ def add(history, document):
     result = []
     project = history.project
     try:
-        with history.group("Add codebook"):
+        with history.group(tr("Add codebook")):
             for entry in document["tracks"]:
                 known = next((track for track in project.tracks.values()
                               if track.name == entry["name"]), None)
@@ -100,7 +103,7 @@ def add(history, document):
                     _add_words(history, known, entry.get("categories", ()))
                 result.append(project.tracks[known.id])
     except (KeyError, TypeError, AttributeError) as error:
-        raise LabError(f"The codebook is incomplete ({error})") from None
+        raise LabError(tr("The codebook is incomplete ({error})", error=error)) from None
     return result
 
 

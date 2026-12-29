@@ -1,5 +1,6 @@
 """The guide says what is true, and it can be reached and used."""
 
+import json
 import os
 import re
 
@@ -9,7 +10,6 @@ from PySide6.QtGui import QImage
 
 from lab import charts, methods
 from tests.lab_ui.test_workspace import make                       # noqa: F401 (a fixture)
-from ui import guide_window
 from ui.guide_window import GuideWindow, folder, slug
 from ui.lab.keys import HELP
 
@@ -17,11 +17,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 GUIDES = ("lab", "app")
+OTHER_LANGUAGES = ("es",)
 
 
-def guide_text(name="lab"):
-    with open(os.path.join(folder("en"), f"{name}.md"), encoding="utf-8") as file:
+def guide_text(name="lab", language="en"):
+    with open(os.path.join(ROOT, "resources", "guide", language, f"{name}.md"),
+              encoding="utf-8") as file:
         return file.read()
+
+
+def names_in(text):
+    """What stands in “ ”. A name may go on in the next line."""
+    return {name.rstrip(".,") for name in re.findall(r"“([^”]+)”", " ".join(text.split()))}
 
 
 def code():
@@ -38,12 +45,38 @@ def code():
 
 @pytest.mark.parametrize("guide", GUIDES)
 def test_every_name_in_the_guide_is_in_the_app(guide):
-    text = " ".join(guide_text(guide).split())      # a name may go on in the next line
-    names = {name.rstrip(".,") for name in re.findall(r"“([^”]+)”", text)}
+    names = names_in(guide_text(guide))
     assert len(names) > 40
     source = code()
     missing = {name for name in names if f'"{name.casefold()}' not in source}
     assert not missing
+
+
+@pytest.mark.parametrize("language", OTHER_LANGUAGES)
+@pytest.mark.parametrize("guide", GUIDES)
+def test_every_name_in_a_translated_guide_is_shown_like_that(guide, language):
+    with open(os.path.join(ROOT, "resources", "language", f"{language}.json"),
+              encoding="utf-8") as file:
+        words = json.load(file)
+    shown = "\n".join(words.values()).casefold().split("\n")
+    shown += [key.casefold() for key, word in words.items() if key == word]
+    names = names_in(guide_text(guide, language))
+    assert len(names) > 40
+    same_everywhere = {"captures", "?"}
+    missing = {name for name in names if name.casefold() not in same_everywhere
+               and not any(text.startswith(name.casefold()) for text in shown)}
+    assert not missing
+
+
+@pytest.mark.parametrize("language", OTHER_LANGUAGES)
+@pytest.mark.parametrize("guide", GUIDES)
+def test_a_translated_guide_has_the_same_parts(guide, language):
+    here, there = guide_text(guide), guide_text(guide, language)
+    assert re.findall(r"^#+", here, re.M) == re.findall(r"^#+", there, re.M)
+    assert re.findall(r"`([^`]+)`", here) and set(re.findall(r"`(.)`", here)) == set(
+        re.findall(r"`(.)`", there))
+    pictures = r"([\w-]+\.png)"
+    assert re.findall(pictures, here) == re.findall(pictures, there)
 
 
 def test_every_key_in_the_guide_is_a_key_of_the_lab():
@@ -61,9 +94,10 @@ def test_every_key_in_the_other_guide_is_a_key():
     assert not {key for key in keys if f'"{key.casefold()}"' not in source}
 
 
+@pytest.mark.parametrize("language", ("en", *OTHER_LANGUAGES))
 @pytest.mark.parametrize("guide", GUIDES)
-def test_the_links_and_pictures_of_the_guide_are_there(qapp, guide):
-    text = guide_text(guide)
+def test_the_links_and_pictures_of_the_guide_are_there(qapp, guide, language):
+    text = guide_text(guide, language)
     titles = {slug(title) for title in re.findall(r"^#+ (.+)$", text, re.M)}
     for link in re.findall(r"\]\(([^)]+)\)", text):
         if link.startswith("#show-"):
@@ -74,7 +108,7 @@ def test_the_links_and_pictures_of_the_guide_are_there(qapp, guide):
         elif link.endswith(".md"):
             assert link[:-3] in GUIDES
         else:
-            picture = QImage(os.path.join(folder("en"), link))
+            picture = QImage(os.path.join(ROOT, "resources", "guide", language, link))
             assert not picture.isNull(), link
 
 
@@ -146,4 +180,3 @@ def test_the_guide_names_charts_as_they_are(kind):
 def test_the_built_app_has_the_guide():
     with open(os.path.join(ROOT, "macos.spec"), encoding="utf-8") as file:
         assert "resources/guide" in file.read()
-    assert guide_window.LANGUAGE == "en"

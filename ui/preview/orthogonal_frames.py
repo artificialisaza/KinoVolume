@@ -17,6 +17,7 @@ from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
 from ui.preview.known_cuts import CutLoader
 from utils.find_video import find_video
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,8 @@ class OrthogonalFrames(QObject):
         self._use_video(path)
         if path is None:
             self._strip.set_available(
-                sorted(self._saved), f"{note}. Only frames saved with the result can be shown.")
+                sorted(self._saved), tr("{note}. Only frames saved with the result can be shown.",
+                                        note=note))
         else:
             self._strip.set_available(None, note)
         self._strip.track.set_frames(result.get("shown_frames", self._saved))

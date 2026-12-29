@@ -25,6 +25,7 @@ from processing.export_job import ExportQueue
 from processing.region_job import measure_region
 from ui.lab.cursor import LabCursor
 from ui.preview.known_cuts import KnownCuts
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ class LabSession(QObject):
         self.path = path
         self.history.mark_saved()
         self.saved_changed.emit()
-        self.message.emit(f"Saved {os.path.basename(path)}")
+        self.message.emit(tr("Saved {basename}", basename=os.path.basename(path)))
         return True
 
     def has_changes(self):
@@ -150,7 +151,7 @@ class LabSession(QObject):
             return self.project.title
         if self.path:
             return os.path.splitext(os.path.basename(self.path))[0]
-        return "Untitled project"
+        return tr("Untitled project")
 
     def _autosave_now(self):
         if self.has_changes():
@@ -171,11 +172,11 @@ class LabSession(QObject):
 
     def undo(self):
         text = self.history.undo()
-        self.message.emit(f"Undone: {text}" if text else "Nothing to undo")
+        self.message.emit(tr("Undone: {words}", words=text) if text else tr("Nothing to undo"))
 
     def redo(self):
         text = self.history.redo()
-        self.message.emit(f"Done again: {text}" if text else "Nothing to redo")
+        self.message.emit(tr("Done again: {words}", words=text) if text else tr("Nothing to redo"))
 
     def _on_history(self):
         self._autosave.changed()
@@ -223,7 +224,7 @@ class LabSession(QObject):
                       if other.fingerprint == source.fingerprint), None)
         if known is None:
             self._paths[source.id] = path
-            self.history.add(source, text="Add film")
+            self.history.add(source, text=tr("Add film"))
             known = source
         self._paths[known.id] = path
         self.films_changed.emit()
@@ -248,16 +249,16 @@ class LabSession(QObject):
                 return volume
         volume = self.attempt(VolumeRef, source=source_id, **values)
         if volume is not None:
-            self.attempt(self.history.add, volume, text="Add volume")
+            self.attempt(self.history.add, volume, text=tr("Add volume"))
         return volume
 
     def result_moved(self, old, new):
         """Volumes keep knowing where their pictures are."""
         ids = [volume.id for volume in self.project.volumes.values()
                if volume.result_folder == old]
-        with self.history.group("Rename result"):
+        with self.history.group(tr("Rename result")):
             for volume_id in ids:
-                self.history.change(volume_id, "Rename result", result_folder=new)
+                self.history.change(volume_id, tr("Rename result"), result_folder=new)
 
     def show_film(self, source_id):
         if source_id == self.source_id and source_id:
@@ -330,7 +331,7 @@ class LabSession(QObject):
             if not start <= self.cursor.frame < end:
                 self.cursor.set(start)
         else:
-            self.message.emit("Show a part of the film first: mark it, choose a shot or zoom")
+            self.message.emit(tr("Show a part of the film first: mark it, choose a shot or zoom"))
 
     def go_to(self, frame, x=None, y=None):
         """Move the crosshair and bring it into the stretch that is shown."""
@@ -453,25 +454,29 @@ class LabSession(QObject):
         """The same in words."""
         goal = self.goal()
         if goal is None:
-            return "nothing yet: choose a shot, or mark a stretch with I and O"
+            return tr("nothing yet: choose a shot, or mark a stretch with I and O")
         kind, what = goal
         if kind == "marks":
             start, end = what
             fps = self.source.fps
-            return (f"the marked stretch, {clock(start, fps)[:-2]} to {clock(end, fps)[:-2]} "
-                    f"({float(seconds(end - start, fps)):.1f} s)")
+            return (tr("the marked stretch, {value} to {value2} ({float:.1f} s)",
+                       value=clock(start, fps)[:-2], value2=clock(end, fps)[:-2],
+                       float=float(seconds(end - start, fps))))
         if kind == "shot":
-            return f"shot {self._number_of(what)}, the one at the current frame"
+            return tr("shot {number_of}, the one at the current frame",
+                      number_of=self._number_of(what))
         kinds = {type(item) for item in what}
-        name = {Shot: "shot", Annotation: "section"}.get(
-            next(iter(kinds)) if len(kinds) == 1 else None, "item")
+        kind = next(iter(kinds)) if len(kinds) == 1 else None
         if len(what) > 1:
-            return f"{len(what)} chosen {name}s"
+            return tr({Shot: "{n} chosen shots", Annotation: "{n} chosen sections"}.get(
+                kind, "{n} chosen items"), n=len(what))
         item, = what
-        if name == "shot":
-            return f"the chosen shot {self._number_of(item)}"
+        if kind is Shot:
+            return tr("the chosen shot {number_of}", number_of=self._number_of(item))
         fps = self.project.sources[item.source].fps
-        return f"the chosen {name}, {clock(item.start, fps)[:-2]} to {clock(item.end, fps)[:-2]}"
+        return tr("the chosen section, {value} to {value2}" if kind is Annotation
+                  else "the chosen item, {value} to {value2}",
+                  value=clock(item.start, fps)[:-2], value2=clock(item.end, fps)[:-2])
 
     def _number_of(self, shot):
         shots = self.project.in_source("shots", shot.source)
@@ -505,7 +510,7 @@ class LabSession(QObject):
         """Add a measurement and choose it.  Its value may come a little later."""
         def add():
             item = Measurement(source=self.source_id, kind=kind, geometry=geometry, label=label)
-            self.history.add(item, text=f"Measure {item.kind.replace('_', ' ')}")
+            self.history.add(item, text=tr("Add a measurement"))
             return item
         item = self.attempt(add)
         if item is None:
@@ -518,7 +523,7 @@ class LabSession(QObject):
         item = self.project.find(item_id)
         if item is None or geometry == item.geometry:
             return item
-        self.attempt(self.history.change, item_id, "Change measurement", key,
+        self.attempt(self.history.change, item_id, tr("Change measurement"), key,
                      geometry=geometry, **_BLANK)
         return self.project.find(item_id)
 
@@ -527,7 +532,8 @@ class LabSession(QObject):
         item = self.project.find(item_id)
         if isinstance(item, Annotation):
             start, end = coding.room_for(self.project, item, start, end)
-            self.attempt(self.history.change, item_id, "Move section", key, start=start, end=end)
+            self.attempt(self.history.change, item_id, tr("Move "
+                                                          "section"), key, start=start, end=end)
         elif isinstance(item, Shot):
             if start != item.start:
                 self.attempt(shots.move_cut, self.history, item_id, start, key)
@@ -535,7 +541,7 @@ class LabSession(QObject):
                 after = next((shot for shot in self.project.in_source("shots", item.source)
                               if shot.start == item.end), None)
                 if after is None:
-                    self.message.emit("No shot follows directly, so there is no cut to move")
+                    self.message.emit(tr("No shot follows directly, so there is no cut to move"))
                 else:
                     self.attempt(shots.move_cut, self.history, after.id, end, key)
 
@@ -599,7 +605,7 @@ class LabSession(QObject):
             return
         shape = item.geometry
         self._asked[mark] = self.jobs.add(
-            f"Measuring {item.title.lower()}",
+            tr("Measuring “{title}”", title=item.title),
             partial(measure_region, path, item.start, item.end, shape["x"], shape["y"],
                     shape["width"], shape["height"]),
             saved=partial(self._region_measured, mark, item.kind),
@@ -633,7 +639,7 @@ class LabSession(QObject):
     def _region_failed(self, mark, error):
         self._asked.pop(mark, None)
         self._known[mark] = None, None
-        self.message.emit(f"The region couldn't be measured: {error}")
+        self.message.emit(tr("The region couldn't be measured: {error}", error=error))
 
     # -- analysis and shots -----------------------------------------------------------
 
@@ -663,7 +669,7 @@ class LabSession(QObject):
         """Calculate the features of a film or a stretch in the background."""
         path, source = self._paths.get(source_id), self.project.sources[source_id]
         if path is None:
-            self.message.emit(f"{source.title} isn't on this computer")
+            self.message.emit(tr("{title} isn't on this computer", title=source.title))
             return None
         start, end = stretch or (0, source.frame_count)
 
@@ -676,10 +682,11 @@ class LabSession(QObject):
             if then is not None:
                 then()
         return self.jobs.add(
-            f"Analysing {source.title}",
+            tr("Analysing {title}", title=source.title),
             partial(analyse, path, source, FeatureCache(self.path),
                     AnalysisSettings(motion=motion), start, end),
-            saved=done, failed=lambda error: self.message.emit(f"The analysis failed: {error}"))
+            saved=done, failed=lambda error: self.message.emit(
+                tr("The analysis failed: {error}", error=error)))
 
     def find_shots(self, source_id, settings=None):
         """Look for cuts in what was analysed; returns the changes."""
@@ -687,8 +694,9 @@ class LabSession(QObject):
         changes = self.attempt(shots.detect, self.history, source_id, features,
                                settings or shots.Detection())
         if changes is not None:
-            kept = f", {changes.corrected} of yours kept" if changes.corrected else ""
-            self.message.emit(f"Cuts found: {changes.found}{kept}")
+            kept = tr(", {corrected} of yours kept",
+                      corrected=changes.corrected) if changes.corrected else ""
+            self.message.emit(tr("Cuts found: {found}{kept}", found=changes.found, kept=kept))
         return changes
 
     def cut_frames(self, source_id=""):

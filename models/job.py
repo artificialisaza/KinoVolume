@@ -10,6 +10,7 @@ from itertools import count
 
 from models import recipe
 from models.video_source import VideoSource
+from utils.language import tr
 
 WAITING, RUNNING, DONE, FAILED, CANCELLED = "waiting", "running", "done", "failed", "cancelled"
 
@@ -43,9 +44,10 @@ class Film:
             with VideoSource(path) as video:
                 film = cls.of(video)
         except ValueError:
-            raise ValueError(f"{os.path.basename(path)} can't be opened as a film.") from None
+            raise ValueError(tr("{basename} can't be opened as a film.",
+                                basename=os.path.basename(path))) from None
         if film.frame_count < 2 or film.width < recipe.SMALLEST or film.height < recipe.SMALLEST:
-            raise ValueError(f"{film.name} is too short or too small for a volume.")
+            raise ValueError(tr("{name} is too short or too small for a volume.", name=film.name))
         return film
 
     @property
@@ -114,10 +116,10 @@ def kind_of(made):
     """What a recipe makes, as a person says it."""
     settings = made["settings"]
     if made["mode"] == "Cuboid" and settings.get("cuboid_fill_mode") == "Fill":
-        return "Cuboid, filled"
+        return tr("Cuboid, filled")
     if made["mode"] == "Slice" and settings.get("orthogonal_enabled"):
-        return "Slices, crossed"
-    return made["mode"]
+        return tr("Slices, crossed")
+    return tr(made["mode"])
 
 
 def frames_of(marks):
@@ -139,14 +141,14 @@ def stretch_of(film, which=WHOLE, model=None):
         return Stretch(film, model.start, model.end)
     if which == SAME_TIME:
         if model.film.fps <= 0 or film.fps <= 0:
-            raise ValueError(f"{film.name} doesn't say how fast it runs.")
+            raise ValueError(tr("{name} doesn't say how fast it runs.", name=film.name))
         rate = film.fps / model.film.fps
     else:
         rate = film.frame_count / model.film.frame_count
     start = round(model.start * rate)
     end = round((model.end + 1) * rate) - 1
     if start >= last:
-        raise ValueError(f"{film.name} is over before this stretch begins.")
+        raise ValueError(tr("{name} is over before this stretch begins.", name=film.name))
     return Stretch(film, start, min(max(end, start + 1), last), model.label)
 
 
@@ -171,7 +173,7 @@ def plan(made, stretch, skip=None, most=None, **values):
         {**made, "range": {"start": stretch.start, "end": stretch.end, "skip": skip}},
         film.width, film.height, film.frame_count)
     if fitted["mode"] is None:
-        raise ValueError("These settings don't say which mode they are for.")
+        raise ValueError(tr("These settings don't say which mode they are for."))
     return Job(film, fitted, stretch.label, **values)
 
 
@@ -180,18 +182,18 @@ def notes(job):
     said = []
     frames = frames_of(job.recipe["range"])
     if frames < 2:
-        said.append("only one frame")
+        said.append(tr("only one frame"))
     elif frames < FEW_FRAMES:
-        said.append(f"only {frames} frames")
+        said.append(tr("only {frames} frames", frames=frames))
     if job.mode == "Slit-tear" and not job.recipe["settings"].get("slittear_lines"):
-        said.append("no lines drawn")
+        said.append(tr("no lines drawn"))
     return said
 
 
 def problem(job):
     """Why a job can't be done at all, or an empty text."""
     if frames_of(job.recipe["range"]) < 2:
-        return "It has only one frame. A smaller skip takes more."
+        return tr("It has only one frame. A smaller skip takes more.")
     if job.mode == "Slit-tear" and not job.recipe["settings"].get("slittear_lines"):
-        return "No lines are drawn."
+        return tr("No lines are drawn.")
     return ""

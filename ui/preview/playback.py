@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from models.frame_service import FORWARD, REVERSE, FrameService
 from ui.preview.known_cuts import CutLoader
 from ui.widgets.transport_bar import SPEEDS
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -222,12 +223,12 @@ class Playback(QObject):
 
     def _on_failed(self, index):
         logger.warning("Frame %d can't be decoded", index)
-        self._scrubber.show_note(f"Frame {index} can't be read")
+        self._scrubber.show_note(tr("Frame {index} can't be read", index=index))
 
     def _on_stopped(self, reason):
         self._set_direction(0)
         if reason == "error":
-            self._scrubber.show_note("This part of the video can't be played")
+            self._scrubber.show_note(tr("This part of the video can't be played"))
 
     def _set_direction(self, direction):
         self._direction = direction
@@ -270,7 +271,7 @@ class Playback(QObject):
             if start is None:
                 self._go_to_cut(cut)
                 return
-        self._scrubber.show_note("Looking for a cut…")
+        self._scrubber.show_note(tr("Looking for a cut…"))
         search = _CutSearch(self._path, start, direction, self)
         search.found.connect(self._on_cut_found)
         search.finished.connect(search.deleteLater)
@@ -285,7 +286,7 @@ class Playback(QObject):
 
     def _go_to_cut(self, cut):
         if cut is None:
-            self._scrubber.show_note("No cut found")
+            self._scrubber.show_note(tr("No cut found"))
             return
         self._scrubber.show_note("")
         markers = set(self._scrubber.slider.markers()) | {cut}

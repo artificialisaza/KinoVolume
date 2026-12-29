@@ -18,6 +18,7 @@ from export.loaded_pictures import LoadedPictures
 from export.mesh_exporter import MeshExporter
 from export.orthogonal_view import export_orthogonal, save_frames
 from models.result import result_kind, result_views
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +199,7 @@ def save_print(result, path, paths, layout, how, show=None, colors=False,
     print_file.save(body, path, title=os.path.splitext(os.path.basename(path))[0],
                     program=APP_NAME)
     _note(result["output_dir"], lambda folder: record_mesh_export(folder, {
-        "file": os.path.basename(path), "for": "3D printing", "colours": bool(colors),
+        "file": os.path.basename(path), "for": tr("3D printing"), "colours": bool(colors),
         **asdict(how),
         "size_mm": [round(float(side), 1) for side in body.size],
         "volume_cm3": round(body.volume, 1), "pieces": body.pieces,

@@ -6,30 +6,33 @@ from functools import partial
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
+    QHBoxLayout, QLabel, QLayout, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from lab import charts, package
 from ui.lab import style
+from utils.language import tr
 from utils.settings import load_setting, save_setting
 
 CHARTS, TABLES, PACKAGE = range(3)
-_KINDS = (("Charts", "Pictures for a text or a slide"),
-          ("Tables", "For a spreadsheet or a statistics program"),
-          ("Research package", "One folder with everything, to publish or to keep"))
-_FORMATS = (("svg", "SVG", "Sharp at any size, and can be changed in drawing programs"),
-            ("pdf", "PDF", "Sharp at any size, for LaTeX and printers"),
-            ("png", "PNG", "A picture of dots, for slides and word processors"))
-_DPI = (("300 dots per inch", 300), ("600 dots per inch", 600))
-_TABLES = (("observations", "Observations", "Sections, words, notes and measurements"),
-           ("shots", "Shots", "Each shot with its length and the mean of each measure"),
-           ("groups", "Groups", "The sections of each group, in all films"),
-           ("topics", "Words, labels and groups", "Everything that has a name, in all films"),
-           ("matrix", "Matrix", "As it is set in the tab “Matrix”"),
-           ("timeseries", "Every frame", "All measures of each frame. This can be a large file"),
-           ("codebook", "Codebook", "What the tracks, words and groups mean"),
-           ("films", "Films", "The films with their speed, size and origin"))
-_ENDINGS = (("CSV, for spreadsheets", "csv"), ("TSV, separated by tabs", "tsv"),
-            ("JSON, for programs", "json"))
+_KINDS = ((tr("Charts"), tr("Pictures for a text or a slide")),
+          (tr("Tables"), tr("For a spreadsheet or a statistics program")),
+          (tr("Research package"), tr("One folder with everything, to publish or to keep")))
+_FORMATS = (("svg", "SVG", tr("Sharp at any size, and can be changed in drawing programs")),
+            ("pdf", "PDF", tr("Sharp at any size, for LaTeX and printers")),
+            ("png", "PNG", tr("A picture of dots, for slides and word processors")))
+_DPI = ((tr("300 dots per inch"), 300), (tr("600 dots per inch"), 600))
+_TABLES = (("observations", tr("Observations"), tr("Sections, words, notes and measurements")),
+           ("shots", tr("Shots"), tr("Each shot with its length and the mean of each measure")),
+           ("groups", tr("Groups"), tr("The sections of each group, in all films")),
+           ("topics", tr("Words, labels and groups"),
+            tr("Everything that has a name, in all films")),
+           ("matrix", tr("Matrix"), tr("As it is set in the tab “Matrix”")),
+           ("timeseries", tr("Every "
+                             "frame"), tr("All measures of each frame. This can be a large file")),
+           ("codebook", tr("Codebook"), tr("What the tracks, words and groups mean")),
+           ("films", tr("Films"), tr("The films with their speed, size and origin")))
+_ENDINGS = ((tr("CSV, for spreadsheets"), "csv"), (tr("TSV, separated by tabs"), "tsv"),
+            (tr("JSON, for programs"), "json"))
 _FOLDER = "lab_export_folder"
 
 
@@ -45,7 +48,7 @@ class ExportDialog(QDialog):
 
     def __init__(self, session, charts_panel, tables_panel, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Export from the Lab")
+        self.setWindowTitle(tr("Export from the Lab"))
         self.setMinimumWidth(500)
         self.setStyleSheet(style.DOTS)
         self.session = session
@@ -66,11 +69,12 @@ class ExportDialog(QDialog):
             self.stack.addWidget(page)
         self.kinds.idToggled.connect(self._on_kind)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        self.buttons.button(QDialogButtonBox.Save).setText("Save…")
+        self.buttons.button(QDialogButtonBox.Save).setText(tr("Save…"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         column = QVBoxLayout(self)
         column.setSpacing(12)
+        column.setSizeConstraint(QLayout.SetMinimumSize)        # as wide as the longest text
         column.addLayout(choices)
         column.addWidget(self.stack)
         column.addWidget(self.buttons)
@@ -110,7 +114,7 @@ class ExportDialog(QDialog):
     def _format_row(self, on):
         """The boxes for the formats, and the one for the dots of a PNG."""
         boxes, row = self._ticks(_FORMATS, on), QHBoxLayout()
-        dpi = self._choice(_DPI, "Dots of a PNG")
+        dpi = self._choice(_DPI, tr("Dots of a PNG"))
         boxes["png"].toggled.connect(dpi.setEnabled)
         dpi.setEnabled("png" in on)
         for box in boxes.values():
@@ -122,14 +126,16 @@ class ExportDialog(QDialog):
     def _chart_page(self):
         page, form = self._page()
         kept = self.session.project.charts
-        self.which = self._choice([("The chart that is shown", "shown"), *(
-            [(f"All charts that are kept ({len(kept)})", "kept")] if kept else [])], "Which charts")
-        form.addRow("Which:", self.which)
+        which = [(tr("The chart that is shown"), "shown")]
+        if kept:
+            which.append((tr("All charts that are kept ({kept})", kept=len(kept)), "kept"))
+        self.which = self._choice(which, tr("Which charts"))
+        form.addRow(tr("Which:"), self.which)
         self.formats, self.dpi, row = self._format_row(("svg", "png"))
-        form.addRow("As:", row)
+        form.addRow(tr("As:"), row)
         size = charts.SIZE_NAMES.get(self._charts.spec.get("size"), "")
-        form.addRow(_dim(f"The size is set beside the chart: {size}. "
-                         "Text in SVG and PDF stays text."))
+        form.addRow(_dim(tr("The size is set beside the chart: {size}. Text in SVG and PDF stays "
+                            "text.", size=size)))
         return page
 
     def _table_page(self):
@@ -138,30 +144,35 @@ class ExportDialog(QDialog):
                                            "codebook"))
         column = QVBoxLayout()
         column.setSpacing(4)
+        widest = max(tick.sizeHint().width() for tick in self.names.values())
         for name, _, about in _TABLES:
             row = QHBoxLayout()
-            self.names[name].setMinimumWidth(130)
+            self.names[name].setMinimumWidth(widest)
             row.addWidget(self.names[name])
-            row.addWidget(_dim(about), 1)
+            what = _dim(about)
+            what.setWordWrap(False)             # the window gets as wide as the longest
+            row.addWidget(what, 1)
             column.addLayout(row)
         form.addRow(column)
-        self.ending = self._choice(_ENDINGS, "Kind of file")
-        form.addRow("As:", self.ending)
-        form.addRow(_dim("A blank cell means “not known”, never 0."))
+        self.ending = self._choice(_ENDINGS, tr("Kind of file"))
+        form.addRow(tr("As:"), self.ending)
+        form.addRow(_dim(tr("A blank cell means “not known”, never 0.")))
         return page
 
     def _package_page(self):
         page, form = self._page()
         self.package_formats, self.package_dpi, row = self._format_row(("svg", "pdf", "png"))
-        form.addRow("Charts as:", row)
+        form.addRow(tr("Charts as:"), row)
         count = len(self.session.project.charts)
-        kept = (f"{count} charts that are kept" if count > 1 else "the chart that is kept"
-                if count else "no charts, because none is kept yet")
+        kept = (tr("{count} charts that are kept",
+                   count=count) if count > 1 else tr("the chart that is kept")
+                if count else tr("no charts, because none is kept yet"))
         form.addRow(_dim(
-            f"Holds the project, all tables, the codebook, {kept}, how each number is "
-            "calculated, and the versions of the programs. The project opens in KinoVolume "
-            "with its analysis.\n\nThe films and pictures from them are not in it. Your notes "
-            "are: read them once more before you publish."))
+            tr("Holds the project, all tables, the codebook, {kept}, how each number is "
+               "calculated, and the versions of the programs. The project opens in KinoVolume "
+               "with its analysis.\n\n"
+               "The films and pictures from them are not in it. Your notes are: read them once "
+               "more before you publish.", kept=kept)))
         return page
 
     # -- what is chosen -------------------------------------------------------------------
@@ -200,8 +211,8 @@ class ExportDialog(QDialog):
     # -- saving -----------------------------------------------------------------------------
 
     def ask_for_folder(self):
-        titles = ("Where to save the charts", "Where to save the tables",
-                  "Where to put the folder of the package")
+        titles = (tr("Where to save the charts"), tr("Where to save the tables"),
+                  tr("Where to put the folder of the package"))
         before = load_setting(_FOLDER, "") or os.path.dirname(self.session.path or "")
         return QFileDialog.getExistingDirectory(self, titles[self.kind()], before)
 
@@ -233,6 +244,6 @@ class ExportDialog(QDialog):
                            self._ticked(self.package_formats), self.package_dpi.currentData(),
                            unit, combine)
         self.session.exports.add(
-            f"Saving {title.lower()}", work,
+            tr("Saving {lower}", lower=title.lower()), work,
             saved=lambda made: self.saved(title, [made] if isinstance(made, str) else made),
             failed=lambda error: self.failed(title, error))

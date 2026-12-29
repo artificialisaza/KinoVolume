@@ -10,6 +10,12 @@ import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+# KINOVOLUME_LANGUAGE=es runs all of this in Spanish.  What then fails and isn't about texts
+# is a place where a shown text is used as a name.  Before anything of the app is imported.
+from utils import language
+
+language.use(os.environ.get("KINOVOLUME_LANGUAGE", "en"))
+
 import cv2
 import numpy as np
 import pytest
@@ -19,6 +25,12 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FRAMES = 320, 180, 120
 _INDEX_BITS = 12
+
+
+def pytest_terminal_summary(terminalreporter):
+    """In another language: the texts that were asked for and have no translation."""
+    if language.missing:
+        terminalreporter.write_line(f"without a translation: {sorted(language.missing)}")
 
 
 @pytest.fixture(scope="session", autouse=True)

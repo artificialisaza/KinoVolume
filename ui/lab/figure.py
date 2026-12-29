@@ -25,6 +25,7 @@ from ui.lab.canvas import image_of
 from ui.lab.volume_drawing import PAPER, SCREEN, Inks, Scene, VolumeDrawing, measured
 from ui.preview.video_recorder import (
     MP4, PRORES, VideoRecorder, even, free_name, is_transparent)
+from utils.language import tr
 
 _MOST_LAYERS = 4000
 _MARGIN = 20                    # around what is drawn, in pixels of the screen
@@ -40,7 +41,11 @@ _MOST_PIXELS = 16000            # of a side of a sheet
 _SWING = 30.0                   # degrees to each side
 
 STILL, TURN, SWING = "Stays where it is", "Turns once around", "Swings to both sides"
-CAMERA_MOVES = (STILL, TURN, SWING, *(f"Goes to “{name}”" for name in VIEWS))
+#: name -> what the reader sees
+CAMERA_MOVES = {STILL: tr("Stays where it is"), TURN: tr("Turns once around"),
+                SWING: tr("Swings to both sides"),
+                **{f"Goes to “{name}”": tr("Goes to “{name}”", name=tr(name))
+                   for name in VIEWS}}
 
 
 @dataclass(frozen=True)
@@ -248,7 +253,7 @@ def draw(view, pixels, times, pictures, entries=()):
     """
     image = QImage(*pixels, QImage.Format_ARGB32_Premultiplied)
     if image.isNull():
-        raise LabError("There isn't enough memory for a picture of this size")
+        raise LabError(tr("There isn't enough memory for a picture of this size"))
     image.fill(view.ground.color or Qt.transparent)
     sheet = view.sheet or QRectF(0, 0, *view.size)
     with QPainter(image) as painter:
@@ -300,8 +305,9 @@ def draw_still(view, times, pictures):
 def describe(scene):
     """What a picture shows, for its file."""
     source, (start, end) = scene.source, scene.span
-    return (f"{source.title}, frames {start} to {end - 1} "
-            f"({clock(start, source.fps)} to {clock(end, source.fps)})")
+    return (tr("{title}, frames {start} to {value} ({clock} to {clock2})", title=source.title,
+               start=start, value=end - 1, clock=clock(start, source.fps),
+               clock2=clock(end, source.fps)))
 
 
 def save_still(path, folder, name, view, times, progress=lambda done, total: None):
@@ -322,7 +328,7 @@ def _write(image, folder, name, times, about):
     if not image.save(target, "PNG"):
         if os.path.exists(target):
             os.remove(target)
-        raise LabError("The picture can't be written. Is there room on the disk?")
+        raise LabError(tr("The picture can't be written. Is there room on the disk?"))
     return target
 
 
@@ -487,7 +493,7 @@ def draw_sheet(sheet, plan, pixels, times, pictures):
     """An image of *pixels*.  *pictures* has one entry for each volume, or None."""
     image = QImage(*pixels, QImage.Format_ARGB32_Premultiplied)
     if image.isNull():
-        raise LabError("There isn't enough memory for a picture of this size")
+        raise LabError(tr("There isn't enough memory for a picture of this size"))
     inks, cell, drawing = sheet.ground.inks, plan.cell, None
     image.fill(sheet.ground.color or Qt.transparent)
     with QPainter(image) as painter:

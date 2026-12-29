@@ -12,7 +12,7 @@ from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
 from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider,
+    QApplication, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider,
     QVBoxLayout, QWidget,
 )
 
@@ -38,6 +38,7 @@ from ui.preview.texture_tiles import (
 )
 from ui.preview.volume_scan import VolumeScan
 from ui.widgets.fill_sliders import FillSliders
+from ui.widgets.choice import Choice
 from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
 from ui.widgets.visible_controls import VisibleControls
@@ -45,6 +46,7 @@ from ui.widgets.view_panels import (
     VIEW_BUTTONS, ClipPanel, SpinPanel, ViewsPanel, panel_style,
 )
 from utils.captures import capture_path, captures_dir
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -64,21 +66,21 @@ _FULL_WARN_BYTES = 2 * 1024**3
 
 # Scenes that can be exported as they are shown
 _EXPORT_TIPS = {
-    "fill": "Save these planes, with this spacing and orientation, as a 3D file",
-    "orthogonal": "Save the two slices and the frames shown here as a 3D file",
+    "fill": tr("Save these planes, with this spacing and orientation, as a 3D file"),
+    "orthogonal": tr("Save the two slices and the frames shown here as a 3D file"),
 }
 
 _ZOOM_STEP = 1.3       # of the zoom buttons and keys
 
 _NAVIGATION_HELP = (
-    ("Turn", "Drag, or scroll with two fingers"),
-    ("Move", "Shift + drag or scroll, or drag with the middle button"),
-    ("Zoom", "Pinch, mouse wheel, or drag with the right button"),
-    ("Tilt", "⌘ + drag (Ctrl on other systems)"),
-    ("Scan", "Drag the travelling frame or its handle; Space plays"),
-    ("Centre", "Double-click a point of the volume"),
-    ("Views", "1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom"),
-    ("", "0 three-quarter, F fit, P parallel"),
+    (tr("Turn"), tr("Drag, or scroll with two fingers")),
+    (tr("Move"), tr("Shift + drag or scroll, or drag with the middle button")),
+    (tr("Zoom"), tr("Pinch, mouse wheel, or drag with the right button")),
+    (tr("Tilt"), tr("⌘ + drag (Ctrl on other systems)")),
+    (tr("Scan"), tr("Drag the travelling frame or its handle; Space plays")),
+    (tr("Centre"), tr("Double-click a point of the volume")),
+    (tr("Views"), tr("1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom")),
+    ("", tr("0 three-quarter, F fit, P parallel")),
 )
 
 _SLIDER_MS = 16        # the fill sliders redraw at most this often
@@ -175,9 +177,8 @@ class Preview3D(QWidget):
                 if report and ("Software" in report or "Mesa" in report
                                or "llvmpipe" in report):
                     logger.warning(
-                        "VTK appears to be using software rendering: %s. "
-                        "3D preview performance will be degraded. "
-                        "Ensure your system has hardware OpenGL drivers.",
+                        "VTK appears to be using software rendering: %s. 3D preview performance "
+                        "will be degraded. Ensure your system has hardware OpenGL drivers.",
                         report.strip()[:200],
                     )
                 else:
@@ -258,7 +259,7 @@ class Preview3D(QWidget):
         toggle_row.addStretch()
         self._overlay_toggle = QPushButton("—")
         self._overlay_toggle.setFixedSize(28, 12)
-        self._overlay_toggle.setToolTip("Collapse / expand panel")
+        self._overlay_toggle.setToolTip(tr("Collapse / expand panel"))
         self._overlay_toggle.setCursor(Qt.PointingHandCursor)
         self._overlay_toggle.setFocusPolicy(Qt.NoFocus)
         self._overlay_toggle.setStyleSheet(
@@ -280,13 +281,13 @@ class Preview3D(QWidget):
         # Opacity row
         opacity_row = QHBoxLayout()
         opacity_row.setSpacing(4)
-        ol = QLabel("Opacity:")
+        ol = QLabel(tr("Opacity:"))
         opacity_row.addWidget(ol)
         self._opacity_slider = QSlider(Qt.Horizontal)
         self._opacity_slider.setRange(5, 100)
         self._opacity_slider.setValue(100)
         self._opacity_slider.setFixedWidth(100)
-        self._opacity_slider.setToolTip("Adjust mesh transparency (5–100 %)")
+        self._opacity_slider.setToolTip(tr("Adjust mesh transparency (5–100 %)"))
         self._opacity_slider.valueChanged.connect(self._on_opacity_changed)
         opacity_row.addWidget(self._opacity_slider)
         self._opacity_label = QLabel("100 %")
@@ -299,24 +300,23 @@ class Preview3D(QWidget):
         blend_layout = QHBoxLayout(self._blend_row)
         blend_layout.setContentsMargins(0, 0, 0, 0)
         blend_layout.setSpacing(4)
-        bl = QLabel("Blend:")
+        bl = QLabel(tr("Blend:"))
         blend_layout.addWidget(bl)
-        self._blend_combo = QComboBox()
-        self._blend_combo.addItems(view_look.BLENDS)
+        self._blend_combo = Choice(view_look.BLENDS)
         self._blend_combo.setFixedWidth(150)
         self._blend_combo.setToolTip(
-            "Standard — true depth-sorted transparency; every layer is\n"
-            "    composited correctly from any viewing angle (default).\n"
-            "\n"
-            "The variants below are order-dependent looks.  '(front)' makes\n"
-            "the near side see-through; '(far)' makes the far side see-through:\n"
-            "Ghost — uniform transparency through the whole volume\n"
-            "Depth fade — one side stays opaque, the other fades out\n"
-            "X-ray — faint, additive-looking layers on a dark background"
+            tr("Standard — true depth-sorted transparency; every layer is\n"
+               "    composited correctly from any viewing angle (default).\n"
+               "\n"
+               "The variants below are order-dependent looks.  '(front)' makes\n"
+               "the near side see-through; '(far)' makes the far side see-through:\n"
+               "Ghost — uniform transparency through the whole volume\n"
+               "Depth fade — one side stays opaque, the other fades out\n"
+               "X-ray — faint, additive-looking layers on a dark background")
         )
 
 
-        self._blend_combo.currentTextChanged.connect(self._on_blend_changed)
+        self._blend_combo.name_changed.connect(self._on_blend_changed)
         blend_layout.addWidget(self._blend_combo)
         self._blend_row.setVisible(False)
         overlay_body_layout.addWidget(self._blend_row)
@@ -332,13 +332,13 @@ class Preview3D(QWidget):
         frames_layout = QHBoxLayout(self._frames_row)
         frames_layout.setContentsMargins(0, 0, 0, 0)
         frames_layout.setSpacing(4)
-        frames_layout.addWidget(QLabel("Frames:"))
+        frames_layout.addWidget(QLabel(tr("Frames:")))
         self._frames_slider = QSlider(Qt.Horizontal)
         self._frames_slider.setRange(5, 100)
         self._frames_slider.setValue(100)
         self._frames_slider.setFixedWidth(100)
-        self._frames_slider.setAccessibleName("Opacity of the frames")
-        self._frames_slider.setToolTip("Opacity of the whole frames (5–100 %)")
+        self._frames_slider.setAccessibleName(tr("Opacity of the frames"))
+        self._frames_slider.setToolTip(tr("Opacity of the whole frames (5–100 %)"))
         self._frames_slider.valueChanged.connect(self._on_frames_opacity_changed)
         frames_layout.addWidget(self._frames_slider)
         self._frames_label = QLabel("100 %")
@@ -350,18 +350,17 @@ class Preview3D(QWidget):
         # Preview Quality row
         quality_row = QHBoxLayout()
         quality_row.setSpacing(4)
-        ql = QLabel("Quality:")
+        ql = QLabel(tr("Quality:"))
         quality_row.addWidget(ql)
-        self._quality_combo = QComboBox()
-        self._quality_combo.addItems(list(_QUALITY_PRESETS.keys()))
+        self._quality_combo = Choice(_QUALITY_PRESETS)
         default_idx = list(_QUALITY_PRESETS.keys()).index("High (2048)")
         self._quality_combo.setCurrentIndex(default_idx)
         self._quality_combo.setFixedWidth(120)
         self._quality_combo.setToolTip(
-            "Max texture resolution for preview.  Lower = faster, higher = sharper.\n"
-            "Captures use the current preview quality."
+            tr("Max texture resolution for preview.  Lower = faster, higher = sharper.\n"
+               "Captures use the current preview quality.")
         )
-        self._quality_combo.currentTextChanged.connect(self._on_quality_changed)
+        self._quality_combo.name_changed.connect(self._on_quality_changed)
         quality_row.addWidget(self._quality_combo)
         overlay_body_layout.addLayout(quality_row)
         self._quality_note = QLabel("")
@@ -391,7 +390,7 @@ class Preview3D(QWidget):
         fill_layout.addWidget(self._fill_sliders)
         self._fill_row.setVisible(False)
         overlay_body_layout.addWidget(self._fill_row)
-        self._export_btn = QPushButton("Export this view…")
+        self._export_btn = QPushButton(tr("Export this view…"))
         self._export_btn.clicked.connect(self.export_view_clicked)
         self._export_btn.setVisible(False)
         overlay_body_layout.addWidget(self._export_btn, alignment=Qt.AlignLeft)
@@ -668,12 +667,13 @@ class Preview3D(QWidget):
     def _ask_full(self, gigabytes):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
-        box.setText(f"Full quality needs about {gigabytes:.1f} GB of graphics memory.")
+        box.setText(tr("Full quality needs about {gigabytes:.1f} GB of graphics memory.",
+                       gigabytes=gigabytes))
         box.setInformativeText(
-            "The preview may become slow or run out of memory. Ultra limits "
-            "each picture to 4096 pixels a side. Saved files aren't affected.")
-        ultra = box.addButton("Use Ultra", QMessageBox.RejectRole)
-        full = box.addButton("Use Full", QMessageBox.AcceptRole)
+            tr("The preview may become slow or run out of memory. Ultra limits each picture to 4096 "
+               "pixels a side. Saved files aren't affected."))
+        ultra = box.addButton(tr("Use Ultra"), QMessageBox.RejectRole)
+        full = box.addButton(tr("Use Full"), QMessageBox.AcceptRole)
         box.setDefaultButton(ultra)
         box.exec()
         return box.clickedButton() is full
@@ -685,20 +685,21 @@ class Preview3D(QWidget):
             detail = self._fill.detail()
             self._largest_texture = detail and detail[:2]
             if detail and detail[2]:
-                why = " to fit in memory"
+                why = tr(" to fit in memory")
         self._quality_note.setVisible(self._largest_texture is not None)
         if self._largest_texture is None:
             return
         original, shown = self._largest_texture
         if original == shown:
-            text = f"Showing {shown[0]} × {shown[1]} (full)"
+            text = tr("Showing {shown} × {shown2} (full)", shown=shown[0], shown2=shown[1])
         else:
             side = 0 if original[0] - shown[0] > original[1] - shown[1] else 1
-            text = f"Reduced from {original[side]} to {shown[side]} px{why}"
+            text = tr("Reduced from {original} to {shown} px{why}", original=original[side],
+                      shown=shown[side], why=why)
         self._quality_note.setText(text)
         self._quality_note.setToolTip(
-            "The largest picture in this view. Saved images and exported files "
-            "always use every pixel.")
+            tr("The largest picture in this view. Saved images and exported files always use every "
+               "pixel."))
 
     def _show_info_popup(self):
         """Show a small popup with 3D navigation instructions."""
@@ -715,8 +716,7 @@ class Preview3D(QWidget):
             "QLabel { background: transparent; color: #e0e0e0; font-size: 12px; }"
         )
         label = QLabel(
-            "<b>3D Navigation</b><br><br>"
-            "<table cellspacing='4'>"
+            tr("<b>3D Navigation</b><br><br><table cellspacing='4'>")
             + "".join(f"<tr><td><b>{what}</b></td><td>{how}</td></tr>"
                       for what, how in _NAVIGATION_HELP)
             + "</table>",
@@ -1061,11 +1061,12 @@ class Preview3D(QWidget):
         visible = loaded < wanted
         comparing = self._fill.show.choice.reach
         self._loading_label.setText(
-            f"{'Comparing' if comparing else 'Loading'} {loaded}/{wanted}")
+            f"{tr('Comparing') if comparing else tr('Loading')} {loaded}/{wanted}")
         stopped = visible and not self._fill.is_loading()
         if stopped:
-            self._loading_label.setText(f"Stopped at {loaded}/{wanted}")
-        self._loading_btn.setText("Continue" if stopped else "Stop")
+            self._loading_label.setText(tr("Stopped at {loaded}/{wanted}", loaded=loaded,
+                                           wanted=wanted))
+        self._loading_btn.setText(tr("Continue") if stopped else tr("Stop"))
         if visible == self._loading_row.isHidden():
             self._loading_row.setVisible(visible)
 
@@ -1267,7 +1268,7 @@ class Preview3D(QWidget):
 
     def surfaces(self):
         """``(name, actor)`` of what shows a picture, apart from the planes of a Fill volume."""
-        return self._surfaces + [(f"Frame {frame}", actor)
+        return self._surfaces + [(tr("Frame {frame}", frame=frame), actor)
                                  for frame, actor in self._frames.actors().items()]
 
     def shown_opacities(self):
@@ -1603,12 +1604,12 @@ class Preview3D(QWidget):
             ])
 
         self._add_textured_surface(
-            tube, surface_img, us=np.linspace(0.5, 1.5, n_seg + 1), name="Tube")
+            tube, surface_img, us=np.linspace(0.5, 1.5, n_seg + 1), name=tr("Tube"))
 
         # Front cap (z=0) — circular disc
-        self._add_cap_mesh(cap_front_img, radius, 0.0, n_seg, thetas, "Front")
+        self._add_cap_mesh(cap_front_img, radius, 0.0, n_seg, thetas, tr("Front"))
         # Back cap (z=depth) — circular disc
-        self._add_cap_mesh(cap_back_img, radius, depth, n_seg, thetas, "Back")
+        self._add_cap_mesh(cap_back_img, radius, depth, n_seg, thetas, tr("Back"))
 
         self._finish_scene()
 
@@ -1733,7 +1734,8 @@ class Preview3D(QWidget):
 
             self._add_textured_surface(
                 curtain, self._fit(line_texture),
-                vs=1.0 - np.array(sampled_indices) / (n - 1), name=f"Line {line_idx + 1}")
+                vs=1.0 - np.array(sampled_indices) / (n - 1),
+                name=tr("Line {value}", value=line_idx + 1))
 
         self._finish_scene()
 
@@ -1775,7 +1777,7 @@ class Preview3D(QWidget):
         # UV: u runs along Z (time), v runs along Y (height)
         self._add_textured_quad(
             [(vx, 0, 0), (vx, 0, D), (vx, H, D), (vx, H, 0)],
-            [(0, 0), (1, 0), (1, 1), (0, 1)], v_image, name="Vertical slice")
+            [(0, 0), (1, 0), (1, 1), (0, 1)], v_image, name=tr("Vertical slice"))
 
         # — Horizontal plane (XZ plane at Y = ortho_pos) —
         # Y is flipped: frame y=0 is top, 3D y=H is top
@@ -1789,7 +1791,7 @@ class Preview3D(QWidget):
         # UV: u runs along X, v runs along Z (time)
         self._add_textured_quad(
             [(0, hy, 0), (W, hy, 0), (W, hy, D), (0, hy, D)],
-            [(0, 1), (1, 1), (1, 0), (0, 0)], np.fliplr(h_image), name="Horizontal slice")
+            [(0, 1), (1, 1), (1, 0), (0, 0)], np.fliplr(h_image), name=tr("Horizontal slice"))
 
         self._frames.start(W, H, D, time_map or TimeMap(layers=int(depth)))
 
@@ -2069,7 +2071,8 @@ class Preview3D(QWidget):
         # Add draggable sphere widgets for each control point
         colors_hex = ["#ff4444", "#44ff44", "#4444ff", "#ffff44"]
         colors_rgb = [(1, 0.27, 0.27), (0.27, 1, 0.27), (0.27, 0.27, 1), (1, 1, 0.27)]
-        labels = ["P0 (top-left)", "P1 (top-right)", "P2 (bot-right)", "P3 (bot-left)"]
+        labels = [tr("P0 (top-left)"), tr("P1 (top-right)"), tr("P2 (bot-right)"),
+                  tr("P3 (bot-left)")]
         sphere_radius = max(W, H, D) * 0.02
 
         self._sphere_widgets = []

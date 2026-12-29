@@ -6,6 +6,8 @@ from PySide6.QtCore import QPointF, QRect, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from utils.language import tr
+
 
 class RangeSlider(QWidget):
     """A track with a ball (the playhead) and two marks below it, [low, high].
@@ -42,7 +44,7 @@ class RangeSlider(QWidget):
         self._markers = []  # list of int frame indices for cut markers: the first frame of a shot
         self.setFixedHeight(self.TAB_TOP + self.TAB_HEIGHT + 2)
         self.setCursor(Qt.PointingHandCursor)
-        self.setAccessibleName("Timeline")
+        self.setAccessibleName(tr("Timeline"))
 
     def set_range(self, minimum, maximum):
         """Set the limits.  Both marks are kept if they still fit."""

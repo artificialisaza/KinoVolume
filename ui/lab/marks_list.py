@@ -14,17 +14,20 @@ from lab.units import clock
 from ui.lab import style
 from ui.lab.side_panel import heading, row_of_buttons, swatch
 from ui.lab.volume_drawing import EVERYTHING
+from utils.language import tr
 
-KINDS = (("sections", "Sections", "The brackets of all tracks"),
-         ("groups", "Groups", "The stretches that belong to a group"),
-         ("measurements", "Measurements", "Points, regions, paths and time spans"),
-         ("cuts", "Cuts", "A short line at each cut"),
-         ("names", "Names", "The names of all these"))
+KINDS = (("sections", tr("Sections"), tr("The brackets of all tracks")),
+         ("groups", tr("Groups"), tr("The stretches that belong to a group")),
+         ("measurements", tr("Measurements"), tr("Points, regions, paths and time spans")),
+         ("cuts", tr("Cuts"), tr("A short line at each cut")),
+         ("names", tr("Names"), tr("The names of all these")))
 _ID = Qt.UserRole
+HEADINGS = "Tracks and words", "Groups", "Measurements"
 _KINDS_OF_MEASUREMENT = {
-    "time_span": "Time spans", "count": "Counts", "point": "Points", "distance": "Distances",
-    "angle": "Angles", "box": "Regions", "region_time": "Regions with a time",
-    "path": "Paths", "motion_slope": "Slopes"}
+    "time_span": tr("Time spans"), "count": tr("Counts"), "point": tr("Points"),
+    "distance": tr("Distances"),
+    "angle": tr("Angles"), "box": tr("Regions"), "region_time": tr("Regions with a time"),
+    "path": tr("Paths"), "motion_slope": tr("Slopes")}
 
 
 def marks_of(project, source_ids):
@@ -40,7 +43,7 @@ def marks_of(project, source_ids):
         words = [(entry, project.categories[entry].name, project.categories[entry].color)
                  for entry in track.categories if entry in project.categories]
         if track.id in bare and words:
-            words.append((no_word(track.id), "without a word", ""))
+            words.append((no_word(track.id), tr("without a word"), ""))
         if words or track.id in used:
             tracks.append((track.id, track.name, None, words))
     groups = [(group.id, group.name if group.name == group.code or not group.code
@@ -60,7 +63,7 @@ def marks_of(project, source_ids):
                 item.label, "" if start is None else clock(start, fps)))) or item.title, None))
         measured.append((f"kind:{kind}", _KINDS_OF_MEASUREMENT.get(
             kind, kind.replace("_", " ").capitalize()), None, entries))
-    return {"Tracks and words": tracks, "Groups": groups, "Measurements": measured}
+    return dict(zip(HEADINGS, (tracks, groups, measured)))
 
 
 class MarksList(QWidget):
@@ -85,21 +88,21 @@ class MarksList(QWidget):
             box.toggled.connect(lambda _: self._tell())
             self.boxes[name] = box
             ticks.addWidget(box, *divmod(number, 3))
-        self.only = QCheckBox("Only what is chosen")
-        self.only.setToolTip("Leave out all other sections and measurements")
+        self.only = QCheckBox(tr("Only what is chosen"))
+        self.only.setToolTip(tr("Leave out all other sections and measurements"))
         self.only.toggled.connect(lambda _: self._tell())
         ticks.addWidget(self.only, 2, 0, 1, 3)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setIndentation(14)
         self.tree.setStyleSheet(style.TICKS)
-        self.tree.setAccessibleName("Marks to show")
+        self.tree.setAccessibleName(tr("Marks to show"))
         self.tree.header().setSectionResizeMode(QHeaderView.Stretch)
         self.tree.itemChanged.connect(self._on_tick)
         column.addWidget(self.tree, 1)
         column.addLayout(row_of_buttons(
-            ("Show all", "Show every track, word, group and measurement", self.show_all),
-            ("Hide all", "Hide them all, to tick a few", self.hide_all)))
+            (tr("Show all"), tr("Show every track, word, group and measurement"), self.show_all),
+            (tr("Hide all"), tr("Hide them all, to tick a few"), self.hide_all)))
         self._quiet = False
 
     def sizeHint(self):
@@ -120,7 +123,7 @@ class MarksList(QWidget):
         for title, entries in marks.items():
             if not entries:
                 continue
-            top = QTreeWidgetItem([title])
+            top = QTreeWidgetItem([tr(title)])
             top.setData(0, _ID, title)
             top.setFlags(Qt.ItemIsEnabled)
             self.tree.addTopLevelItem(top)
@@ -212,8 +215,8 @@ class MarksButton(QToolButton):
         super().__init__(parent)
         self.session, self.tools = session, tools
         self._sources = sources or (lambda: [session.source_id])
-        self.setText("Marks")
-        self.setToolTip("Choose which sections, groups, measurements and names are drawn")
+        self.setText(tr("Marks"))
+        self.setToolTip(tr("Choose which sections, groups, measurements and names are drawn"))
         self.setPopupMode(QToolButton.InstantPopup)
         self.list = MarksList()
         self.list.changed.connect(self._use)
@@ -235,4 +238,4 @@ class MarksButton(QToolButton):
     def _show_state(self):
         """Say on the button that something is missing, or one looks for it in vain."""
         less = self.tools.hidden or self.tools.only or self.tools.shows != EVERYTHING
-        self.setText("Marks (some hidden)" if less else "Marks")
+        self.setText(tr("Marks (some hidden)") if less else tr("Marks"))

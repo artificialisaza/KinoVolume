@@ -11,10 +11,11 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from lab import compare
-from lab.wording import NOT_KNOWN, change, number, with_unit
+from lab.wording import NOT_KNOWN, change, number, unit_name, with_unit
 from ui.lab import actions, style
 from ui.lab.choices import choices, fill, sections_of
 from ui.lab.side_panel import ask_for_color, heading, row_of_buttons, set_text, swatch
+from utils.language import counted, tr
 
 _ID = Qt.UserRole
 _BAR, _GAP = 9, 2
@@ -32,8 +33,8 @@ class GroupList(QWidget):
         self.tree = QTreeWidget()
         self.tree.setRootIsDecorated(False)
         self.tree.setColumnCount(5)
-        self.tree.setHeaderLabels(["Group", "Code", "Key", "Sections", "Films"])
-        self.tree.setAccessibleName("Groups")
+        self.tree.setHeaderLabels([tr("Group"), tr("Code"), tr("Key"), tr("Sections"), tr("Films")])
+        self.tree.setAccessibleName(tr("Groups"))
         self.tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tree.setEditTriggers(QAbstractItemView.EditKeyPressed |
                                   QAbstractItemView.SelectedClicked)
@@ -53,14 +54,14 @@ class GroupList(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(4)
-        column.addWidget(heading("GROUPS AND THEMES"))
+        column.addWidget(heading(tr("GROUPS AND THEMES")))
         column.addWidget(self.tree, 1)
         column.addLayout(row_of_buttons(
-            ("New", "Make a group of what is chosen, marked, or the shot here", self.new),
-            ("In / out", "Put what is chosen in this group, or take it out",
+            (tr("New"), tr("Make a group of what is chosen, marked, or the shot here"), self.new),
+            (tr("In / out"), tr("Put what is chosen in this group, or take it out"),
              lambda: self._with_one(lambda group: actions.put_in_theme(session, group.id))),
-            ("Colour", "Change the colour of this group", self.recolor),
-            ("Delete", "Delete these groups. Their sections stay", self.delete)))
+            (tr("Colour"), tr("Change the colour of this group"), self.recolor),
+            (tr("Delete"), tr("Delete these groups. Their sections stay"), self.delete)))
         for signal in (session.replaced, session.changed, session.highlight_changed):
             signal.connect(self.renew)
         self._filling = False
@@ -92,8 +93,8 @@ class GroupList(QWidget):
                     entry.setIcon(0, swatch(group.color))
                 entry.setCheckState(0, Qt.Checked if group.id in self.session.highlight
                                     else Qt.Unchecked)
-                entry.setToolTip(0, f"Tick: show only this. Shift+{group.key or group.code} puts "
-                                    "what is chosen in, or takes it out")
+                entry.setToolTip(0, tr("Tick: show only this. Shift+{value} puts what is chosen "
+                                       "in, or takes it out", value=group.key or group.code))
         finally:
             self._filling = False
 
@@ -112,19 +113,19 @@ class GroupList(QWidget):
             return
         text = entry.text(column).strip()
         if column == 0 and text:
-            self._change(group, "Rename", name=text)
+            self._change(group, tr("Rename"), name=text)
         elif column in (1, 2):
             text = text.upper()
             taken = any(text and text in (other.code.upper(), other.key.upper())
                         for other in self.session.project.groups.values() if other.id != group.id)
             if taken:
-                self.session.message.emit(f"Another group has “{text}”")
+                self.session.message.emit(tr("Another group has “{words}”", words=text))
             elif column == 2 and text and not text.isalpha():
-                self.session.message.emit("The key of a group is a letter, used with Shift")
+                self.session.message.emit(tr("The key of a group is a letter, used with Shift"))
             elif column == 1 and text:
-                self._change(group, "Change code", code=text)
+                self._change(group, tr("Change code"), code=text)
             elif column == 2:
-                self._change(group, "Change key", key=text)
+                self._change(group, tr("Change key"), key=text)
         self.renew()
 
     def _change(self, group, title, **values):
@@ -133,7 +134,7 @@ class GroupList(QWidget):
     def _with_one(self, work):
         chosen = self.chosen_ids()
         if len(chosen) != 1:
-            self.session.message.emit("Choose one group in the list first")
+            self.session.message.emit(tr("Choose one group in the list first"))
             return
         work(self.session.project.groups[chosen[0]])
 
@@ -151,13 +152,13 @@ class GroupList(QWidget):
         def work(group):
             color = ask_for_color(self, group.color)
             if color:
-                self._change(group, "Change colour", color=color)
+                self._change(group, tr("Change colour"), color=color)
         self._with_one(work)
 
     def delete(self):
         chosen = self.chosen_ids()
         if chosen:
-            self.session.attempt(self.session.history.delete, *chosen, text="Delete groups")
+            self.session.attempt(self.session.history.delete, *chosen, text=tr("Delete groups"))
 
     def choose_sections(self):
         """Choose the items that are in these groups."""
@@ -165,14 +166,14 @@ class GroupList(QWidget):
         found = [member.ref for group in groups for member in group.members if member.ref]
         self.session.select(*found)
         if not found:
-            self.session.message.emit("These groups have no shots or sections to choose")
+            self.session.message.emit(tr("These groups have no shots or sections to choose"))
 
     def _menu(self, place):
         menu = QMenu(self)
-        menu.addAction("Choose its sections", self.choose_sections)
-        menu.addAction("Show all again", lambda: self.session.set_highlight(()))
+        menu.addAction(tr("Choose its sections"), self.choose_sections)
+        menu.addAction(tr("Show all again"), lambda: self.session.set_highlight(()))
         menu.addSeparator()
-        menu.addAction("Two groups from the halves of the film",
+        menu.addAction(tr("Two groups from the halves of the film"),
                        lambda: actions.halves(self.session))
         menu.exec(self.tree.viewport().mapToGlobal(place))
 
@@ -186,7 +187,7 @@ class AlignedBars(QWidget):
         super().__init__(parent)
         self._groups, self._end = [], ""
         self._places = []
-        self.setAccessibleName("Sections on one scale")
+        self.setAccessibleName(tr("Sections on one scale"))
 
     def show_groups(self, project, groups, alignment):
         """*groups*: ``(sections, colour, code)`` for each side."""
@@ -218,7 +219,7 @@ class AlignedBars(QWidget):
                     y += _BAR + _GAP
                 if more > 0:
                     painter.setPen(style.DIM)
-                    painter.drawText(QPointF(left, y + 12), f"and {more} more")
+                    painter.drawText(QPointF(left, y + 12), tr("and {more} more", more=more))
                     y += 2 * (_BAR + _GAP)
                 y += 8
             painter.setPen(style.DIM)
@@ -274,14 +275,15 @@ class ComparePanel(QWidget):
         super().__init__(parent)
         self.session = session
         self.sides = QComboBox(), QComboBox()
-        for box, name in zip(self.sides, ("First", "Second")):
-            box.setAccessibleName(f"{name} group")
+        for box, name in zip(self.sides, (tr("First"), tr("Second"))):
+            box.setAccessibleName(tr("{name} group", name=name))
             box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             box.activated.connect(lambda _: self.renew())
-        self.numbers = _table(["", "1", "2", "2 − 1", "2 ÷ 1"], "Numbers of both groups")
-        self.films = _table(["Film", "", "n", "Time", "%", "ASL"], "Numbers of each film")
+        self.numbers = _table(["", "1", "2", "2 − 1", "2 ÷ 1"], tr("Numbers of both groups"))
+        self.films = _table([tr("Film"), "", "n", tr("Time"), "%", tr("ASL")],
+                            tr("Numbers of each film"))
         self.alignment = QComboBox()
-        self.alignment.setAccessibleName("Align sections")
+        self.alignment.setAccessibleName(tr("Align sections"))
         for key, title in compare.ALIGNMENTS.items():
             self.alignment.addItem(title, key)
         self.alignment.setCurrentIndex(1)
@@ -294,9 +296,10 @@ class ComparePanel(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 6, 0, 0)
         column.setSpacing(4)
-        column.addWidget(heading("COMPARE"))
-        for widget in (*self.sides, self.numbers, self.warning, heading("EACH FILM"), self.films,
-                       heading("BESIDE EACH OTHER"), self.alignment, self.bars):
+        column.addWidget(heading(tr("COMPARE")))
+        for widget in (*self.sides, self.numbers, self.warning,
+                       heading(tr("EACH FILM")), self.films,
+                       heading(tr("BESIDE EACH OTHER")), self.alignment, self.bars):
             column.addWidget(widget)
         column.addStretch(1)
         self._old = True
@@ -328,15 +331,16 @@ class ComparePanel(QWidget):
         rows = []
         for row in compare.rows(*found):
             told = row.unit in ("", "0 to 1", "/min") or f"({row.unit})" in row.name
-            name = row.name if told else f"{row.name}, {row.unit}"
+            name = row.name if told else f"{row.name}, {unit_name(row.unit)}"
             both = change(row) if found[1] is not None else ("", "")
             rows.append((name, number(row.first), "" if found[1] is None else number(row.second),
                          *both))
         _fill_table(self.numbers, rows)
-        films = [f"{entry.films} film{'s' * (entry.films != 1)}" for entry in found if entry]
+        films = [counted(entry.films, "1 film", "{n} films") for entry in found if entry]
         self.warning.setText(
-            f"From {' and '.join(films)}. Sections of one film aren't independent cases. SD is "
-            "that of all these sections (population SD). Time counts overlaps once.")
+            tr("From {join}. Sections of one film aren't independent cases. SD is that of all "
+               "these sections (population SD). Time counts overlaps once.",
+               join=tr(" and ").join(films)))
         _fill_table(self.films, self._by_film(keys, sections, series))
         sides = [(part, *self._look(key, place)) for place, (key, part)
                  in enumerate(zip(keys, sections)) if key is not None]
@@ -397,4 +401,4 @@ class GroupsPanel(QScrollArea):
         column.addWidget(self.compare, 1)
         self.setWidget(page)
         self.setWidgetResizable(True)
-        self.setAccessibleName("Groups")
+        self.setAccessibleName(tr("Groups"))

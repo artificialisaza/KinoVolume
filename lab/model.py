@@ -15,6 +15,7 @@ from types import MappingProxyType
 from lab import LabError
 from lab.units import frame_rate
 from models.time_map import TimeMap
+from utils.language import tr
 
 TRACK_KINDS = ("category", "text", "shots")
 TRANSITIONS = ("cut", "fade")
@@ -34,6 +35,10 @@ GEOMETRY = MappingProxyType({
     "count": ("start", "end", "count"),
 })
 _POINTS = {"line": 2, "angle": 3, "motion_slope": 2}
+_TITLES = {
+    "time_span": tr("Time span"), "point": tr("Point"), "line": tr("Line"),
+    "angle": tr("Angle"), "region": tr("Region"), "region_time": tr("Region with a time"),
+    "box": tr("Box"), "motion_slope": tr("Motion slope"), "count": tr("Count")}
 
 
 def new_id():
@@ -58,14 +63,15 @@ def _is_frame(value):
 
 
 def _check_span(what, start, end):
-    _need(_is_frame(start) and _is_frame(end), f"{what}: frames are whole numbers")
-    _need(start >= 0, f"{what} starts before the film, at frame {start}")
-    _need(end > start, f"{what} ends at frame {end}, before it has begun at {start}")
+    _need(_is_frame(start) and _is_frame(end), tr("{what}: frames are whole numbers", what=what))
+    _need(start >= 0, tr("{what} starts before the film, at frame {start}", what=what, start=start))
+    _need(end > start, tr("{what} ends at frame {end}, before it has begun at {start}", what=what,
+                          end=end, start=start))
 
 
 def _check_color(what, color):
     _need(not color or re.fullmatch(r"#[0-9a-fA-F]{6}", color),
-          f"{what}: “{color}” isn't a colour such as #e06040")
+          tr("{what}: “{color}” isn't a colour such as #e06040", what=what, color=color))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -84,8 +90,8 @@ class Item:
     extra: dict = field(default_factory=dict)
 
     def __post_init__(self):
-        _need(isinstance(self.id, str) and self.id, "An entry has no id")
-        _need(not isinstance(self.tags, str), "Tags are a list of words")
+        _need(isinstance(self.id, str) and self.id, tr("An entry has no id"))
+        _need(not isinstance(self.tags, str), tr("Tags are a list of words"))
         self._set("tags", tuple(str(tag) for tag in self.tags))
         if not self.modified:
             self._set("modified", self.created)
@@ -130,13 +136,14 @@ class SourceRef(Item):
         self._set("fps", frame_rate(self.fps))
         self._set("pixel_aspect", frame_rate(self.pixel_aspect))
         self._set("accepted", tuple(self.accepted))
-        _need(self.frame_count > 0, f"{self.title}: the film has no frames")
-        _need(self.width > 0 and self.height > 0, f"{self.title}: the film has no picture size")
-        _need(self.year is None or _is_frame(self.year), "The year is a whole number")
+        _need(self.frame_count > 0, tr("{title}: the film has no frames", title=self.title))
+        _need(self.width > 0 and self.height > 0, tr("{title}: the film has no picture size",
+                                                     title=self.title))
+        _need(self.year is None or _is_frame(self.year), tr("The year is a whole number"))
 
     @property
     def title(self):
-        return self.label or self.name or "Film"
+        return self.label or self.name or tr("Film")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -153,16 +160,16 @@ class VolumeRef(Item):
     result_folder: str = ""
 
     def check(self):
-        _check_span("The volume", self.start, self.end)
-        _need(_is_frame(self.skip) and self.skip >= 1, "The volume: skip is at least 1")
+        _check_span(tr("The volume"), self.start, self.end)
+        _need(_is_frame(self.skip) and self.skip >= 1, tr("The volume: skip is at least 1"))
         crop = tuple(self.crop)
         _need(len(crop) == 4 and all(_is_frame(value) and value >= 0 for value in crop),
-              "The volume: the crop needs x, y, width and height")
+              tr("The volume: the crop needs x, y, width and height"))
         self._set("crop", crop)
 
     @property
     def title(self):
-        return self.label or self.mode or "Volume"
+        return self.label or self.mode or tr("Volume")
 
     def time_map(self):
         """Which frame each of its layers holds."""
@@ -179,9 +186,9 @@ class Category(Item):
     key: str = ""
 
     def check(self):
-        _need(self.name.strip(), "A category needs a name")
+        _need(self.name.strip(), tr("A category needs a name"))
         _check_color(self.name, self.color)
-        _need(len(self.key) <= 1, f"{self.name}: a key is one character")
+        _need(len(self.key) <= 1, tr("{name}: a key is one character", name=self.name))
 
     @property
     def title(self):
@@ -197,8 +204,9 @@ class Track(Item):
     categories: tuple = ()             # ids
 
     def check(self):
-        _need(self.name.strip(), "A track needs a name")
-        _need(self.kind in TRACK_KINDS, f"{self.name}: “{self.kind}” isn't a kind of track")
+        _need(self.name.strip(), tr("A track needs a name"))
+        _need(self.kind in TRACK_KINDS, tr("{name}: “{kind}” isn't a kind of track", name=self.name,
+                                           kind=self.kind))
         self._set("categories", tuple(self.categories))
 
     @property
@@ -217,7 +225,8 @@ class Annotation(Item):
     end: int
 
     def check(self):
-        _check_span(f"“{self.label}”" if self.label else "The section", self.start, self.end)
+        _check_span(f"“{self.label}”" if self.label else tr("The section"),
+                    self.start, self.end)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -238,35 +247,37 @@ class Measurement(Item):
     more: dict = field(default_factory=dict)
 
     def check(self):
-        _need(self.kind in GEOMETRY, f"“{self.kind}” isn't a kind of measurement")
+        _need(self.kind in GEOMETRY, tr("“{kind}” isn't a kind of measurement", kind=self.kind))
         what = self.title
         for name in GEOMETRY[self.kind]:
-            _need(name in self.geometry, f"{what}: the {name} is missing")
+            _need(name in self.geometry, tr("{what}: the {name} is missing", what=what, name=name))
         shape = dict(self.geometry)
         if self.kind in _POINTS:
             points = shape["points"]
             _need(len(points) == _POINTS[self.kind]
                   and all(len(p) == 2 and all(map(_is_number, p)) for p in points),
-                  f"{what} needs {_POINTS[self.kind]} points")
+                  tr("{what} needs {points} points", what=what, points=_POINTS[self.kind]))
             shape["points"] = [list(point) for point in points]
         for name in ("x", "y", "width", "height", "at"):
-            _need(name not in shape or _is_number(shape[name]), f"{what}: {name} is a number")
+            _need(name not in shape or _is_number(shape[name]),
+                  tr("{what}: {name} is a number", what=what, name=name))
         if self.kind == "motion_slope":
-            _need(shape["axis"] in ("x", "y"), f"{what}: the axis is x or y")
+            _need(shape["axis"] in ("x", "y"), tr("{what}: the axis is x or y", what=what))
             (first, _), (second, _) = shape["points"]
-            _need(_is_frame(first) and _is_frame(second), f"{what}: frames are whole numbers")
-            _need(first != second, f"{what} needs two different moments")
+            _need(_is_frame(first) and _is_frame(second),
+                  tr("{what}: frames are whole numbers", what=what))
+            _need(first != second, tr("{what} needs two different moments", what=what))
         if "width" in shape:
-            _need(shape["width"] > 0 and shape["height"] > 0, f"{what} has no area")
+            _need(shape["width"] > 0 and shape["height"] > 0, tr("{what} has no area", what=what))
         if self.kind == "count":
             _need(_is_frame(shape["count"]) and shape["count"] >= 0,
-                  f"{what}: a count is a whole number")
+                  tr("{what}: a count is a whole number", what=what))
         self._set("geometry", shape)
         _check_span(what, self.start, self.end)
 
     @property
     def title(self):
-        return self.label or self.kind.replace("_", " ").capitalize()
+        return self.label or _TITLES.get(self.kind, self.kind)
 
     @property
     def start(self):
@@ -315,12 +326,14 @@ class Shot(Item):
 
     def check(self):
         _need(self.found_at is None or _is_frame(self.found_at),
-              "The shot: frames are whole numbers")
-        _check_span("The shot", self.start, self.end)
-        _need(self.transition in TRANSITIONS, f"“{self.transition}” isn't a transition")
-        _need(self.origin in ORIGINS, f"“{self.origin}” isn't an origin of a shot")
+              tr("The shot: frames are whole numbers"))
+        _check_span(tr("The shot"), self.start, self.end)
+        _need(self.transition in TRANSITIONS, tr("“{transition}” isn't a transition",
+                                                 transition=self.transition))
+        _need(self.origin in ORIGINS, tr("“{origin}” isn't an origin of a shot",
+                                         origin=self.origin))
         _need(_is_number(self.confidence) and 0 <= self.confidence <= 1,
-              "The confidence of a shot is between 0 and 1")
+              tr("The confidence of a shot is between 0 and 1"))
 
 
 @dataclass(frozen=True)
@@ -334,9 +347,9 @@ class Member:
     end: int = 1
 
     def __post_init__(self):
-        _need(self.type in MEMBER_TYPES, f"“{self.type}” can't be in a group")
-        _need(self.type == "span" or self.ref, "A member of a group refers to nothing")
-        _check_span("The section in the group", self.start, self.end)
+        _need(self.type in MEMBER_TYPES, tr("“{type}” can't be in a group", type=self.type))
+        _need(self.type == "span" or self.ref, tr("A member of a group refers to nothing"))
+        _check_span(tr("The section in the group"), self.start, self.end)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -350,9 +363,10 @@ class Group(Item):
     members: tuple = ()
 
     def check(self):
-        _need(self.name.strip(), "A theme needs a name")
-        _need(len(self.code) <= 3, f"{self.name}: a code has at most three characters")
-        _need(len(self.key) <= 1, f"{self.name}: a key is one character")
+        _need(self.name.strip(), tr("A theme needs a name"))
+        _need(len(self.code) <= 3, tr("{name}: a code has at most three characters",
+                                      name=self.name))
+        _need(len(self.key) <= 1, tr("{name}: a key is one character", name=self.name))
         _check_color(self.name, self.color)
         self._set("members", tuple(self.members))
 
@@ -368,11 +382,11 @@ class Chart(Item):
     spec: dict
 
     def check(self):
-        _need(isinstance(self.spec, dict), "A chart needs a description")
+        _need(isinstance(self.spec, dict), tr("A chart needs a description"))
 
     @property
     def title(self):
-        return self.label or str(self.spec.get("kind", "Chart"))
+        return self.label or str(self.spec.get("kind", tr("Chart")))
 
 
 # In the order in which an item can refer to others
@@ -411,7 +425,7 @@ class LabProject:
         try:
             return getattr(self, _NAME_OF[type(item)])
         except KeyError:
-            raise LabError(f"A project can't hold a {type(item).__name__}") from None
+            raise LabError(tr("A project can't hold a {name}", name=type(item).__name__)) from None
 
     def find(self, item_id):
         """The item with this id, or None."""
@@ -444,10 +458,12 @@ class LabProject:
         """Complain if *item* doesn't fit the rest of the project."""
         if isinstance(item, Track):
             for category in item.categories:
-                _need(category in self.categories, f"{item.name}: one of its categories is missing")
+                _need(category in self.categories, tr("{name}: one of its categories is missing",
+                                                      name=item.name))
                 owner = self.track_of(category)
                 _need(owner is None or owner.id == item.id,
-                      f"{item.name}: “{self.categories[category].name}” belongs to another track")
+                      tr("{name}: “{name2}” belongs to another track", name=item.name,
+                         name2=self.categories[category].name))
         elif isinstance(item, Group):
             for member in item.members:
                 self._check_member(item, member)
@@ -455,44 +471,48 @@ class LabProject:
             for name in ("volumes", "annotations", "measurements", "shots"):
                 for other in getattr(self, name).values():
                     _need(other.source != item.id or other.end <= item.frame_count,
-                          f"{item.title}: some data lies after its last frame")
+                          tr("{title}: some data lies after its last frame", title=item.title))
         if not hasattr(item, "source"):
             return
-        what = item.title or type(item).__name__
+        what = item.title or (tr("The shot") if isinstance(item, Shot) else tr("The section"))
         source = self.sources.get(item.source)
-        _need(source is not None, f"{what}: its film isn't in the project")
+        _need(source is not None, tr("{what}: its film isn't in the project", what=what))
         _need(item.end <= source.frame_count,
-              f"{what} goes to frame {item.end}, but {source.title} has {source.frame_count}")
+              tr("{what} goes to frame {end}, but {title} has {frame_count}", what=what,
+                 end=item.end, title=source.title, frame_count=source.frame_count))
         if isinstance(item, Annotation):
             track = self.tracks.get(item.track)
-            _need(track is not None, f"{what}: its track isn't in the project")
+            _need(track is not None, tr("{what}: its track isn't in the project", what=what))
             _need(not item.category or item.category in track.categories,
-                  f"{what}: its category doesn't belong to {track.name}")
+                  tr("{what}: its category doesn't belong to {name}", what=what, name=track.name))
         elif isinstance(item, Measurement):
             for x, y in item.corners():
                 _need(0 <= x <= source.width and 0 <= y <= source.height,
-                      f"{what} is outside the picture, at ({x:g}, {y:g})")
+                      tr("{what} is outside the picture, at ({x:g}, {y:g})", what=what, x=x, y=y))
         elif isinstance(item, VolumeRef):
             x, y, width, height = item.crop
             _need(x + width <= source.width and y + height <= source.height,
-                  f"{what}: the crop is larger than the picture")
+                  tr("{what}: the crop is larger than the picture", what=what))
 
     def _check_member(self, group, member):
         source = self.sources.get(member.source)
-        _need(source is not None, f"{group.name}: the film of a section isn't in the project")
+        _need(source is not None, tr("{name}: the film of a section isn't in the project",
+                                     name=group.name))
         if member.type == "span":
             _need(member.end <= source.frame_count,
-                  f"{group.name}: a section goes past the end of {source.title}")
+                  tr("{name}: a section goes past the end of {title}", name=group.name,
+                     title=source.title))
         else:
             item = getattr(self, member.type + "s").get(member.ref)
-            _need(item is not None, f"{group.name}: one of its sections is missing")
-            _need(item.source == member.source, f"{group.name}: a section names another film")
+            _need(item is not None, tr("{name}: one of its sections is missing", name=group.name))
+            _need(item.source == member.source, tr("{name}: a section names another film",
+                                                   name=group.name))
 
     def check_all(self):
         """Complain about the first thing that is wrong in the whole project."""
         seen = set()
         for item in self.items():
-            _need(item.id not in seen, f"Two entries have the same id, {item.id}")
+            _need(item.id not in seen, tr("Two entries have the same id, {id}", id=item.id))
             seen.add(item.id)
             self.check(item)
 

@@ -18,6 +18,7 @@ from lab.package import file_name
 from lab.units import clock
 from models.video_source import VideoSource
 from ui.lab.picture_loader import Wanted
+from utils.language import counted, tr
 
 SHEET_FRAMES = 300              # of each section, for a sheet
 _COLUMNS = "file", "film", "name", "words", "start_frame", "end_frame", "start", "length_s"
@@ -54,7 +55,8 @@ def make_all(parts, width, most, progress):
                 done += 1
             made = work.result()
             if made is None:
-                raise LabError(f"“{part.name}” can't be read from “{os.path.basename(path)}”")
+                raise LabError(tr("“{name}” can't be read from “{basename}”", name=part.name,
+                                  basename=os.path.basename(path)))
             yield part, made
     finally:
         if source is not None:
@@ -76,7 +78,7 @@ def save_sheet(parts, path, sheet, width, own_scale=False, progress=lambda done,
         details = part.details
         if made.heat is not None and top is None:
             end = pictures.percent(pictures.scale_end([made.strongest()]))
-            details = " · ".join(filter(None, (details, f"colours to {end}")))
+            details = " · ".join(filter(None, (details, tr("colours to {end}", end=end))))
         entries.append(Entry(part.name, details, picture=made.painted(top)))
     bar = None if top is None else (pictures.scale_colors(16), "0", pictures.shared_end(top))
     return comparison_sheet.save(
@@ -150,12 +152,14 @@ def _names(parts):
 
 def _about(part, made, end):
     wanted = part.wanted
-    text = (f"{pictures.KINDS[wanted.kind].title}. {part.film}, frames {wanted.start} to "
-            f"{wanted.end - 1}. ")
+    text = (tr("{title}. {film}, frames {start} to {value}. ",
+               title=pictures.KINDS[wanted.kind].title, film=part.film, start=wanted.start,
+               value=wanted.end - 1))
     if made.heat is None:
-        return text + f"Made from {made.looked_at} frame{'s' * (made.looked_at != 1)}."
-    return text + (f"Average change in 1/12 s of {made.looked_at} pairs of frames; the brightest "
-                   f"colour is {pictures.percent(end)} of the way from black to white.")
+        return text + counted(made.looked_at, "Made from 1 frame.", "Made from {n} frames.")
+    return text + (tr("Average change in 1/12 s of {looked_at} pairs of frames; the brightest "
+                      "colour is {percent} of the way from black to white.",
+                      looked_at=made.looked_at, percent=pictures.percent(end)))
 
 
 def _remove(folder):

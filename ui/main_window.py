@@ -4,8 +4,8 @@ import shutil
 from functools import partial
 
 import numpy as np
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QActionGroup, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QButtonGroup,
@@ -34,14 +34,33 @@ class _AdaptiveStack(QStackedWidget):
     def sizeHint(self) -> QSize:
         w = self.currentWidget()
         if w:
-            return w.sizeHint()
+            return self._as_high_as_needed(w, w.sizeHint())
         return super().sizeHint()
 
     def minimumSizeHint(self) -> QSize:
         w = self.currentWidget()
         if w:
-            return w.minimumSizeHint()
+            return self._as_high_as_needed(w, w.minimumSizeHint())
         return super().minimumSizeHint()
+
+    def _as_high_as_needed(self, page, size):
+        """With the text wrapped as it is at this width."""
+        if page.hasHeightForWidth():
+            size.setHeight(page.heightForWidth(max(self.width(), size.width())))
+        return size
+
+    def hasHeightForWidth(self):
+        """Asked for it, Qt takes the highest of all pages and leaves gaps around the others."""
+        return False
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if event.oldSize().width() != event.size().width():
+            self.updateGeometry()
+
+    def width_needed(self):
+        """What the widest page needs, so that the sidebar stays as it is from mode to mode."""
+        return max(self.widget(i).minimumSizeHint().width() for i in range(self.count()))
 
     def _page_changed(self, _index):
         for i in range(self.count()):
@@ -85,11 +104,13 @@ from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
-from utils import recent, unsaved
+from utils import language, recent, unsaved
 from utils.captures import capture_name, captures_dir, default_output
 from utils.crash_log import log_dir
 from processing.export_job import ExportQueue
 from processing.generation import complete, prepare
+from utils.language import tr
+from utils.settings import load_setting, save_setting
 
 logger = logging.getLogger(__name__)
 
@@ -208,8 +229,8 @@ class MainWindow(QMainWindow):
         foot.setContentsMargins(10, 6, 10, 8)
         foot.addWidget(self.generate_panel)
         column.addLayout(foot)
-        self._sidebar.setMinimumWidth(250)
         self._sidebar.setMaximumWidth(500)
+        self.sidebar_widget.installEventFilter(self)    # see _fit_sidebar
         self._sidebar.resize(SIDEBAR_WIDTH, 0)
 
         # --- Preview area (right) ---
@@ -224,28 +245,30 @@ class MainWindow(QMainWindow):
         self._preview_toolbar.setSpacing(4)
 
         self._btn_mask = QToolButton()
-        self._btn_mask.setText("Mask Selection")
+        self._btn_mask.setText(tr("Mask Selection"))
         self._btn_mask.setCheckable(True)
         self._btn_mask.setChecked(True)
-        self._btn_mask.setToolTip("Show the video frame with mask overlay and frame range controls")
+        self._btn_mask.setToolTip(tr("Show the video frame with mask overlay and frame range "
+                                     "controls"))
 
         self._btn_2d = QToolButton()
-        self._btn_2d.setText("2D Preview")
+        self._btn_2d.setText(tr("2D Preview"))
         self._btn_2d.setCheckable(True)
-        self._btn_2d.setToolTip("Show generated textures laid out flat (time on horizontal axis)")
+        self._btn_2d.setToolTip(tr("Show generated textures laid out flat (time on horizontal "
+                                   "axis)"))
         self._btn_2d.setEnabled(False)
 
         self._btn_3d = QToolButton()
-        self._btn_3d.setText("3D Preview")
+        self._btn_3d.setText(tr("3D Preview"))
         self._btn_3d.setCheckable(True)
-        self._btn_3d.setToolTip("Show the 3D cuboid preview (Cuboid mode only)")
+        self._btn_3d.setToolTip(tr("Show the 3D cuboid preview (Cuboid mode only)"))
         self._btn_3d.setEnabled(False)
         self._btn_3d.setVisible(False)
 
         self._btn_lab = QToolButton()
-        self._btn_lab.setText("Lab")
+        self._btn_lab.setText(tr("Lab"))
         self._btn_lab.setCheckable(True)
-        self._btn_lab.setToolTip("Measure films, describe them and compare them")
+        self._btn_lab.setToolTip(tr("Measure films, describe them and compare them"))
 
         self._preview_btn_group = QButtonGroup(self)
         self._preview_btn_group.setExclusive(True)
@@ -264,7 +287,7 @@ class MainWindow(QMainWindow):
                 )
             )
         )
-        self._btn_sidebar.setToolTip("Toggle sidebar")
+        self._btn_sidebar.setToolTip(tr("Toggle sidebar"))
         self._btn_sidebar.setCheckable(True)
         self._btn_sidebar.setChecked(True)
         self._preview_toolbar.addWidget(self._btn_sidebar)
@@ -276,9 +299,10 @@ class MainWindow(QMainWindow):
         self._preview_toolbar.addStretch()
 
         self._btn_save = QToolButton()
-        self._btn_save.setText("Save Result")
+        self._btn_save.setText(tr("Save Result"))
         self._btn_save.setToolTip(
-            "Keep this result. Otherwise you are asked about it later, and it can go to the Trash")
+            tr("Keep this result. Otherwise you are asked about it later, and it can go to the "
+               "Trash"))
         self._btn_save.setVisible(False)
         self._btn_results = ResultsButton(self.shelf)
         self._preview_toolbar.addWidget(self._btn_save)
@@ -435,27 +459,45 @@ class MainWindow(QMainWindow):
         self.video_panel.preview_loaded.connect(self._on_preview_loaded)
 
     def _build_menus(self):
-        file_menu = self.menuBar().addMenu("&File")
+        file_menu = self.menuBar().addMenu(tr("&File"))
         self.session_desk.build_menu(file_menu)
         file_menu.addSeparator()
-        file_menu.addAction("Save for Blender…", self._save_for_blender)
-        file_menu.addAction("Save for 3D Printing…", self._save_for_printing)
-        edit_menu = self.menuBar().addMenu("&Edit")
+        file_menu.addAction(tr("Save for Blender…"), self._save_for_blender)
+        file_menu.addAction(tr("Save for 3D Printing…"), self._save_for_printing)
+        edit_menu = self.menuBar().addMenu(tr("&Edit"))
         edit_menu.addAction(self.settings_desk.undo_action)
         edit_menu.addAction(self.settings_desk.redo_action)
-        help_menu = self.menuBar().addMenu("&Help")
-        help_menu.addAction("First Steps with an Example Film", self.session_desk.first_steps)
-        help_menu.addAction("Guide to KinoVolume", lambda: self.show_guide("app"))
-        help_menu.addAction("Guide to the Lab", self._show_lab_guide)
+        help_menu = self.menuBar().addMenu(tr("&Help"))
+        help_menu.addAction(tr("First Steps with an Example Film"), self.session_desk.first_steps)
+        help_menu.addAction(tr("Guide to KinoVolume"), lambda: self.show_guide("app"))
+        help_menu.addAction(tr("Guide to the Lab"), self._show_lab_guide)
         help_menu.addSeparator()
-        help_menu.addAction("Open Log Folder", self._open_log_folder)
+        self._build_language_menu(help_menu)
+        help_menu.addAction(tr("Open Log Folder"), self._open_log_folder)
+
+    def _build_language_menu(self, menu):
+        """Named in every language, so that nobody is lost in a foreign one."""
+        languages, group = menu.addMenu("Language · Idioma"), QActionGroup(self)
+        chosen = load_setting(language.SETTING)
+        for code, name in (("", tr("Like the computer")), *language.LANGUAGES.items()):
+            action = languages.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(code == (chosen if chosen in language.LANGUAGES else ""))
+            action.triggered.connect(lambda _=False, code=code: self._choose_language(code))
+            group.addAction(action)
+
+    def _choose_language(self, code):
+        save_setting(language.SETTING, code)
+        self.statusBar().showMessage(language.said_in(
+            code or language.language(),
+            "KinoVolume uses this language the next time that you open it"), 8000)
 
     def _save_for_blender(self):
         """The volume on screen and its camera move as a Blender scene."""
         view = self._preview_3d
         if self.current_view() != "3d" or view is None or view.scene() is None:
             self.statusBar().showMessage(
-                "First open a result as a volume, with “3D Preview”.", 6000)
+                tr("First open a result as a volume, with “3D Preview”."), 6000)
             return
         from ui.preview.blender_job import BLENDER
 
@@ -468,9 +510,8 @@ class MainWindow(QMainWindow):
         if (self.current_view() != "3d" or view is None or not result
                 or result_kind(result) != "cuboid_fill"):
             self.statusBar().showMessage(
-                "First open a Cuboid Fill as a volume, with “3D Preview”. Only its frames can "
-                "become "
-                "a solid body.", 8000)
+                tr("First open a Cuboid Fill as a volume, with “3D Preview”. Only its frames can "
+                   "become a solid body."), 8000)
             return
         from export.print_picture import side_of
         from ui.print_dialog import PrintDialog
@@ -625,9 +666,9 @@ class MainWindow(QMainWindow):
                 output_dir) == os.path.abspath(self._last_result.get("output_dir", "")):
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(
-                self, "Export Running",
-                "The last result is still being exported from this folder. "
-                "Wait for it, cancel it, or choose another folder.")
+                self, tr("Export Running"),
+                tr("The last result is still being exported from this folder. Wait for it, cancel "
+                   "it, or choose another folder."))
             return
 
         if not self._may_generate_again():
@@ -642,8 +683,8 @@ class MainWindow(QMainWindow):
             if not self.state.slittear_lines:
                 from PySide6.QtWidgets import QMessageBox
                 QMessageBox.warning(
-                    self, "No Lines",
-                    "Draw at least one line on the frame before generating.",
+                    self, tr("No Lines"),
+                    tr("Draw at least one line on the frame before generating."),
                 )
                 return
         processor = prepare(
@@ -745,10 +786,10 @@ class MainWindow(QMainWindow):
         self.export_controls.set_pdf_enabled("pdf" in views)
 
         source = result_mode(self._last_result)
-        shown = f"\nShowing: {source} result" if source else ""
+        shown = tr("\nShowing: {source} result", source=tr(source)) if source else ""
         self._btn_2d.setToolTip(
-            "Show generated textures laid out flat (time on horizontal axis)" + shown)
-        self._btn_3d.setToolTip("Show the result as a 3D volume" + shown)
+            tr("Show generated textures laid out flat (time on horizontal axis)") + shown)
+        self._btn_3d.setToolTip(tr("Show the result as a 3D volume") + shown)
 
     def _ensure_preview_3d(self):
         """Return the 3D widget, creating it on first use (it is slow to start)."""
@@ -788,7 +829,7 @@ class MainWindow(QMainWindow):
         self.exports.add(
             extension.upper(), work,
             saved=lambda path: self.statusBar().showMessage(
-                f"Saved {os.path.basename(path)}", 5000),
+                tr("Saved {basename}", basename=os.path.basename(path)), 5000),
             failed=failed or (lambda error: self._report_export_failure(
                 error, result.get("output_dir", ""))), folder=result.get("output_dir", ""))
 
@@ -806,20 +847,33 @@ class MainWindow(QMainWindow):
     def _report_export_done(self, path):
         from PySide6.QtWidgets import QMessageBox
         box = QMessageBox(self)
-        box.setText(f"Saved {os.path.basename(path)}")
+        box.setText(tr("Saved {basename}", basename=os.path.basename(path)))
         box.setInformativeText(f"{os.path.getsize(path) / 1e6:.1f} MB")
         box.addButton(QMessageBox.Ok)
-        show = box.addButton("Show in Folder", QMessageBox.ActionRole)
+        show = box.addButton(tr("Show in Folder"), QMessageBox.ActionRole)
         box.exec()
         if box.clickedButton() is show:
             QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
 
-    def _report_export_failure(self, error, folder, what="3D file"):
+    def _report_export_failure(self, error, folder, what=tr("3D file")):
         from PySide6.QtWidgets import QMessageBox
         QMessageBox.warning(
-            self, f"{what} not saved",
-            f"The {what} couldn't be saved.\n\n{error}\n\n"
-            f"Folder: {folder}\n\nThe generated images aren't affected.")
+            self, tr("{what} not saved", what=what),
+            tr("The {what} couldn't be saved.\n\n{error}\n\nFolder: {folder}\n\n"
+               "The generated images aren't affected.", what=what, error=error, folder=folder))
+
+    def eventFilter(self, watched, event):
+        if watched is self.sidebar_widget and event.type() == QEvent.LayoutRequest:
+            self._fit_sidebar()
+        return super().eventFilter(watched, event)
+
+    def _fit_sidebar(self):
+        """Never narrower than its texts, which are longer in some languages than in others."""
+        edges = self.sidebar_layout.contentsMargins()
+        needed = max(self.sidebar_widget.minimumSizeHint().width(),
+                     self.mode_controls_stack.width_needed() + edges.left() + edges.right())
+        bar = self._sidebar_scroll.verticalScrollBar().sizeHint().width()
+        self._sidebar.setMinimumWidth(min(needed + bar, self._sidebar.maximumWidth()))
 
     def closeEvent(self, event):
         if (self._lab is not None and not self._lab.may_leave()) or (
@@ -860,10 +914,10 @@ class MainWindow(QMainWindow):
         """The window closes during an export: ``finish``, ``stop`` or ``stay``."""
         from PySide6.QtWidgets import QMessageBox
         box = QMessageBox(self)
-        box.setText("A file is still being exported.")
-        box.setInformativeText("Stopping it leaves no half-written file behind.")
-        finish = box.addButton("Finish, Then Close", QMessageBox.AcceptRole)
-        stop = box.addButton("Stop and Close", QMessageBox.DestructiveRole)
+        box.setText(tr("A file is still being exported."))
+        box.setInformativeText(tr("Stopping it leaves no half-written file behind."))
+        finish = box.addButton(tr("Finish, Then Close"), QMessageBox.AcceptRole)
+        stop = box.addButton(tr("Stop and Close"), QMessageBox.DestructiveRole)
         box.addButton(QMessageBox.Cancel)
         box.exec()
         return {finish: "finish", stop: "stop"}.get(box.clickedButton(), "stay")
@@ -927,7 +981,7 @@ class MainWindow(QMainWindow):
                 "sheet", work,
                 saved=self._report_export_done,
                 failed=lambda error: self._report_export_failure(
-                    error, os.path.dirname(path), "Comparison sheet"))
+                    error, os.path.dirname(path), tr("Comparison sheet")))
         dialog.deleteLater()
         views.deleteLater()
 
@@ -938,26 +992,29 @@ class MainWindow(QMainWindow):
         try:
             made = recipe.from_metadata(load_export_metadata(item.folder))
             if made is None:
-                raise ValueError("This result doesn't say how it was made.")
+                raise ValueError(tr("This result doesn't say how it was made."))
             self.settings_desk.apply(made)
         except (OSError, ValueError) as error:
-            QMessageBox.warning(self, "Settings not used", str(error))
+            QMessageBox.warning(self, tr("Settings not used"), str(error))
             return
         self._btn_mask.click()
-        self.statusBar().showMessage(f"The settings of {item.name} are in the sidebar.", 6000)
+        self.statusBar().showMessage(tr("The settings of {name} are in the sidebar.",
+                                        name=item.name), 6000)
 
     def _open_shelved(self, item, view=None):
         """Go back to a result of this session, in the view that is open now."""
         self.playback.pause()
         view = view or ("2d" if self._btn_2d.isChecked() else None)
         if not os.path.isdir(item.folder):
-            self.statusBar().showMessage(f"{item.name} isn't in its place any more.", 8000)
+            self.statusBar().showMessage(tr("{name} isn't in its place any more.",
+                                            name=item.name), 8000)
             return
         if item.result is None:
             self._on_preview_loaded(item.folder)
             if self.shelf.current is not item:
                 self.statusBar().showMessage(
-                    f"{item.name} was never finished, so there is nothing to show.", 8000)
+                    tr("{name} was never finished, so there is nothing to show.",
+                       name=item.name), 8000)
             return
         self._last_result = item.result
         self.shelf.show(item)
@@ -971,11 +1028,13 @@ class MainWindow(QMainWindow):
             self.shelf.save(items)
         except OSError as error:
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "Not saved", f"The result couldn't be saved.\n\n{error}")
+            QMessageBox.warning(
+                self, tr("Not saved"),
+                tr("The result couldn't be saved.\n\n{error}", error=error))
             return
         if items:
-            what = items[0].folder if len(items) == 1 else f"{len(items)} results"
-            self.statusBar().showMessage(f"Saved {what}", 6000)
+            what = items[0].folder if len(items) == 1 else tr("{items} results", items=len(items))
+            self.statusBar().showMessage(tr("Saved {what}", what=what), 6000)
 
     def _keep_if_inside(self, path):
         """Exporting into the folder of the open result means wanting that result."""
@@ -988,11 +1047,11 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QInputDialog, QMessageBox
 
         if self.exports.is_busy_with(item.folder):
-            QMessageBox.information(self, "Export running",
-                                    "Wait until the export of this result has ended.")
+            QMessageBox.information(self, tr("Export running"),
+                                    tr("Wait until the export of this result has ended."))
             return
         name, done = QInputDialog.getText(
-            self, "Rename result", "Name of its folder:", text=item.name)
+            self, tr("Rename result"), tr("Name of its folder:"), text=item.name)
         if not done or not name.strip():
             return
         old, shown = item.folder, item is self.shelf.current
@@ -1000,7 +1059,7 @@ class MainWindow(QMainWindow):
         try:
             self.shelf.rename(item, name)
         except ValueError as error:
-            QMessageBox.warning(self, "Not renamed", str(error))
+            QMessageBox.warning(self, tr("Not renamed"), str(error))
             return
         if self._lab is not None:
             self._lab.result_moved(old, item.folder)
@@ -1034,14 +1093,14 @@ class MainWindow(QMainWindow):
         if stuck:
             self._report_stuck(stuck)
         else:
-            what = items[0].name if len(items) == 1 else f"{len(items)} results"
-            self.statusBar().showMessage(f"Moved {what} to the Trash", 6000)
+            what = items[0].name if len(items) == 1 else tr("{items} results", items=len(items))
+            self.statusBar().showMessage(tr("Moved {what} to the Trash", what=what), 6000)
 
     def _report_stuck(self, items):
         from PySide6.QtWidgets import QMessageBox
         QMessageBox.warning(
-            self, "Not moved to the Trash",
-            "These results couldn't be moved to the Trash and are still in their place:\n\n"
+            self, tr("Not moved to the Trash"),
+            tr("These results couldn't be moved to the Trash and are still in their place:\n\n")
             + "\n".join(item.folder for item in items))
 
     def _leave_result(self):
@@ -1065,16 +1124,17 @@ class MainWindow(QMainWindow):
         if not waiting:
             return True
         if self.export_controls.asks_before_each():
-            question = "Keep the results you have before making a new one?"
+            question = tr("Keep the results you have before making a new one?")
         else:
             size = self.shelf.unsaved_size()
             base = self.state.output_dir or default_output()
             free = shutil.disk_usage(base).free if os.path.isdir(base) else size
             if size < min(_MANY_BYTES, free):
                 return True
-            question = (f"The results that aren't saved take {readable_size(size)}, and "
-                        f"{readable_size(free)} are free. Which do you want to keep?")
-        kept = self._ask_what_to_keep(waiting, question, "Go On")
+            question = (tr("The results that aren't saved take {readable_size}, and "
+                           "{readable_size2} are free. Which do you want to keep?",
+                           readable_size=readable_size(size), readable_size2=readable_size(free)))
+        kept = self._ask_what_to_keep(waiting, question, tr("Go On"))
         if kept is None:
             return False
         self._save_results(kept)
@@ -1089,8 +1149,9 @@ class MainWindow(QMainWindow):
         self._to_discard = []
         count = len(waiting)
         kept = self._ask_what_to_keep(
-            waiting, "Keep this result?" if count == 1 else f"Keep these {count} results?",
-            "Close")
+            waiting, tr("Keep this result?") if count == 1
+            else tr("Keep these {count} results?", count=count),
+            tr("Close"))
         if kept is None:
             return False
         self._save_results(kept)
@@ -1114,9 +1175,9 @@ class MainWindow(QMainWindow):
         if found:
             self.shelf.changed.emit()
             self.statusBar().showMessage(
-                "1 result of last time wasn't saved. It is in the list under Results."
-                if len(found) == 1 else f"{len(found)} results of last time weren't saved. "
-                "They are in the list under Results.", 15000)
+                tr("1 result of last time wasn't saved. It is in the list under Results.")
+                if len(found) == 1 else tr("{found} results of last time weren't saved. They are "
+                                           "in the list under Results.", found=len(found)), 15000)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1128,7 +1189,8 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     def _report_capture(self, path):
-        self.statusBar().showMessage(f"Saved {os.path.basename(path)} in Captures", 5000)
+        self.statusBar().showMessage(tr("Saved {basename} in Captures",
+                                        basename=os.path.basename(path)), 5000)
 
     def _export_view(self):
         """Save the volume as it is on screen."""
@@ -1147,8 +1209,8 @@ class MainWindow(QMainWindow):
         while os.path.exists(os.path.join(folder, f"{stem}_{number:02d}.{extension}")):
             number += 1
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export this view", os.path.join(folder, f"{stem}_{number:02d}.{extension}"),
-            f"3D file (*.{extension})")
+            self, tr("Export this view"), os.path.join(folder, f"{stem}_{number:02d}.{extension}"),
+            tr("3D file (*.{extension})", extension=extension))
         if path and not path.lower().endswith(f".{extension}"):
             path += f".{extension}"
         return path or None
@@ -1372,7 +1434,8 @@ class MainWindow(QMainWindow):
 
         view = self._preferred_view(result)
         if view is None:
-            raise ValueError(f"Cannot restore preview for mode={result_mode(result)!r}")
+            raise ValueError(tr("Cannot restore preview for mode={result_mode!r}",
+                                result_mode=result_mode(result)))
 
         self._last_result = result
         self._shelve(result)
@@ -1452,9 +1515,10 @@ class MainWindow(QMainWindow):
         from PySide6.QtCore import QThread, Signal as QtSignal
 
         progress = QProgressDialog(
-            f"Downloading {model_name} model…", "Cancel", 0, 100, self
+            tr("Downloading {model_name} model…", model_name=model_name), tr("Cancel"),
+            0, 100, self
         )
-        progress.setWindowTitle("Model Download")
+        progress.setWindowTitle(tr("Model Download"))
         progress.setMinimumDuration(0)
         progress.setValue(0)
 
@@ -1489,12 +1553,13 @@ class MainWindow(QMainWindow):
         def on_finished(path):
             progress.close()
             self.cuboid_controls.set_ai_download_complete()
-            QMessageBox.information(self, "Download Complete", f"Model saved to:\n{path}")
+            QMessageBox.information(self, tr("Download Complete"),
+                                    tr("Model saved to:\n{path}", path=path))
             worker.deleteLater()
 
         def on_error(msg):
             progress.close()
-            QMessageBox.critical(self, "Download Failed", msg)
+            QMessageBox.critical(self, tr("Download Failed"), msg)
             worker.deleteLater()
 
         worker.progress_update.connect(on_progress)
@@ -1607,8 +1672,8 @@ class MainWindow(QMainWindow):
         if "pdf" not in result_views(result):
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(
-                self, "No Result",
-                "Generate a cuboid or cylinder first, then export PDF.",
+                self, tr("No Result"),
+                tr("Generate a cuboid or cylinder first, then export PDF."),
             )
             return
 

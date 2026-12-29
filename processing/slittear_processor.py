@@ -13,6 +13,7 @@ from PIL import Image
 
 from processing.base_processor import BaseProcessor
 from ui.widgets.drawing_canvas import DrawingCanvas
+from utils.language import tr
 
 
 class SlitTearProcessor(BaseProcessor):
@@ -28,7 +29,7 @@ class SlitTearProcessor(BaseProcessor):
             line_width = getattr(s, "slittear_line_width", 1)
 
             if not lines:
-                self.error.emit("No lines drawn. Draw at least one line on the frame.")
+                self.error.emit(tr("No lines drawn. Draw at least one line on the frame."))
                 return
 
             # Rasterize all lines to ordered pixel coordinates
@@ -39,7 +40,7 @@ class SlitTearProcessor(BaseProcessor):
                     rasterized.append(pixels)
 
             if not rasterized:
-                self.error.emit("No valid pixels in drawn lines.")
+                self.error.emit(tr("No valid pixels in drawn lines."))
                 return
 
             # Expand pixels with line_width (perpendicular band)
@@ -102,7 +103,7 @@ class SlitTearProcessor(BaseProcessor):
                 self.progress.emit(count, total_frames)
 
             if count == 0:
-                self.error.emit("No frames were processed.")
+                self.error.emit(tr("No frames were processed."))
                 return
 
             # Save 2D image

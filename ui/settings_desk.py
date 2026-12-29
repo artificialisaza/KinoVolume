@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 
 from models import presets, recipe
 from models.settings_history import SettingsHistory
+from utils.language import tr
 
 
 class SettingsDesk(QObject):
@@ -21,15 +22,15 @@ class SettingsDesk(QObject):
         self.history = SettingsHistory(
             window.state, lambda: QApplication.mouseButtons() != Qt.NoButton, self)
 
-        self.undo_action = QAction("Undo", self)
+        self.undo_action = QAction(tr("Undo"), self)
         self.undo_action.triggered.connect(self.undo)
-        self.redo_action = QAction("Redo", self)
+        self.redo_action = QAction(tr("Redo"), self)
         self.redo_action.triggered.connect(self.redo)
         self.history.changed.connect(self._refresh)
         self.set_keys(True)
         self._refresh()
 
-        self.menu = QMenu("Presets", window)
+        self.menu = QMenu(tr("Presets"), window)
         self.menu.aboutToShow.connect(self._fill_menu)
         window.mode_selector.preset_button.setMenu(self.menu)
 
@@ -43,7 +44,7 @@ class SettingsDesk(QObject):
         window.state.settings_changed.connect(self._on_change)
         window.state.mode_changed.connect(self._on_change)
         window.cuboid_controls.fill_sliders.changed.connect(self._on_change)
-        window.cylinder_controls.preview_quality_combo.currentTextChanged.connect(self._on_change)
+        window.cylinder_controls.preview_quality_combo.name_changed.connect(self._on_change)
         window.cuboid_controls.preview_check.toggled.connect(self._on_change)
         window._drawing_canvas.lines_changed.connect(self._on_change)
         window.frame_viewer.interaction_ended.connect(self._on_change)
@@ -59,8 +60,8 @@ class SettingsDesk(QObject):
 
     def _refresh(self):
         for action, verb, text in (
-                (self.undo_action, "Undo", self.history.undo_text()),
-                (self.redo_action, "Redo", self.history.redo_text())):
+                (self.undo_action, tr("Undo"), self.history.undo_text()),
+                (self.redo_action, tr("Redo"), self.history.redo_text())):
             action.setText(f"{verb}: {text}" if text else verb)
             action.setEnabled(bool(text) and not self._window.is_generating())
 
@@ -125,15 +126,15 @@ class SettingsDesk(QObject):
     def _fill_menu(self):
         self.menu.clear()
         mode = self._window.state.current_mode
-        self._offer(presets.BUILT_IN[mode].items())
+        self._offer((tr(name), made) for name, made in presets.BUILT_IN[mode].items())
         own = self.presets.names(mode)
         if own:
             self.menu.addSeparator()
             self._offer((name, self.presets.get(mode, name)) for name in own)
         self.menu.addSeparator()
-        self.menu.addAction("Save These Settings…", self.save_preset)
+        self.menu.addAction(tr("Save These Settings…"), self.save_preset)
         if own:
-            rename, delete = self.menu.addMenu("Rename"), self.menu.addMenu("Delete")
+            rename, delete = self.menu.addMenu(tr("Rename")), self.menu.addMenu(tr("Delete"))
             for name in own:
                 rename.addAction(name, lambda name=name: self.rename_preset(mode, name))
                 delete.addAction(name, lambda name=name: self.delete_preset(mode, name))
@@ -146,30 +147,33 @@ class SettingsDesk(QObject):
         try:
             self.apply(made)
         except ValueError as error:
-            QMessageBox.warning(self._window, "Preset not used", str(error))
+            QMessageBox.warning(self._window, tr("Preset not used"), str(error))
 
     def save_preset(self):
         mode = self._window.state.current_mode
-        name = self._ask_name("Save settings", f"Name of this preset for {mode}:")
+        name = self._ask_name(
+            tr("Save settings"), tr("Name of this preset for {mode}:", mode=tr(mode)))
         if not name:
             return
         if self.presets.get(mode, name) is not None and QMessageBox.question(
-                self._window, "Replace preset", f"Replace the preset “{name}”?",
+                self._window, tr("Replace preset"),
+                tr("Replace the preset “{name}”?", name=name),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         self._keep(lambda: self.presets.save(mode, name, recipe.take(self._window.state)))
 
     def rename_preset(self, mode, name):
-        new = self._ask_name("Rename preset", "New name:", name)
+        new = self._ask_name(tr("Rename preset"), tr("New name:"), name)
         if new and self.presets.get(mode, new) is None:
             self._keep(lambda: self.presets.rename(mode, name, new))
         elif new and new != name:
             QMessageBox.information(
-                self._window, "Not renamed", f"There is already a preset “{new}”.")
+                self._window, tr("Not renamed"),
+                tr("There is already a preset “{new}”.", new=new))
 
     def delete_preset(self, mode, name):
         if QMessageBox.question(
-                self._window, "Delete preset", f"Delete the preset “{name}”?",
+                self._window, tr("Delete preset"), tr("Delete the preset “{name}”?", name=name),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
             self._keep(lambda: self.presets.delete(mode, name))
 
@@ -182,5 +186,5 @@ class SettingsDesk(QObject):
         try:
             work()
         except OSError as error:
-            QMessageBox.warning(self._window, "Not saved",
-                                f"The presets couldn't be saved.\n\n{error}")
+            QMessageBox.warning(self._window, tr("Not saved"),
+                                tr("The presets couldn't be saved.\n\n{error}", error=error))

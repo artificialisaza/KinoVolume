@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 
 from processing.visible_parts import Show, Strengths, cut_out
+from utils.language import tr
 
 NOTHING, FLOOR, SUPPORTS = "nothing", "floor", "supports"
 _FAR = 40                   # cells; outlines farther apart than this don't grow together
@@ -133,17 +134,17 @@ def make(outlines, layout, how, progress=lambda done, total: None, colors=False)
     An exception that is raised in *progress* stops the work.
     """
     if not outlines.paths or not layout.frame_indices:
-        raise NothingSolid("There are no frames.")
+        raise NothingSolid(tr("There are no frames."))
     how = fitting(layout, how)
     scale, margin = _scale(layout, how), _margin(how)
     field = _field(outlines, layout, how, scale, progress)
     if field.max() <= 0:
-        raise NothingSolid("Nothing is left. Choose something else, or show more of it.")
+        raise NothingSolid(tr("Nothing is left. Choose something else, or show more of it."))
     _fill_hollows(field)
     left_out = _drop_small(field, how.smallest / how.detail)
     if field.max() <= 0:
-        raise NothingSolid("Only small loose pieces are left. Choose a smaller “Smallest "
-                           "piece”, or show more.")
+        raise NothingSolid(tr("Only small loose pieces are left. Choose a smaller “Smallest "
+                              "piece”, or show more."))
     film = field.copy() if colors and how.stand != NOTHING else None
     lift = 0
     if how.stand != NOTHING:
@@ -184,8 +185,8 @@ def _field(outlines, layout, how, scale, progress):
         field[margin + layer] = (1 - share) * depths[near[0]] + share * depths[near[1]]
     if field[margin:-margin, margin:-margin, margin:-margin].min() > 0:
         raise NothingSolid(
-            "Everything is visible, so this would be a plain block. Cut out the frames, or "
-            "choose what becomes solid.")
+            tr("Everything is visible, so this would be a plain block. Cut out the frames, or "
+               "choose what becomes solid."))
     for away in range(margin):          # flat ends, which can grow like the other sides
         np.minimum(field[margin], -0.5 - away, out=field[margin - 1 - away])
         np.minimum(field[-margin - 1], -0.5 - away, out=field[deep + margin + away])

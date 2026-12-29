@@ -27,6 +27,7 @@ a = Analysis(
         ('resources/guide',    'resources/guide'),
         ('resources/example',  'resources/example'),
         ('resources/blender',  'resources/blender'),
+        ('resources/language', 'resources/language'),
         ('config.py',          '.'),
     ] + versions,
     hiddenimports=[
@@ -80,6 +81,8 @@ app = BUNDLE(
         'NSPrincipalClass': 'NSApplication',
         'CFBundleShortVersionString': '0.13',
         'CFBundleVersion': '0.13',
+        'CFBundleDevelopmentRegion': 'en',
+        'CFBundleLocalizations': ['en', 'es'],
         'LSMinimumSystemVersion': '11.0',
         'NSRequiresAquaSystemAppearance': False,
         'LSApplicationCategoryType': 'public.app-category.graphics-design',

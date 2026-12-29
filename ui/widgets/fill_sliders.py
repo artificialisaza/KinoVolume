@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from export.fill_scene import convert_spacing, default_count
+from utils.language import tr
 
 MIN_SPACING, MAX_SPACING = 0.1, 20.0
 _STEPS = 1000  # positions of the logarithmic spacing slider
@@ -34,9 +35,9 @@ class FillSliders(QWidget):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(4)
-        grid.addWidget(QLabel("Frames:"), 0, 0)
+        grid.addWidget(QLabel(tr("Frames:")), 0, 0)
         self.count_slider = QSlider(Qt.Horizontal)
-        self.count_slider.setToolTip("How many frames of the volume to show")
+        self.count_slider.setToolTip(tr("How many frames of the volume to show"))
         grid.addWidget(self.count_slider, 0, 1)
         self.count_spin = QSpinBox()
         self.count_spin.setFixedWidth(76)
@@ -45,11 +46,11 @@ class FillSliders(QWidget):
         self.count_label = QLabel()
         grid.addWidget(self.count_label, 1, 1, 1, 2)
 
-        grid.addWidget(QLabel("Spacing:"), 2, 0)
+        grid.addWidget(QLabel(tr("Spacing:")), 2, 0)
         self.spacing_slider = QSlider(Qt.Horizontal)
         self.spacing_slider.setRange(0, _STEPS)
         self.spacing_slider.setToolTip(
-            "Distance between the frames. Double-click for 1×.")
+            tr("Distance between the frames. Double-click for 1×."))
         self.spacing_slider.installEventFilter(self)
         grid.addWidget(self.spacing_slider, 2, 1)
         self.spacing_spin = QDoubleSpinBox()
@@ -60,12 +61,11 @@ class FillSliders(QWidget):
         self.spacing_spin.setFixedWidth(76)
         self.spacing_spin.setKeyboardTracking(False)
         grid.addWidget(self.spacing_spin, 2, 2)
-        self.lock_check = QCheckBox("Keep total length")
+        self.lock_check = QCheckBox(tr("Keep total length"))
         self.lock_check.setChecked(True)
         self.lock_check.setToolTip(
-            "On: more frames fill the same volume more densely.\n"
-            "Off: the gap between frames stays the same, so more frames make "
-            "a longer volume.")
+            tr("On: more frames fill the same volume more densely.\n"
+               "Off: the gap between frames stays the same, so more frames make a longer volume."))
         grid.addWidget(self.lock_check, 3, 1, 1, 2)
         grid.setColumnStretch(1, 1)
 
@@ -115,7 +115,8 @@ class FillSliders(QWidget):
             self.lock_check.setChecked(keep_length)
         every = (self._total - 1) / max(1, count - 1)
         self.count_label.setText(
-            f"{count} of {self._total}" + (f", every {every:.3g} frames" if every > 1 else ""))
+            tr("{count} of {total}", count=count, total=self._total)
+            + (tr(", every {every:.3g} frames", every=every) if every > 1 else ""))
         self._updating = False
 
     def _on_count(self, count):

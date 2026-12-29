@@ -37,6 +37,7 @@ from lab.measure import common, covered, merged
 from lab.tables import is_number
 from lab.units import percent, seconds
 from lab.wording import number
+from utils.language import counted, tr
 
 ROWS = 8                        # films or groups beside each other; more can't be read
 DPI = {"png": 300}
@@ -118,8 +119,8 @@ def figure(spec, tables):
         chart = _Chart(spec, tables)
         try:
             if not known:
-                raise _NoChart("This chart was made by another version of KinoVolume, which "
-                               "has more kinds of charts than this one")
+                raise _NoChart(tr("This chart was made by another version of KinoVolume, which "
+                                  "has more kinds of charts than this one"))
             _DRAW[spec["kind"]](chart)
         except (_NoChart, LabError) as reason:
             chart.explain(str(reason))
@@ -143,7 +144,7 @@ def save(drawn, path, dpi=300):
     about = {"png": {"Software": "KinoVolume"}, "svg": {"Creator": "KinoVolume", "Date": None},
              "pdf": {"Creator": "KinoVolume", "Producer": "KinoVolume", "CreationDate": None}}
     if ending not in about:
-        raise LabError("Charts are saved as PNG, SVG or PDF")
+        raise LabError(tr("Charts are saved as PNG, SVG or PDF"))
     data = io.BytesIO()
     with _settings(drawn.font):
         FigureCanvasAgg(drawn)
@@ -155,7 +156,8 @@ def save(drawn, path, dpi=300):
             file.write(data.getvalue())
         os.replace(partial, path)
     except OSError as error:
-        raise LabError(f"The chart can't be saved: {error.strerror or error}") from None
+        raise LabError(tr("The chart can't be saved: {value}",
+                          value=error.strerror or error)) from None
     finally:
         if os.path.exists(partial):
             os.remove(partial)
@@ -255,15 +257,16 @@ class _Chart:
         if self.spec["group"]:
             wanted = [name for name in wanted if name in self.group_spans(self.spec["group"])]
         if not wanted:
-            raise _NoChart("There is no film to draw a chart of" if not self.films else
-                           "The chosen group has no sections in these films")
+            raise _NoChart(tr("There is no film to draw a chart of") if not self.films else
+                           tr("The chosen group has no sections in these films"))
         return wanted
 
     def few_sources(self):
         """No more films than can be read, with a note about the others."""
         wanted = self.sources()
         if len(wanted) > ROWS:
-            self.notes.append(f"The first {ROWS} of {len(wanted)} films")
+            self.notes.append(tr("The first {rows} of {wanted} films", rows=ROWS,
+                                 wanted=len(wanted)))
         return wanted[:ROWS]
 
     def group_spans(self, group_id):
@@ -321,14 +324,15 @@ class _Chart:
             else:
                 rows[source].append(row)
         if cut:
-            self.notes.append(f"{_count(cut, 'shot')} that the section cuts off not counted")
+            self.notes.append(tr("{count} that the section cuts off not counted",
+                                 count=_count(cut, 'shot')))
         if partial:
-            self.notes.append(f"{_count(partial, 'shot')} not counted: the film wasn't analysed "
-                              "up to where they begin or end")
+            self.notes.append(tr("{count} not counted: the film wasn't analysed up to where they "
+                                 "begin or end", count=_count(partial, 'shot')))
         if not any(rows.values()):
-            raise _NoChart("This chart needs shots. Analyse the film to find its cuts, or add "
-                           "them by hand" if not partial and not cut else
-                           "There is no whole shot here")
+            raise _NoChart(tr("This chart needs shots. Analyse the film to find its cuts, or add "
+                              "them by hand") if not partial and not cut else
+                           tr("There is no whole shot here"))
         return rows
 
     # .. drawing ..
@@ -511,14 +515,14 @@ class _Chart:
 
     def where(self, sources):
         titles = [str(self.films[source]["film_title"]) for source in sources]
-        text = titles[0] if len(titles) == 1 else f"{len(titles)} films"
+        text = titles[0] if len(titles) == 1 else tr("{titles} films", titles=len(titles))
         if len(sources) == 1:
             first, last = self.range_of(sources[0])
-            text += (f", {_clock(self.time(first, sources[0]))} to "
-                     f"{_clock(self.time(last, sources[0]))}")
+            text += (tr(", {clock} to {clock2}", clock=_clock(self.time(first, sources[0])),
+                        clock2=_clock(self.time(last, sources[0]))))
         if self.spec["group"]:
             name = next(group[1] for group in self.groups() if group[0] == self.spec["group"])
-            text += f", in the group “{name}”"
+            text += tr(", in the group “{name}”", name=name)
         self.notes.insert(1 if self.notes and self.notes[0].startswith("n =") else 0, text)
 
     def explain(self, text):
@@ -549,7 +553,8 @@ class _Chart:
                 if mark.axes is axes and value not in before:       # else it is a whole column
                     hidden += not first <= value <= last
         if hidden:
-            self.notes.append(f"{number(hidden)} reaching beyond the ends of the axis")
+            self.notes.append(tr("{number} reaching beyond the ends of the axis",
+                                 number=number(hidden)))
 
     def finish(self):
         kind = KINDS.get(self.spec.get("kind"))
@@ -612,8 +617,12 @@ def _varied(color, turn):
     return _mixed(color, "#ffffff" if lighter else "#000000", min(0.2 + 0.2 * turn, 0.7))
 
 
+_THINGS = {"shot": ("shot", "shots"), "section": ("section", "sections"),
+           "mark": ("mark", "marks"), "film": ("film", "films")}
+
+
 def _count(count, what):
-    return f"{number(count)} {what}{'' if count == 1 else 's'}"
+    return f"{number(count)} " + counted(count, *_THINGS[what])
 
 
 def _shorter(text, room):
@@ -685,7 +694,8 @@ def _shot_lengths(chart):
             axes.xaxis.set_major_locator(MaxNLocator(8, steps=_STEPS, integer=True))
         if spec["window"] and len(shots) > 2:
             axes.plot(middles, stats.moving_average(lengths, spec["window"]), color=chart.ink,
-                      linewidth=1.2 * chart.line, label=f"Average of {spec['window']} shots")
+                      linewidth=1.2 * chart.line, label=tr("Average of {spec} shots",
+                                                           spec=spec['window']))
         text = ""
         if spec["degree"] and len(shots) > spec["degree"] + 1:
             line = stats.trend(middles, lengths, spec["degree"])
@@ -694,16 +704,17 @@ def _shot_lengths(chart):
             trend_color = chart.color_of(1, name="Trend") if not chart.grey else chart.ink
             axes.plot(places, np.where(values > base, values, np.nan),
                       color=trend_color, linewidth=1.6 * chart.line, linestyle=_DASHES[1],
-                      label=f"Trend of degree {spec['degree']}")
-            text = f"   trend R² {number(line.fit, 2)}"
+                      label=tr("Trend of degree {spec}", spec=spec['degree']))
+            text = tr("   trend R² {number}", number=number(line.fit, 2))
         about = stats.describe(lengths)
         chart.upwards(axes, spec["log"], 5 if len(sources) < 4 else 3)
         if by_time:
             chart.lanes(axes, source)
         chart.title_above(axes, source,
-                          f"   ASL {number(about.asl, 3)} s, MSL {number(about.msl, 3)} s{text}")
-    chart.label(found[-1], "Time in the film" if by_time else "Number of the shot")
-    chart.label(found, y="Length of the shot (s)")
+                          tr("   ASL {number} s, MSL {number2} s{words}",
+                             number=number(about.asl, 3), number2=number(about.msl, 3), words=text))
+    chart.label(found[-1], tr("Time in the film") if by_time else tr("Number of the shot"))
+    chart.label(found, y=tr("Length of the shot (s)"))
     if found[0].get_legend_handles_labels()[0]:
         chart.legend(found[0], loc="upper right", ncols=2)
     chart.count(rows)
@@ -738,7 +749,7 @@ def _lengths(chart):
             first["start_frame"], first["end_frame"],
             (places[index], places[index + 1], 0, counts[index]), is_bar=True))
     about = stats.describe(lengths)
-    for value, title, dash in ((about.asl, "ASL", _DASHES[0]), (about.msl, "MSL", _DASHES[1])):
+    for value, title, dash in ((about.asl, tr("ASL"), _DASHES[0]), (about.msl, "MSL", _DASHES[1])):
         above.axvline(value, color=chart.ink, linewidth=1.1 * chart.line, linestyle=dash,
                       label=f"{title} {number(value, 3)} s")
     above.set_ylim(0, counts.max() * 1.08)
@@ -762,10 +773,10 @@ def _lengths(chart):
                                            for source in sources])
     below.spines["left"].set_visible(False)
     below.tick_params(axis="y", length=0)
-    chart.label(above, y="Shots")
-    chart.label(below, "Length of the shot (s)")
-    chart.notes.append("Box: the middle half and the median; lines reach to the last shot within "
-                       "1.5 box lengths, dots lie beyond")
+    chart.label(above, y=tr("Shots"))
+    chart.label(below, tr("Length of the shot (s)"))
+    chart.notes.append(tr("Box: the middle half and the median; lines reach to the last shot "
+                          "within 1.5 box lengths, dots lie beyond"))
     chart.count(rows)
 
 
@@ -794,10 +805,10 @@ def _groups(chart):
     spec, name = chart.spec, chart.spec["y"]
     groups = chart.groups()
     if not groups:
-        raise _NoChart("This chart needs groups. Choose shots or sections and put them in a "
-                       "group with the panel on the right")
+        raise _NoChart(tr("This chart needs groups. Choose shots or sections and put them in a "
+                          "group with the panel on the right"))
     if len(groups) > ROWS:
-        chart.notes.append(f"The first {ROWS} of {len(groups)} groups")
+        chart.notes.append(tr("The first {rows} of {groups} groups", rows=ROWS, groups=len(groups)))
     groups = groups[:ROWS]
     sources = chart.sources()
     is_shots = spec["of"] == "shots"
@@ -809,8 +820,8 @@ def _groups(chart):
         rows = [row for row in chart.records("themes") if row["source_id"] in sources
                 and chart.within(row["source_id"], row["start_frame"], row["end_frame"])]
     if rows and name not in rows[0]:
-        raise _NoChart(f"“{measure_title(name)}” isn't known for these. Analyse the films "
-                       "first")
+        raise _NoChart(tr("“{measure_title}” isn't known for these. Analyse the films first",
+                          measure_title=measure_title(name)))
     axes = chart.axes()[0, 0]
     ticks, used, every = [], {}, []
     for place, (group_id, title, color, code) in enumerate(groups):
@@ -823,7 +834,8 @@ def _groups(chart):
                and (row[name] > 0 or not spec["log"])]
         films = len({row["source_id"] for row in own})
         ticks.append(f"{textwrap.fill(f'{code}  {title}'.strip(), 18)}\n"
-                     f"n = {number(len(own))}" + (f", {films} films" if films > 1 else ""))
+                     f"n = {number(len(own))}" + (tr(", {films} films",
+                                                     films=films) if films > 1 else ""))
         for row in own:
             used.setdefault(row["source_id"], []).append(row)
         if not own:
@@ -831,9 +843,9 @@ def _groups(chart):
         values = np.array([float(row[name]) for row in own])
         every.append((place, own, values, chart.color_of(place, color, title)))
     if not every:
-        raise _NoChart("The groups have no whole shot with this measure. Choose “The sections "
-                       "themselves”, or analyse the films" if is_shots else
-                       "This measure isn't known for the sections of the groups")
+        raise _NoChart(tr("The groups have no whole shot with this measure. Choose “The sections "
+                          "themselves”, or analyse the films") if is_shots else
+                       tr("This measure isn't known for the sections of the groups"))
     low = min(values.min() for _, _, values, _ in every)
     high = max(values.max() for _, _, values, _ in every)
     for place, own, values, color in every:
@@ -854,10 +866,11 @@ def _groups(chart):
     axes.set_xticks(range(len(groups)), ticks)
     axes.tick_params(axis="x", length=0)
     chart.upwards(axes, spec["log"])
-    chart.label(axes, y=measure_title(name).replace("Length", "Length of the shot")
-                if is_shots else measure_title(name))
-    what = "shot that lies wholly in the group" if is_shots else "section"
-    chart.notes.append(f"A dot is a {what}; the line and number are the median")
+    chart.label(axes, y=tr("Length of the shot (s)") if is_shots and name == "duration_s"
+                else measure_title(name))
+    chart.notes.append(
+        tr("A dot is a shot that lies wholly in the group; the line and number are the median")
+        if is_shots else tr("A dot is a section; the line and number are the median"))
     chart.count(used, "shot" if is_shots else "section")
 
 
@@ -906,14 +919,15 @@ def _feature(chart):
     name = chart.spec["feature"]
     feature = FEATURES.get(name)
     if feature is None:
-        raise _NoChart(f"There is no measure called “{name}”")
-    chart.title = f"{feature.label} over time"
+        raise _NoChart(tr("There is no measure called “{name}”", name=name))
+    chart.title = tr("{label} over time", label=feature.label)
     _by_source(chart)
     curves = {source: _curve(chart, source, name) for source in chart.few_sources()}
     curves = {source: curve for source, curve in curves.items() if np.isfinite(curve[1]).any()}
     if not curves:
-        raise _NoChart(f"“{feature.label}” isn't known yet. Analyse the film first" +
-                       (", with movement" if name == "motion" else ""))
+        raise _NoChart(tr("“{label}” isn't known yet. Analyse the film first",
+                          label=feature.label) +
+                       (tr(", with movement") if name == "motion" else ""))
     shots = _bands(chart, curves)
     found = chart.axes(len(curves), 1, sharey=True)[:, 0]
     every = np.concatenate([values for _, values in curves.values()])
@@ -936,13 +950,13 @@ def _feature(chart):
         chart.upwards(axes, ticks=5 if len(curves) < 4 else 3)
         chart.lanes(axes, source)
         chart.title_above(axes, source)
-    chart.label(found[-1], "Time in the film")
-    chart.label(found, y=f"{feature.label} ({feature.unit})")
+    chart.label(found[-1], tr("Time in the film"))
+    chart.label(found, y=measure_title(name))
     step = _step_of(curves)
     if step:
-        chart.notes.append(f"Each value is the average of {number(step, 2)} s")
+        chart.notes.append(tr("Each value is the average of {number} s", number=number(step, 2)))
     if chart.spec["bands"] and any(shots.values()):
-        chart.notes.append("Every second shot is shaded")
+        chart.notes.append(tr("Every second shot is shaded"))
     if any(shots.values()):
         chart.count(shots)
     else:
@@ -994,7 +1008,7 @@ def _ribbon(chart):
             strips[source] = ([(place, min(place + step, last)) for place in places[whole]],
                               lab_to_rgb(values[whole]))
     if not strips:
-        raise _NoChart("The colours aren't known yet. Analyse the film first")
+        raise _NoChart(tr("The colours aren't known yet. Analyse the film first"))
     found = chart.axes(len(strips), 1)[:, 0]
     for axes, (source, (edges, colors)) in zip(found, strips.items()):
         first, last = (chart.time(frame, source) for frame in chart.range_of(source))
@@ -1012,10 +1026,11 @@ def _ribbon(chart):
         axes.set_yticks([])
         axes.spines["left"].set_visible(False)
         chart.name(axes, chart.films[source]["film_title"])
-    chart.label(found[-1], "Time in the film")
-    chart.notes.append("Average colour of the whole picture, which is duller than the colours in it"
-                       + ("; in grey" if chart.grey else "")
-                       + (". Lines below: cuts" if any(shots.values()) else ""))
+    chart.label(found[-1], tr("Time in the film"))
+    chart.notes.append(tr("Average colour of the whole picture, which is duller than the colours "
+                          "in it")
+                       + (tr("; in grey") if chart.grey else "")
+                       + (tr(". Lines below: cuts") if any(shots.values()) else ""))
     chart.count(shots) if any(shots.values()) else chart.where(list(strips))
 
 
@@ -1023,7 +1038,8 @@ def _words(chart):
     """``(id, name, color)`` of the categories of the chosen track, or of the groups."""
     track, book = chart.spec["track"], chart.records("codebook")
     if track == GROUPS:
-        return "Groups", [(row["id"], f"{row['code'] or ''}  {row['name']}".strip(), row["color"])
+        return tr("Groups"), [
+            (row["id"], f"{row['code'] or ''}  {row['name']}".strip(), row["color"])
                           for row in book if row["kind"] == "group"]
     tracks = [row["id"] for row in book if row["kind"] == "track"]
     with_words = [row["track_id"] for row in book if row["kind"] == "category"]
@@ -1050,14 +1066,15 @@ def _sections(chart, words):
 def _categories(chart):
     track, words = _words(chart)
     if not words:
-        raise _NoChart("This chart needs a track with words, and sections that have one. Make a "
-                       "track on the left, and code shots with the keys of its words")
+        raise _NoChart(tr("This chart needs a track with words, and sections that have one. Make a "
+                          "track on the left, and code shots with the keys of its words"))
     sections = _sections(chart, words)
     sources = [source for source in chart.few_sources() if source in sections and any(
         common(_spans(rows), _range(chart, source)) for rows in sections[source].values())]
     if not sources:
-        raise _NoChart(f"Nothing here has a word of “{track}” yet" if track != "Groups" else
-                       "No group has a section here")
+        raise _NoChart(tr("Nothing here has a word of “{track}” yet",
+                          track=track) if chart.spec["track"] != GROUPS else
+                       tr("No group has a section here"))
     found = chart.axes(len(sources), 2, width_ratios=(3, 1), sharey=True)
     total, rows = 0, {}
     for (left, right), source in zip(found, sources):
@@ -1094,10 +1111,12 @@ def _categories(chart):
         right.set_xlim(0, total * 1.9)
         right.xaxis.set_major_locator(MaxNLocator(2 if is_small else 3, steps=_STEPS))
         right.xaxis.set_major_formatter(FuncFormatter(lambda value, _: _tick(value)))
-    chart.label(found[-1, 0], "Time in the film")
-    chart.label(found[-1, 1], "Total (s)")
-    chart.notes.append(("Groups" if track == "Groups" else f"Track “{track}”")
-                       + ". Time in several sections of one word counts once; % of the time that is drawn")
+    chart.label(found[-1, 0], tr("Time in the film"))
+    chart.label(found[-1, 1], tr("Total (s)"))
+    chart.notes.append((track if chart.spec["track"] == GROUPS
+                        else tr("Track “{track}”", track=track))
+                       + tr(". Time in several sections of one word counts once; % of the time "
+                            "that is drawn"))
     chart.count(rows, "section")
 
 
@@ -1126,8 +1145,8 @@ def _together(chart):
                 (row["start_frame"], row["end_frame"]))
     words = [word for word in words if word[0] in spans]
     if len(words) < 2:
-        raise _NoChart("This chart needs sections with at least two different words, best in "
-                       "two tracks, for example the scale of the shot and the place")
+        raise _NoChart(tr("This chart needs sections with at least two different words, best in "
+                          "two tracks, for example the scale of the shot and the place"))
 
     def shared(first, second):
         total = 0.0
@@ -1139,7 +1158,7 @@ def _together(chart):
     times = np.array([[shared(one[0], two[0]) for two in words] for one in words])
     own = times.diagonal().copy()
     if not own.any():
-        raise _NoChart("No word occurs in this section")
+        raise _NoChart(tr("No word occurs in this section"))
     cells = times
     if chart.spec["value"] == "percent":
         cells = np.divide(100 * times, own[:, None], out=np.full_like(times, np.nan),
@@ -1170,13 +1189,14 @@ def _together(chart):
         side.set_visible(False)
     bar = chart.figure.colorbar(image, ax=axes, shrink=0.8, pad=0.02)
     percents = chart.spec["value"] == "percent"
-    bar.set_label("% of the time of the row" if percents else "Seconds together",
+    bar.set_label(tr("% of the time of the row") if percents else tr("Seconds together"),
                   fontsize=chart.letters, color=chart.ink)
     bar.ax.tick_params(colors=chart.ink, labelsize=chart.letters * 0.9)
     bar.outline.set_visible(False)
-    chart.notes.append("On the diagonal: the total time of the word. "
-                       + ("Read along the row: of the time of this word, how much also has the "
-                          "word of the column" if percents else "Elsewhere: the time in both"))
+    chart.notes.append(tr("On the diagonal: the total time of the word. ")
+                       + (tr("Read along the row: of the time of this word, how much also has the "
+                             "word of the "
+                             "column") if percents else tr("Elsewhere: the time in both")))
     chart.count({source: [span for word in spans.values() for span in common(
         word.get(source, ()), _range(chart, source))] for source in sources}, "section")
 
@@ -1190,8 +1210,9 @@ def _scatter(chart):
     columns = table.columns if table is not None else ()
     for name in (spec["x"], spec["y"]):
         if name not in columns:
-            raise _NoChart(f"“{measure_title(name)}” isn't known yet. Analyse the films first" +
-                           (", with movement" if name == "motion" else ""))
+            raise _NoChart(tr("“{measure_title}” isn't known yet. Analyse the films first",
+                              measure_title=measure_title(name)) +
+                           (tr(", with movement") if name == "motion" else ""))
     for row in chart.records("matrix"):
         if row["source_id"] not in sources:
             continue
@@ -1207,7 +1228,7 @@ def _scatter(chart):
             continue
         rows.setdefault(row["source_id"], []).append(row)
     if not rows:
-        raise _NoChart("No shot or section has both measures")
+        raise _NoChart(tr("No shot or section has both measures"))
     axes = chart.axes()[0, 0]
     few = list(rows)[:ROWS]
     for index, source in enumerate(rows):
@@ -1233,16 +1254,17 @@ def _scatter(chart):
     up, along = (measure_title(spec[name]).rsplit(" (", 1)[0] for name in "yx")
     if spec["x"] == "duration_s" or spec["x"] in FEATURES:
         along = along[:1].lower() + along[1:]
-    chart.title = f"{up} and {along}"
+    chart.title = tr("{up} and {along}", up=up, along=along)
     if len(rows) > 1:
         chart.legend(axes, loc="best")
     every = [row for own in rows.values() for row in own]
     related = rank_correlation([row[spec["x"]] for row in every], [row[spec["y"]] for row in every])
     if related is not None:
-        chart.notes.append(f"Rank correlation (Spearman) {number(related, 2)}, which says "
-                           "something about these only")
+        chart.notes.append(tr("Rank correlation (Spearman) {number}, which says something about "
+                              "these only", number=number(related, 2)))
     if left_out:
-        chart.notes.append(f"{left_out} without both measures, or of unknown length, left out")
+        chart.notes.append(tr("{left_out} without both measures, or of unknown length, left out",
+                              left_out=left_out))
     chart.count(rows, "shot" if spec["unit"] == "shot" else "section")
 
 
@@ -1259,7 +1281,7 @@ def _topics(chart, sources):
     for row in chart.records("topics"):
         topic_id = row["topic_id"]
         if topic_id not in found:
-            name = " ".join(str(row["topic"]).split()) or "Without a name"
+            name = " ".join(str(row["topic"]).split()) or tr("Without a name")
             if name in taken:                       # a group can be called like a word
                 name = f"{name} ({taken[name]})"
             taken[name] = taken.get(name, 1) + 1
@@ -1273,12 +1295,12 @@ def _topics(chart, sources):
             found[topic_id].rows.setdefault(row["source_id"], []).append(
                 {**row, "spans": spans, "whole": covered(spans) == span[1] - span[0]})
     if not found:
-        raise _NoChart("This chart needs words, labels or groups. Give shots or sections a word "
-                       "of a track, write a label, or put them in a group")
+        raise _NoChart(tr("This chart needs words, labels or groups. Give shots or sections a word "
+                          "of a track, write a label, or put them in a group"))
     result = [topic for topic in found.values()
               if topic.rows and topic.id not in chart.spec["without"]]
     if not result:
-        raise _NoChart("Nothing of this is in the films or the section that you chose")
+        raise _NoChart(tr("Nothing of this is in the films or the section that you chose"))
     return result, {source: covered(spans) for source, spans in around.items()}
 
 
@@ -1309,7 +1331,7 @@ def _amounts(chart):
     found, whole = _topics(chart, sources)
     is_piled = bars in ("stacked", "filled")
     if is_piled and measure == "mean":
-        chart.notes.append("Mean lengths can't be put on each other, so they are side by side")
+        chart.notes.append(tr("Mean lengths can't be put on each other, so they are side by side"))
         is_piled = False
     by_film = bars in ("topics", "stacked", "filled")
     values = {topic.id: _amount(chart, topic, sources, whole) for topic in found}
@@ -1328,8 +1350,9 @@ def _amounts(chart):
     others = found[len(shown):]
     if others:
         reason = "" if spec["most"] and len(shown) == spec["most"] else \
-            ". The others don't fit: choose a larger size"
-        chart.notes.append(f"{len(shown)} of {len(found)} words" + reason)
+            tr(". The others don't fit: choose a larger size")
+        chart.notes.append(tr("{shown} of {found} words", shown=len(shown),
+                              found=len(found)) + reason)
     minutes = measure == "time" and not is_piled | (bars == "filled") and max(
         (_amount(chart, topic, [source], whole) or 0) for topic in shown
         for source in sources) >= 600
@@ -1361,7 +1384,7 @@ def _amounts(chart):
     letters = min(chart.letters * 0.85, 0.95 * room / len(lines) * pieces[0][1])
     for place, thick, start, end, topic, films in pieces:
         if topic is None:
-            name, color, order = "Others", chart.faint, 0
+            name, color, order = tr("Others"), chart.faint, 0
             chart.figure.colors.setdefault(name, to_hex(color))
             color = spec["colors"].get(name, color)
         elif by_topic:
@@ -1393,18 +1416,22 @@ def _amounts(chart):
             _number_on(chart, axes, box, end - start, top, letters, color, is_piled)
     _bar_axes(chart, axes, [_shorter(chart.films[line]["film_title"], 28) for line in lines]
               if by_film else [_shorter(line.name, 28) for line in lines], top)
-    what = {topics.GROUPS: "group", topics.LABELS: "label"}.get(spec["of"], "word")
-    chart.title = {"count": f"How often each {what} occurs",
-                   "rate": f"How often each {what} occurs in a minute",
-                   "time": f"Time with each {what}", "share": f"Share of the time with each {what}",
-                   "mean": f"Mean length of the sections with each {what}"}[measure]
-    share = "Share of the film (%)" if not spec["span"] and not spec["group"] else \
-        "Share of the part that is drawn (%)"
-    title = {"count": "Number of sections", "rate": "Sections per minute", "share": share,
-             "time": "Time (min)" if minutes else "Time (s)", "mean": "Mean length (s)"}[measure]
+    what = {topics.GROUPS: tr("group"), topics.LABELS: tr("label", sense="field")}.get(
+        spec["of"], tr("word"))
+    chart.title = {"count": tr("How often each {what} occurs", what=what),
+                   "rate": tr("How often each {what} occurs in a minute", what=what),
+                   "time": tr("Time with each {what}", what=what),
+                   "share": tr("Share of the time with each {what}", what=what),
+                   "mean": tr("Mean length of the sections with each {what}", what=what)}[measure]
+    share = tr("Share of the film (%)") if not spec["span"] and not spec["group"] else \
+        tr("Share of the part that is drawn (%)")
+    title = {"count": tr("Number of sections"), "rate": tr("Sections per minute"), "share": share,
+             "time": tr("Time (min)") if minutes else tr("Time (s)"),
+             "mean": tr("Mean length (s)")}[measure]
     if is_piled and bars == "filled":
-        title = {"count": "Part of all sections (%)", "rate": "Part of all sections (%)"}.get(
-            measure, "Part of the time of all words together (%)")
+        title = {"count": tr("Part of all sections (%)"),
+                 "rate": tr("Part of all sections (%)")}.get(
+            measure, tr("Part of the time of all words together (%)"))
     chart.label(axes, **{"y" if spec["upright"] else "x": title})
     if len(handles) > 1 and (by_film or not by_topic):
         chart.legend(axes, list(handles.values()), above=True)
@@ -1412,14 +1439,14 @@ def _amounts(chart):
             for source in sources}
     cut = sum(not row["whole"] for own in rows.values() for row in own)
     if cut:
-        chart.notes.append(f"{_count(cut, 'section')} cut off by the ends: " + (
-            "not in the mean" if measure == "mean" else "counted" if measure in (
-                "count", "rate") else "only the part inside counts"))
+        chart.notes.append(tr("{count} cut off by the ends: ", count=_count(cut, 'section')) + (
+            tr("not in the mean") if measure == "mean" else "counted" if measure in (
+                "count", "rate") else tr("only the part inside counts")))
     if measure in ("time", "share"):
-        chart.notes.append("What overlaps in one word counts once" + (
-            ". Different words can overlap" if is_piled else ""))
+        chart.notes.append(tr("What overlaps in one word counts once") + (
+            tr(". Different words can overlap") if is_piled else ""))
     if bars == "all" and len(sources) > 1:
-        chart.notes.append("All films as if they were one: a long film weighs more")
+        chart.notes.append(tr("All films as if they were one: a long film weighs more"))
     chart.count(rows, "section")
 
 
@@ -1484,8 +1511,9 @@ def _values(chart):
     sources = chart.few_sources()
     found, _ = _topics(chart, sources)
     if name not in next(iter(found[0].rows.values()))[0]:
-        raise _NoChart(f"“{measure_title(name)}” isn't known yet. Analyse the films first" +
-                       (", with movement" if name == "motion" else ""))
+        raise _NoChart(tr("“{measure_title}” isn't known yet. Analyse the films first",
+                          measure_title=measure_title(name)) +
+                       (tr(", with movement") if name == "motion" else ""))
     cut, columns, used = 0, [], {}      # columns: topic, film, rows, values
     for topic in found:
         for source in sources:
@@ -1497,12 +1525,12 @@ def _values(chart):
                 columns.append((topic, source, rows, np.array([float(r[name]) for r in rows])))
                 used.setdefault(source, []).extend(rows)
     if not columns:
-        raise _NoChart("No whole section here has this measure")
+        raise _NoChart(tr("No whole section here has this measure"))
     shown = list(dict.fromkeys(topic.id for topic, *_ in columns))
     fits = max(1, int(chart.figure.get_figwidth() * 72 * 0.85 / (chart.letters * 5)))
     if len(shown) > fits:
-        chart.notes.append(f"The first {fits} of {len(shown)} words. The others don't fit: "
-                           "choose a larger size")
+        chart.notes.append(tr("The first {fits} of {shown} words. The others don't fit: choose a "
+                              "larger size", fits=fits, shown=len(shown)))
         shown = shown[:fits]
         columns = [column for column in columns if column[0].id in shown]
     axes = chart.axes()[0, 0]
@@ -1550,14 +1578,15 @@ def _values(chart):
     axes.set_xlim(-0.5, len(shown) - 0.5)
     chart.upwards(axes, spec["log"])
     title = measure_title(name)
-    chart.label(axes, y=title.replace("Length", "Length of the section"))
-    chart.title = f"{title.rsplit(' (', 1)[0]} of the same words in " + (
-        f"{len(films)} films" if len(films) > 1 else "one film")
+    chart.label(axes, y=tr("Length of the section (s)") if name == "duration_s" else title)
+    chart.title = tr("{value} of the same words in ", value=title.rsplit(' (', 1)[0]) + (
+        tr("{films} films", films=len(films)) if len(films) > 1 else tr("one film"))
     if len(films) > 1:
         chart.legend(axes, [handles[source] for source in films], above=True)
-    chart.notes.append("A dot is a section; the line and number are the median")
+    chart.notes.append(tr("A dot is a section; the line and number are the median"))
     if cut:
-        chart.notes.append(f"{_count(cut, 'section')} cut off by the ends not counted")
+        chart.notes.append(tr("{count} cut off by the ends not counted",
+                              count=_count(cut, 'section')))
     chart.count(used, "section")
 
 
@@ -1567,7 +1596,7 @@ def _connected(chart):
     sources = chart.few_sources()
     found, _ = _topics(chart, sources)
     if len(found) > 24:
-        chart.notes.append(f"The first 24 of {len(found)} words")
+        chart.notes.append(tr("The first 24 of {found} words", found=len(found)))
         found = found[:24]
     percents = spec["scale"] == "percent"
     axes = chart.axes()[0, 0]
@@ -1636,18 +1665,19 @@ def _connected(chart):
         axes.set_xlim(first, last)
         axes.xaxis.set_major_locator(MaxNLocator(10, steps=_STEPS))
         axes.xaxis.set_major_formatter(FuncFormatter(lambda value, _: _tick(value)))
-        chart.label(axes, "Part of the film (%)" if not spec["span"] else "Part of the section (%)")
+        chart.label(axes, tr("Part of the section (%)") if spec["span"]
+                    else tr("Part of the film (%)"))
     else:
         chart.across(axes, first, last)
-        chart.label(axes, "Time in the film")
+        chart.label(axes, tr("Time in the film"))
     axes.set_yticks([])
     axes.spines["left"].set_visible(False)
     chart.legend(axes, handles, above=True)
     if spec["how"] != "none" and len(sources) > 1:
-        chart.notes.append("Bands connect sections with the same name" + (
-            ": the first with the first, the second with the second"
-            if spec["how"] == topics.IN_ORDER else "") + ". They don't say that the pictures "
-            "are alike")
+        chart.notes.append(tr("Bands connect sections with the same name") + (
+            tr(": the first with the first, the second with the second")
+            if spec["how"] == topics.IN_ORDER else "") + tr(". They don't say that the pictures "
+                                                            "are alike"))
     chart.count(rows, "section")
 
 
@@ -1727,8 +1757,8 @@ def _rhythm(chart):
                 f"{_clock(chart.time(start, source))}" if len(own) > 1 else ""),
                 color, source, start, end) for source, start, end in own]
         if not curves:
-            raise _NoChart("There is no group with a section. Make groups of long sections, for "
-                           "example the two halves of a film")
+            raise _NoChart(tr("There is no group with a section. Make groups of long sections, for "
+                              "example the two halves of a film"))
     else:
         curves = [(chart.films[source]["film_title"], "", source, *chart.range_of(source))
                   for source in chart.sources()]
@@ -1740,7 +1770,7 @@ def _rhythm(chart):
         if len(shots) < 2:
             continue
         if drawn == ROWS:
-            chart.notes.append(f"The first {ROWS} with shots")
+            chart.notes.append(tr("The first {rows} with shots", rows=ROWS))
             break
         parts = stats.equal_parts(
             [SimpleNamespace(start=row["start_frame"], end=row["end_frame"]) for row in shots],
@@ -1754,7 +1784,8 @@ def _rhythm(chart):
                   linestyle=_DASHES[drawn % len(_DASHES)], marker=_SHAPES[drawn % len(_SHAPES)],
                   markersize=3.4 * chart.line, markeredgecolor=chart.paper,
                   markeredgewidth=0.3 * chart.line,
-                  label=f"{_shorter(title, 60)}   n = {len(shots)}, ASL {number(own, 3)} s")
+                  label=tr("{shorter}   n = {shots}, ASL {number} s", shorter=_shorter(title, 60),
+                           shots=len(shots), number=number(own, 3)))
         width = (end - start) / len(parts)
         for index, (place, value) in enumerate(zip(places, values)):
             if np.isfinite(value):
@@ -1766,19 +1797,20 @@ def _rhythm(chart):
         used.setdefault(source, []).extend(shots)
         drawn += 1
     if not drawn:
-        raise _NoChart("This chart needs films or sections with at least two whole shots")
+        raise _NoChart(tr("This chart needs films or sections with at least two whole shots"))
     axes.set_xlim(0, 100)
     axes.set_ylim(0, None)
     chart.upwards(axes)
     if spec["relative"]:
         axes.axhline(1, color=chart.ink, linewidth=0.5 * chart.line)
     axes.xaxis.set_major_locator(MaxNLocator(10, steps=_STEPS))
-    chart.label(axes, f"Part of the {'section' if spec['of'] == 'groups' else 'film'} (%)",
-                "Average shot length / that of the whole" if spec["relative"]
-                else "Average shot length (s)")
+    chart.label(axes, tr("Part of the section (%)") if spec["of"] == "groups"
+                else tr("Part of the film (%)"),
+                tr("Average shot length / that of the whole") if spec["relative"]
+                else tr("Average shot length (s)"))
     chart.legend(axes, loc="best")
-    chart.notes.append(f"Each divided into {spec['parts']} equal parts; a shot across a border "
-                       "counts in both, with its share")
+    chart.notes.append(tr("Each divided into {spec} equal parts; a shot across a border counts "
+                          "in both, with its share", spec=spec['parts']))
     chart.count({source: list({row["shot_id"]: row for row in shots}.values())
                  for source, shots in used.items()})
 

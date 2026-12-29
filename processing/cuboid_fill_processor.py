@@ -19,6 +19,7 @@ from processing.base_processor import BaseProcessor
 from processing.chroma_processor import apply_chroma_key
 from processing.object_detector import extract_mask, apply_extraction_mask
 from processing.picture_writer import PNG_LEVEL, PictureWriter
+from utils.language import tr
 
 
 def extraction_of(state):
@@ -96,7 +97,7 @@ class CuboidFillProcessor(BaseProcessor):
             mask_h = vs.height - s.cuboid_border_top - s.cuboid_border_bottom
 
             if mask_w < 2 or mask_h < 2:
-                self.error.emit("Mask area is too small (need at least 2×2 px).")
+                self.error.emit(tr("Mask area is too small (need at least 2×2 px)."))
                 return
 
             initial = s.initial_frame
@@ -123,7 +124,7 @@ class CuboidFillProcessor(BaseProcessor):
                 return
 
             if count == 0:
-                self.error.emit("No frames were processed.")
+                self.error.emit(tr("No frames were processed."))
                 return
 
             self.finished.emit({

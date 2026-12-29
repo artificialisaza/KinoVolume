@@ -12,8 +12,10 @@ from PySide6.QtWidgets import (
 
 from lab import charts
 from ui.lab.side_panel import ask_for_color, heading, swatch
+from utils.language import tr
 
 _OWN = "own"                    # in the box of the background: ask for a colour
+_PARTS = "Bars", "Dots", "Curve", "Trend"     # what a chart calls its own colours
 _COLORS = 16                    # shown; more can't be told apart in a chart anyway
 
 
@@ -63,7 +65,8 @@ class TickButton(QToolButton):
         count, total = len(self._chosen), len(self._entries)
         alone = next((title for title, key in self._entries if key in self._chosen), "")
         self.setText(self._every if count == total else alone if count == 1
-                     else f"{count} of {total} {self._some}")
+                     else tr("{count} of {total} {what}", count=count, total=total,
+                             what=self._some))
         self.setToolTip(", ".join(title for title, key in self._entries if key in self._chosen))
         self.setEnabled(total > 1)
 
@@ -109,52 +112,57 @@ class StyleFields(QWidget):
         super().__init__(parent)
         self._quiet = False
         self._spec = None
-        self.palette_box = self._combo("palette", "Colours of the chart", [
-            ("Of the project", ""), *((title, name) for name, (title, _) in
+        self.palette_box = self._combo("palette", tr("Colours of the chart"), [
+            (tr("Of the project"), ""), *((title, name) for name, (title, _) in
                                       charts.PALETTES.items())])
         for index, (_, colors) in enumerate(charts.PALETTES.values(), 1):
             self.palette_box.setItemIcon(index, swatch(colors[0]))
-        self.palette_box.setToolTip("Of the project: the colours that you gave your words and "
-                                    "groups. In greyscale these have no effect")
-        self.legend = self._combo("legend", "Place of the legend", [
+        self.palette_box.setToolTip(tr("Of the project: the colours that you gave your words and "
+                                       "groups. In greyscale these have no effect"))
+        self.legend = self._combo("legend", tr("Place of the legend"), [
             (title, name) for name, title in charts.LEGENDS.items()])
-        self.ground = self._combo("", "Background", [
-            ("Of the look", ""), ("None (transparent)", charts.CLEAR), ("Own colour…", _OWN)])
+        self.ground = self._combo("", tr("Background"), [
+            (tr("Of the look"), ""), (tr("None (transparent)"), charts.CLEAR), (tr("Own colour…"),
+                                                                                _OWN)])
         self.ground.activated.connect(lambda _: self._on_ground())
-        self.font_box = self._combo("font", "Font", [("Standard", "")])
+        self.font_box = self._combo("font", tr("Font"), [(tr("Standard", sense="font"), "")])
         self.font_box.setMaxVisibleItems(24)
-        self.letters = self._percent("letters", "Size of the letters", charts.LETTERS)
-        self.lines = self._percent("lines", "Thickness of lines and size of dots", charts.LINES)
-        self.across, self.up = self._centimetres("Width"), self._centimetres("Height")
-        self.x_title = self._line("x_title", "Name of the axis across", "As it is")
-        self.y_title = self._line("y_title", "Name of the axis up", "As it is")
-        self.low = self._line("", "Beginning of the axis of the numbers", "from")
-        self.high = self._line("", "End of the axis of the numbers", "to")
+        self.letters = self._percent("letters", tr("Size of the letters"), charts.LETTERS)
+        self.lines = self._percent("lines", tr("Thickness of lines and size of dots"), charts.LINES)
+        self.across = self._centimetres(tr("Width"))
+        self.up = self._centimetres(tr("Height"))
+        self.x_title = self._line("x_title", tr("Name of the axis across"), tr("As it is"))
+        self.y_title = self._line("y_title", tr("Name of the axis up"), tr("As it is"))
+        self.low = self._line("", tr("Beginning of the axis of the numbers"), tr("from"))
+        self.high = self._line("", tr("End of the axis of the numbers"), tr("to"))
         for field in (self.low, self.high):
-            field.setToolTip("Give several charts the same ends, so that they can be compared")
+            field.setToolTip(tr("Give several charts the same ends, so that they can be compared"))
             field.editingFinished.connect(self._on_limits)
         self.note = QPlainTextEdit()
-        self.note.setAccessibleName("Own text below the chart")
-        self.note.setPlaceholderText("Own text below the chart")
+        self.note.setAccessibleName(tr("Own text below the chart"))
+        self.note.setPlaceholderText(tr("Own text below the chart"))
         self.note.setTabChangesFocus(True)
         self.note.setFixedHeight(48)
         self.note.textChanged.connect(lambda: self._say(note=self.note.toPlainText()))
         self.ticks = {name: self._tick(name, title, about) for name, title, about in (
-            ("headed", "Title", "Off, for example, if the title is in the text of an article"),
-            ("below", "Facts below", "The number of sections, and how the chart is to be read"),
-            ("grid", "Lines behind", ""))}
+            ("headed", tr("Title"),
+             tr("Off, for example, if the title is in the text of an article")),
+            ("below", tr("Facts below"),
+             tr("The number of sections, and how the chart is to be read")),
+            ("grid", tr("Lines behind"), ""))}
 
         self.colors = QGridLayout()
         self.colors.setSpacing(3)
-        self.colors_title = heading("COLOURS IN THIS CHART")
-        self.colors_title.setToolTip("Click one to change it in this chart only")
+        self.colors_title = heading(tr("COLOURS IN THIS CHART"))
+        self.colors_title.setToolTip(tr("Click one to change it in this chart only"))
         form = _form()
         self._size = self._pair(self.across, self.up)
-        for text, widget in (("Colours", self.palette_box), ("Background", self.ground),
-                             ("Font", self.font_box), ("Letters", self.letters),
-                             ("Lines, dots", self.lines), ("Own size", self._size),
-                             ("Legend", self.legend), ("Across", self.x_title),
-                             ("Up", self.y_title), ("Numbers", self._pair(self.low, self.high))):
+        for text, widget in ((tr("Colours"), self.palette_box), (tr("Background"), self.ground),
+                             (tr("Font"), self.font_box), (tr("Letters"), self.letters),
+                             (tr("Lines, dots"), self.lines), (tr("Own size"), self._size),
+                             (tr("Legend"), self.legend), (tr("Across"), self.x_title),
+                             (tr("Up"), self.y_title), (tr("Numbers"), self._pair(self.low,
+                                                                                  self.high))):
             form.addRow(text, widget)
         self.form = form
         ticks = QGridLayout()
@@ -200,8 +208,8 @@ class StyleFields(QWidget):
 
     def _centimetres(self, about):
         field = QDoubleSpinBox()
-        field.setAccessibleName(f"{about} in centimetres")
-        field.setToolTip(f"{about} in centimetres")
+        field.setAccessibleName(tr("{about} in centimetres", about=about))
+        field.setToolTip(tr("{about} in centimetres", about=about))
         field.setRange(*charts.CENTIMETRES)
         field.setDecimals(1)
         field.setSuffix(" cm")
@@ -266,14 +274,15 @@ class StyleFields(QWidget):
             return
         chosen = self.font_box.currentData()
         self.font_box.clear()
-        for title, value in [("Standard", ""), *((name, name) for name in names)]:
+        for title, value in [(tr("Standard", sense="font"), ""), *((name, name) for name in names)]:
             self.font_box.addItem(title, value)
         self.font_box.setCurrentIndex(max(0, self.font_box.findData(chosen)))
 
     def _show_ground(self, ground):
         is_own = ground not in ("", charts.CLEAR)
         self.ground.setItemData(2, ground if is_own else _OWN)
-        self.ground.setItemText(2, f"Own colour ({ground})…" if is_own else "Own colour…")
+        self.ground.setItemText(2, tr("Own colour ({ground})…",
+                                      ground=ground) if is_own else tr("Own colour…"))
         self.ground.setCurrentIndex(self.ground.findData(ground))
 
     def show_colors(self, colors):
@@ -286,12 +295,13 @@ class StyleFields(QWidget):
             button = QToolButton()
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             button.setIcon(swatch(color))
-            button.setText(name if len(name) < 15 else name[:13] + "…")
-            button.setAccessibleName(f"Colour of {name}")
+            shown = tr(name) if name in _PARTS else name
+            button.setText(shown if len(shown) < 15 else shown[:13] + "…")
+            button.setAccessibleName(tr("Colour of {name}", name=shown))
             button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             is_own = name in self._spec["colors"]
-            button.setToolTip(f"{name}\nClick to change the colour in this chart" + (
-                "\nRight-click to give back the usual one" if is_own else ""))
+            button.setToolTip(tr("{name}\nClick to change the colour in this chart", name=shown) + (
+                tr("\nRight-click to give back the usual one") if is_own else ""))
             button.clicked.connect(lambda _=False, name=name, color=color:
                                    self._on_color(name, color))
             button.setContextMenuPolicy(Qt.CustomContextMenu)

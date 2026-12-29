@@ -22,6 +22,7 @@ from PIL import Image
 
 from config import RINGS_MAX_OUTPUT_DIAMETER
 from processing.base_processor import BaseProcessor
+from utils.language import tr
 
 
 def _bilinear_sample_array(frame, xs, ys):
@@ -152,7 +153,7 @@ class RingsProcessor(BaseProcessor):
                 self.progress.emit(count, total)
 
             if count == 0:
-                self.error.emit("No frames were processed.")
+                self.error.emit(tr("No frames were processed."))
                 return
 
             actual_rings = len(ring_strips)

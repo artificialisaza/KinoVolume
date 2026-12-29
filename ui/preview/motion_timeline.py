@@ -15,16 +15,17 @@ import numpy as np
 from ui.preview import camera_math as cm
 from ui.preview.scan_model import MODES, ScanLook
 from utils import settings
+from utils.language import tr
 
 FLOW = "Flow"
 #: name -> what it does on the way to the next keyframe
 EASINGS = {
-    "Smooth": "Starts and stops gently",
-    "Linear": "The same speed all the way",
-    "Slow start": "Starts gently and arrives at full speed",
-    "Slow end": "Leaves at full speed and arrives gently",
-    FLOW: "Goes through the keyframes without stopping at them",
-    "Hold": "Stays, then jumps to the next keyframe",
+    "Smooth": tr("Starts and stops gently"),
+    "Linear": tr("The same speed all the way"),
+    "Slow start": tr("Starts gently and arrives at full speed"),
+    "Slow end": tr("Leaves at full speed and arrives gently"),
+    FLOW: tr("Goes through the keyframes without stopping at them"),
+    "Hold": tr("Stays, then jumps to the next keyframe"),
 }
 _CURVES = {
     "Smooth": cm.ease,
@@ -77,7 +78,7 @@ class Move:
     of a scan's look that the move needs, by their names in ``ScanLook``.
     """
 
-    name: str = "New move"
+    name: str = tr("New move")
     length: float = 10.0
     loop: bool = False      # the end is the start again
     keyframes: tuple = ()
@@ -270,22 +271,22 @@ def from_json(data):
                 numbers = {name: tuple(map(float, pose[name]))
                            for name in ("position", "focal", "up")}
                 if any(len(value) != 3 for value in numbers.values()):
-                    raise ValueError("A point needs three numbers")
+                    raise ValueError(tr("A point needs three numbers"))
                 pose = cm.CameraPose(**numbers, view_angle=float(pose["view_angle"]),
                                      parallel=bool(pose["parallel"]))
                 pose.axes()  # fails when there is no direction
             if item["easing"] not in EASINGS:
-                raise ValueError(f"Unknown easing {item['easing']!r}")
+                raise ValueError(tr("Unknown easing {item!r}", item=item['easing']))
             keyframes.append(Keyframe(float(item["t"]), pose, easing=item["easing"], **{
                 name: float(item[name]) for name in _NUMBERS if item.get(name) is not None}))
         dims = data["dims"]
         move = Move(str(data["name"]), float(data["length"]), bool(data["loop"]), (),
                     _known_look(data["look"]), None if dims is None else tuple(map(float, dims)))
         if not move.length > 0:
-            raise ValueError("A move needs a length")
+            raise ValueError(tr("A move needs a length"))
         return move._with(keyframes)
     except (KeyError, TypeError, AttributeError) as error:
-        raise ValueError(f"Not a move: {error!r}") from error
+        raise ValueError(tr("Not a move: {error!r}", error=error)) from error
 
 
 def _known_look(look):
@@ -293,7 +294,7 @@ def _known_look(look):
     names = {f.name for f in fields(ScanLook)}
     look = {name: value for name, value in look.items() if name in names}
     if look.get("mode", "Whole") not in MODES:
-        raise ValueError(f"Unknown look {look['mode']!r}")
+        raise ValueError(tr("Unknown look {look!r}", look=look['mode']))
     return look
 
 
@@ -311,7 +312,7 @@ class MoveShelf:
             with open(self._path, encoding="utf-8") as f:
                 data = json.load(f)
             if data["format"] != _FORMAT or data["version"] > _VERSION:
-                raise ValueError("Written by a newer Kinovolume")
+                raise ValueError(tr("Written by a newer Kinovolume"))
             return {move.name: move for move in map(from_json, data["moves"])}
         except FileNotFoundError:
             return {}

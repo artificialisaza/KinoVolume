@@ -11,6 +11,8 @@ import numpy as np
 import pyvista as pv
 from vtkmodules.vtkRenderingCore import vtkBillboardTextActor3D
 
+from utils.language import tr
+
 MAX_SHOWN = 120   # more would hide each other
 _MAX_HIDDEN = 24  # kept for showing again without decoding
 
@@ -90,7 +92,7 @@ class FramePlanes:
             return False
         if picture is None:
             self._broken.add(frame)
-            self._outlines[frame][1].SetInput(f"{frame}: can't be read")
+            self._outlines[frame][1].SetInput(tr("{frame}: can't be read", frame=frame))
             return True
         texture = pv.numpy_to_texture(np.ascontiguousarray(picture))
         if frame in self._planes:
@@ -143,7 +145,7 @@ class FramePlanes:
             name=f"outline_{frame}", reset_camera=False, render=False)
         outline.SetPosition(0.0, 0.0, self._z(frame))
         number = vtkBillboardTextActor3D()
-        text = f"{frame}: can't be read" if frame in self._broken else str(frame)
+        text = tr("{frame}: can't be read", frame=frame) if frame in self._broken else str(frame)
         number.SetInput(text)
         number.SetPosition(self._corner[0], self._corner[1], self._z(frame))
         number.GetTextProperty().SetFontSize(14)

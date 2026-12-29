@@ -7,16 +7,18 @@ from PySide6.QtWidgets import (
 )
 
 from ui.preview.scan_model import DEFAULT_POLICY, MODES, POLICIES, REPEATS
+from ui.widgets.choice import Choice
 from ui.widgets.transport_bar import TransportBar
+from utils.language import tr
 
 _STEPS = 10  # of the position slider, between two planes
 _BUTTONS = [
-    ("go_in", "Go to the first frame", "Home"),
-    ("previous", "One frame back", "Left"),
-    ("reverse", "Play backwards", ""),
-    ("play", "Play or pause", "Space"),
-    ("next", "One frame on", "Right"),
-    ("go_out", "Go to the last frame", "End"),
+    ("go_in", tr("Go to the first frame"), "Home"),
+    ("previous", tr("One frame back"), "Left"),
+    ("reverse", tr("Play backwards"), ""),
+    ("play", tr("Play or pause"), "Space"),
+    ("next", tr("One frame on"), "Right"),
+    ("go_out", tr("Go to the last frame"), "End"),
 ]
 
 
@@ -33,24 +35,24 @@ class ScanPanel(QWidget):
         layout.setContentsMargins(10, 4, 10, 6)
         layout.setSpacing(4)
 
-        self.position = self._slider(0, 1, "Position of the travelling frame",
-                                     "Where the frame is; it can also be dragged in the volume")
+        self.position = self._slider(0, 1, tr("Position of the travelling frame"),
+                                     tr("Where the frame is; it can also be dragged in the volume"))
         layout.addWidget(self.position)
 
         row = self._row(layout)
         self.transport = TransportBar(buttons=_BUTTONS, speeds=False)
         row.addWidget(self.transport, 1)
-        self.repeat = self._combo(REPEATS, "Repeat", "What happens at the end")
+        self.repeat = self._combo(Choice(REPEATS), tr("Repeat"), tr("What happens at the end"))
         self.repeat.setCurrentText(self._player.repeat)
         row.addWidget(self.repeat)
         row.addSpacing(8)
         self.speed = QDoubleSpinBox()
         self.speed.setRange(0.1, 9999.0)
         self.speed.setDecimals(1)
-        self.speed.setSuffix(" frames/s")
+        self.speed.setSuffix(tr(" frames/s"))
         self.speed.setStepType(QDoubleSpinBox.AdaptiveDecimalStepType)
         self.speed.setKeyboardTracking(False)
-        self.speed.setAccessibleName("Speed of the scan")
+        self.speed.setAccessibleName(tr("Speed of the scan"))
         row.addWidget(self.speed)
         self.duration = QLabel()
         self.duration.setMinimumWidth(110)
@@ -58,42 +60,45 @@ class ScanPanel(QWidget):
 
         self.loading = QLabel()
         self.loading.setObjectName("infoLabel")
-        self.loading.setToolTip("Until all are read, playing shows fewer of them")
+        self.loading.setToolTip(tr("Until all are read, playing shows fewer of them"))
         self.loading.setVisible(False)
         row.addWidget(self.loading)
 
         row = self._row(layout)
-        self.mode = self._combo(MODES, "Look of the scan")
+        self.mode = self._combo(Choice(MODES), tr("Look of the scan"))
         for index, text in enumerate(MODES.values()):
             self.mode.setItemData(index, text, Qt.ToolTipRole)
-        self.mode_box = self._labelled(row, "Look:", self.mode)
-        self.front = self._combo([], "Frames in front", "Frames between you and the moving one")
+        self.mode_box = self._labelled(row, tr("Look:"), self.mode)
+        self.front = self._combo(QComboBox(), tr("Frames in front"),
+                                 tr("Frames between you and the moving one"))
         for name, text in POLICIES.items():
             self.front.addItem(text, name)
-        self.front_box = self._labelled(row, "In front:", self.front)
-        self.ghost = self._slider(0, 100, "Strength of the faint frames",
-                                  "How much all faint frames on one side cover together")
-        self.ghost_box = self._labelled(row, "Faint:", self.ghost)
-        self.surfaces = self._slider(0, 100, "Opacity of the volume around the frame")
-        self.surfaces_box = self._labelled(row, "Volume:", self.surfaces)
-        self.radius = self._slider(1, 2, "Reach in frames", "How many frames the fading takes")
-        self.radius_box = self._labelled(row, "Reach:", self.radius)
+        self.front_box = self._labelled(row, tr("In front:"), self.front)
+        self.ghost = self._slider(0, 100, tr("Strength of the faint frames"),
+                                  tr("How much all faint frames on one side cover together"))
+        self.ghost_box = self._labelled(row, tr("Faint:"), self.ghost)
+        self.surfaces = self._slider(0, 100, tr("Opacity of the volume around the frame"))
+        self.surfaces_box = self._labelled(row, tr("Volume:"), self.surfaces)
+        self.radius = self._slider(1, 2, tr("Reach in frames"),
+                                   tr("How many frames the fading takes"))
+        self.radius_box = self._labelled(row, tr("Reach:"), self.radius)
         self.radius_note = QLabel()
         self.radius_note.setFixedWidth(34)
         self.radius_box.layout().addWidget(self.radius_note)
 
         row = self._row(layout)
-        self.fan = self._slider(0, 100, "Fan", "Spread the frames apart around the moving one")
-        self.fan_box = self._labelled(row, "Fan:", self.fan)
-        self.lift = self._slider(0, 100, "Lift", "Pull the moving frame out sideways")
-        self._labelled(row, "Lift:", self.lift)
-        self.pulse = self._slider(0, 100, "Pulse", "A soft wave of opacity that goes along")
-        self.pulse_box = self._labelled(row, "Pulse:", self.pulse)
-        self.outline = QCheckBox("Outline")
-        self.number = QCheckBox("Number")
-        self.whole = QCheckBox("Whole frame")
-        self.whole.setToolTip("The moving frame shows everything, also what is see-through "
-                              "in the others")
+        self.fan = self._slider(0, 100, tr("Fan"),
+                                tr("Spread the frames apart around the moving one"))
+        self.fan_box = self._labelled(row, tr("Fan:"), self.fan)
+        self.lift = self._slider(0, 100, tr("Lift"), tr("Pull the moving frame out sideways"))
+        self._labelled(row, tr("Lift:"), self.lift)
+        self.pulse = self._slider(0, 100, tr("Pulse"), tr("A soft wave of opacity that goes along"))
+        self.pulse_box = self._labelled(row, tr("Pulse:"), self.pulse)
+        self.outline = QCheckBox(tr("Outline"))
+        self.number = QCheckBox(tr("Number"))
+        self.whole = QCheckBox(tr("Whole frame"))
+        self.whole.setToolTip(tr("The moving frame shows everything, also what is see-through "
+                                 "in the others"))
         for box in (self.outline, self.number, self.whole):
             box.setFocusPolicy(Qt.TabFocus)
             row.addWidget(box)
@@ -102,16 +107,16 @@ class ScanPanel(QWidget):
         self.note.setObjectName("infoLabel")
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
-        self.locate_button = QPushButton("Locate video…")
+        self.locate_button = QPushButton(tr("Locate video…"))
         self.locate_button.clicked.connect(self.locate_clicked)
         layout.addWidget(self.locate_button, alignment=Qt.AlignLeft)
         self._show_note("", False)
 
         self.position.valueChanged.connect(self._on_position)
         self.transport.pressed.connect(self._on_button)
-        self.repeat.currentTextChanged.connect(self._set(self._player.set_repeat))
+        self.repeat.name_changed.connect(self._set(self._player.set_repeat))
         self.speed.valueChanged.connect(self._set(self._on_speed))
-        self.mode.currentTextChanged.connect(
+        self.mode.name_changed.connect(
             self._set(lambda mode: self._change(mode=mode, front=None)))
         self.front.currentIndexChanged.connect(
             self._set(lambda _: self._change(front=self.front.currentData())))
@@ -145,9 +150,7 @@ class ScanPanel(QWidget):
         return slider
 
     @staticmethod
-    def _combo(items, name, tip=""):
-        combo = QComboBox()
-        combo.addItems(list(items))
+    def _combo(combo, name, tip=""):
         combo.setAccessibleName(name)
         combo.setToolTip(tip or name)
         combo.setFocusPolicy(Qt.NoFocus)  # Space plays
@@ -189,11 +192,11 @@ class ScanPanel(QWidget):
         self.repeat.setCurrentText(player.repeat)
         if not self.speed.hasFocus():
             self.speed.setValue(player.speed())
-        self.duration.setText(f"crosses in {player.seconds:.1f} s")
+        self.duration.setText(tr("crosses in {seconds:.1f} s", seconds=player.seconds))
         loading = scan.loading()
         self.loading.setVisible(loading is not None)
         if loading is not None:
-            self.loading.setText("Loading {}/{}".format(*loading))
+            self.loading.setText(tr("Loading {}/{}").format(*loading))
         self.mode.setCurrentText(look.mode)
         self.front.setCurrentIndex(self.front.findData(look.policy()))
         self.front_box.setEnabled(look.mode in DEFAULT_POLICY)
@@ -243,7 +246,7 @@ class ScanPanel(QWidget):
 
     def _on_speed(self, speed):
         self._player.set_speed(speed)
-        self.duration.setText(f"crosses in {self._player.seconds:.1f} s")
+        self.duration.setText(tr("crosses in {seconds:.1f} s", seconds=self._player.seconds))
 
     def _change(self, **changes):
         self._scan.update_look(**changes)

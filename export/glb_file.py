@@ -12,6 +12,8 @@ import struct
 
 import numpy as np
 
+from utils.language import tr
+
 _MAX_BYTES = 2**32 - 1  # sizes are 32-bit in the GLB container
 _FLOAT, _USHORT, _UINT = 5126, 5123, 5125
 _VERTEX_BUFFER, _INDEX_BUFFER = 34962, 34963
@@ -45,8 +47,8 @@ class GlbFile:
         self._size += len(data) + padding
         if self._size > _MAX_BYTES:
             raise ValueError(
-                "The file would exceed the 4 GB limit of GLB. "
-                "Export fewer planes, smaller textures, or OBJ.")
+                tr("The file would exceed the 4 GB limit of GLB. Export fewer planes, smaller "
+                   "textures, or OBJ."))
         self._views.append(view)
         return len(self._views) - 1
 
@@ -107,7 +109,7 @@ class GlbFile:
         text += b" " * (-len(text) % 4)
         total = 12 + 8 + len(text) + 8 + self._size
         if total > _MAX_BYTES:
-            raise ValueError("The file would exceed the 4 GB limit of GLB.")
+            raise ValueError(tr("The file would exceed the 4 GB limit of GLB."))
         finished = os.path.join(self._folder, "scene.glb")
         with open(finished, "wb") as file, open(self._body_path, "rb") as source:
             file.write(struct.pack("<4sII", b"glTF", 2, total))

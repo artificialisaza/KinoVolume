@@ -19,6 +19,7 @@ from lab.model import (
 from lab.shot_lists import _number, _tags
 from lab.shots import forget_detection
 from lab.units import clock, parse_timecode
+from utils.language import tr
 
 # How each table is recognised, in the order in which one can refer to another
 KINDS = {"codebook": {"kind", "name", "description"},
@@ -30,7 +31,7 @@ _CALCULATED = {"matrix": {"unit_id"}, "timeseries": {"source_id", "frame"},
                "topics": {"topic_id", "item_id", "source_id"},
                "films": {"source_id", "file_name", "frame_count"}}
 _NAMES = {"start": "beginning", "end": "end", "category": "word", "source": "film",
-          "note": "note", "more": "other values", "found_at": "place where it was detected"}
+          "note": "note", "more": tr("other values"), "found_at": tr("place where it was detected")}
 _SHOWN = 60                     # letters of a value in a list of differences
 
 
@@ -83,7 +84,7 @@ def plan(project, tables, films=None):
     tables, order = list(tables), list(KINDS)
     unknown = [table.name for table in tables if not kind_of(table)]
     if unknown:
-        raise LabError(f"{unknown[0]} isn't a table of a Lab project")
+        raise LabError(tr("{unknown} isn't a table of a Lab project", unknown=unknown[0]))
     for table in sorted(tables, key=lambda table: order.index(kind_of(table))):
         getattr(reader, f"read_{kind_of(table)}")(table)
     return reader.finish()
@@ -92,7 +93,7 @@ def plan(project, tables, films=None):
 def plan_shots(project, source_id, shots, problems=()):
     """What a list of shots from another program would do."""
     if not shots:
-        raise LabError("The list has no shots")
+        raise LabError(tr("The list has no shots"))
     reader = _Reader(project, {})
     here = {(shot.start, shot.end): shot for shot in project.in_source("shots", source_id)}
     # A shot with the same frames stays the same one, with its note and its groups
@@ -120,7 +121,7 @@ def apply(history, wanted, take=()):
         except LabError as error:
             problems.append(str(error))
     project = history.project
-    with history.group("Import table"):
+    with history.group(tr("Import table")):
         # Shots that are replaced go first, and groups take their members at the end
         for conflict in wanted.conflicts:
             if conflict.id in take and conflict.shots is not None:
@@ -147,8 +148,9 @@ def apply(history, wanted, take=()):
             fitting = [member for member in members
                        if not member.ref or project.find(member.ref) is not None]
             if len(fitting) < len(members):
-                problems.append(f"{len(members) - len(fitting)} sections weren't put in "
-                                f"{project.groups[group_id].name}: their shots weren't taken")
+                problems.append(tr("{value} sections weren't put in {name}: their shots weren't "
+                                   "taken", value=len(members) - len(fitting),
+                                   name=project.groups[group_id].name))
             attempt(coding.put_in, history, group_id, fitting)
     return problems
 
@@ -187,7 +189,7 @@ class _Reader:
     def rows(self, table):
         """``(what to call it, record)``."""
         for number, record in enumerate(table.records(), 2):
-            yield f"{table.name}, row {number}", record
+            yield tr("{name}, row {number}", name=table.name, number=number), record
 
     def problem(self, row, text):
         self.result.problems.append(f"{row}: {text}")
@@ -207,7 +209,7 @@ class _Reader:
         if key in self.films and self.films[key] in sources:
             return self.films[key]
         _, rows = self.result.films.get(key, ("", 0))
-        self.result.films[key] = title or name or "Without a name", rows + 1
+        self.result.films[key] = title or name or tr("Without a name"), rows + 1
         return ""
 
     def span(self, row, record, source_id):
@@ -220,14 +222,15 @@ class _Reader:
             if frame is not None:
                 frame = _whole(frame, f"{name}_frame")
                 if exact is not None and abs(float(_number(exact)) * float(fps) - frame) > 1:
-                    self.problem(row, f"the {_NAMES[name]} is frame {frame}, but {exact} seconds "
-                                      "is another one. The frame was used")
+                    self.problem(row, tr("the {names} is frame {frame}, but {exact} seconds is "
+                                         "another one. The frame was used", names=_NAMES[name],
+                                         frame=frame, exact=exact))
             elif exact is not None:
                 frame = round(_number(exact) * fps)
             elif record.get(f"{name}_timecode"):
                 frame = parse_timecode(record[f"{name}_timecode"], fps)
             else:
-                raise LabError(f"it has no {_NAMES[name]}")
+                raise LabError(tr("it has no {names}", names=_NAMES[name]))
             result.append(frame)
         return tuple(result)
 
@@ -249,12 +252,13 @@ class _Reader:
             return f"{type(item).__name__} “{item.title}”"
         category = project.categories.get(getattr(item, "category", ""))
         source = project.sources[item.source]
-        name = item.label or (category.name if category else "") or item.title or "Section"
+        name = item.label or (category.name if category else "") or item.title or tr("Section")
         return f"{name}, {source.title}, {clock(item.start, source.fps)}"
 
     def show(self, name, value, item):
         if name in ("start", "end") and hasattr(item, "source"):
-            return f"{clock(value, self.project.sources[item.source].fps)} (frame {value})"
+            return tr("{clock} (frame {value})",
+                      clock=clock(value, self.project.sources[item.source].fps), value=value)
         named = {"category": {**self.project.categories, **self.categories},
                  "track": {**self.project.tracks, **self.tracks}, "source": self.project.sources}
         found = named[name].get(value) if name in named else None
@@ -269,7 +273,7 @@ class _Reader:
             kind, name = record.get("kind"), record.get("name")
             try:
                 if not name:
-                    raise LabError("it has no name")
+                    raise LabError(tr("it has no name"))
                 if kind == "track":
                     self.track(record)
                 elif kind == "category":
@@ -280,7 +284,7 @@ class _Reader:
                 elif kind == "group":
                     self.group(record)
                 else:
-                    raise LabError(f"“{kind}” isn't a track, category or group")
+                    raise LabError(tr("“{kind}” isn't a track, category or group", kind=kind))
             except LabError as error:
                 self.problem(row, error)
 
@@ -292,10 +296,10 @@ class _Reader:
             (track for track in known.values() if track.name == name), None)
         if found is None:
             if not name:
-                raise LabError("it has no track")
+                raise LabError(tr("it has no track"))
             kind = record.get("track_kind") or "category"
             if kind not in TRACK_KINDS:
-                raise LabError(f"“{kind}” isn't a kind of track")
+                raise LabError(tr("“{kind}” isn't a kind of track", kind=kind))
             found = Track(name=name, kind=kind, **self.common(record, track_id))
             self.tracks[found.id] = found
         elif not only_find and found.id in self.project.tracks:
@@ -311,7 +315,7 @@ class _Reader:
             (entry for entry in own if entry.name == record["name"]), None)
         if found is None:
             if track.kind != "category":
-                raise LabError(f"{track.name} has free text, not a list of words")
+                raise LabError(tr("{name} has free text, not a list of words", name=track.name))
             found = Category(name=record["name"], color=record.get("color") or "",
                              key=record.get("key") or "", **self.common(record, record.get("id")))
             self.categories[found.id] = found
@@ -387,7 +391,7 @@ class _Reader:
             self.compare(here, values)
             return
         if item_id in found:
-            self.problem(row, "its item_id was in an earlier row too. It becomes a new section")
+            self.problem(row, tr("its item_id was in an earlier row too. It becomes a new section"))
         elif not item_id and any(
                 (item.source, item.track, item.category, item.start, item.end)
                 == (source_id, track_id, category, start, end)
@@ -412,14 +416,15 @@ class _Reader:
         if same is None:
             same = next((entry.id for entry in own if entry.id == category_id), None)
             if same is not None:
-                self.problem(row, f"{track.name} has no word “{name}”. “{known[same].name}” was "
-                                  "used, which has the same category_id")
+                self.problem(row, tr("{name} has no word “{name2}”. “{name3}” was used, which "
+                                     "has the same category_id", name=track.name, name2=name,
+                                     name3=known[same].name))
         return same or self.category(track_id, {"id": category_id, "name": name})
 
     def measurement(self, row, entries, source_id):
         record, kind = entries[0][1], entries[0][1].get("type")
         if kind not in GEOMETRY:
-            raise LabError(f"“{kind}” isn't a kind of measurement")
+            raise LabError(tr("“{kind}” isn't a kind of measurement", kind=kind))
         main, more = record, {}
         for _, other in entries:
             name = other.get("measure") or kind
@@ -453,21 +458,21 @@ class _Reader:
             except ValueError:
                 shape = None
             if not isinstance(shape, dict):
-                raise LabError("its geometry can't be read")
+                raise LabError(tr("its geometry can't be read"))
             return shape
         start, end = self.span(row, record, source_id)
         known = {"start": start, "end": end, "frame": start,
                  **{name: _amount(record.get(name)) for name in ("x", "y", "width", "height")}}
         if any(known.get(name) is None for name in GEOMETRY[kind]):
-            raise LabError("it doesn't say where it was measured")
+            raise LabError(tr("it doesn't say where it was measured"))
         return {name: known[name] for name in GEOMETRY[kind]}
 
     def check(self, item):
         """Complain if it doesn't fit its film.  Tracks may still be on their way."""
         source = self.project.sources[item.source]
         if item.end > source.frame_count:
-            raise LabError(f"it goes to frame {item.end}, but {source.title} has "
-                           f"{source.frame_count}")
+            raise LabError(tr("it goes to frame {end}, but {title} has {frame_count}", end=item.end,
+                              title=source.title, frame_count=source.frame_count))
         if isinstance(item, Measurement):
             self.project.check(item)
 
@@ -506,13 +511,13 @@ class _Reader:
         settings = self.project.analysis_settings
         if partial and not settings:
             self.result.problems.append(
-                f"{partial} shots begin or end where the film wasn't analysed. This project "
-                "doesn't know that, and counts them as whole")
+                tr("{partial} shots begin or end where the film wasn't analysed. This project "
+                   "doesn't know that, and counts them as whole", partial=partial))
         for source_id, entries in self.shots.items():
             shots, last = [], 0
             for row, shot in sorted(entries, key=lambda entry: (entry[1].start, entry[1].end)):
                 if shot.start < last:
-                    self.problem(row, "it begins before the shot before it has ended")
+                    self.problem(row, tr("it begins before the shot before it has ended"))
                     continue
                 shots.append(shot)
                 last = shot.end
@@ -533,10 +538,10 @@ class _Reader:
             self.result.same += len(shots)
             return
         self.result.conflicts.append(Conflict(
-            source_id, f"The shots of {self.project.sources[source_id].title}",
-            (("number of shots", str(len(here)), str(len(shots))),
-             ("not in the other", str(gone), str(added)),
-             ("with differences", str(moved), str(moved))), shots=tuple(shots)))
+            source_id, tr("The shots of {title}", title=self.project.sources[source_id].title),
+            ((tr("number of shots"), str(len(here)), str(len(shots))),
+             (tr("not in the other"), str(gone), str(added)),
+             (tr("with differences"), str(moved), str(moved))), shots=tuple(shots)))
 
     # -- groups -------------------------------------------------------------------------
 
@@ -547,7 +552,7 @@ class _Reader:
                 continue
             try:
                 if not record.get("theme"):
-                    raise LabError("it has no group")
+                    raise LabError(tr("it has no group"))
                 group_id = record.get("theme_id")
                 if group_id not in self.project.groups and group_id not in self.groups:
                     group_id = self.group({"id": group_id, "name": record["theme"],
@@ -573,9 +578,9 @@ class _Reader:
                  if shot.id == ref), None)
             if item is not None and getattr(item, "source", None) == source_id:
                 return coding.member_for(item)
-            self.problem(row, "what it refers to isn't in the project. Only its time was kept")
+            self.problem(row, tr("what it refers to isn't in the project. Only its time was kept"))
         if end > self.project.sources[source_id].frame_count:
-            raise LabError("it goes on after the end of the film")
+            raise LabError(tr("it goes on after the end of the film"))
         return coding.span_member(source_id, start, end)
 
     # -- the end ------------------------------------------------------------------------
@@ -611,7 +616,7 @@ def _given(record, names):
 def _whole(text, name):
     value = _number(text)
     if value != int(value):
-        raise LabError(f"{name} is {text}, which isn't a whole number")
+        raise LabError(tr("{name} is {words}, which isn't a whole number", name=name, words=text))
     return int(value)
 
 

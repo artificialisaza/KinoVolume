@@ -2,6 +2,8 @@
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
+from utils.language import tr
+
 
 class Notice(QWidget):
     def __init__(self, parent=None):
@@ -16,7 +18,7 @@ class Notice(QWidget):
         self.buttons = []
         self.hide()
 
-    def offer(self, text, *choices, close="Not now"):
+    def offer(self, text, *choices, close=tr("Not now")):
         """Show *text* and a button for each ``(title, action)``; each closes the line."""
         self.clear()
         self.words.setText(text)

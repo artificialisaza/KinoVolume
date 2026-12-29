@@ -14,6 +14,7 @@ from fractions import Fraction
 from lab import LabError
 from lab.model import COLLECTIONS, LabProject, Member, known_fields, now
 from utils import settings
+from utils.language import tr
 
 FORMAT = "kinovolume-lab"
 VERSION = 1
@@ -66,7 +67,7 @@ def _plain(value):
 def from_document(document, folder=None):
     """The project in a document of any known version."""
     if not isinstance(document, dict) or document.get("format") != FORMAT:
-        raise LabError("This isn't a KinoVolume Lab project")
+        raise LabError(tr("This isn't a KinoVolume Lab project"))
     document = _migrate(document)
     project = LabProject(**{name: document[name] for name in _PROJECT_FIELDS
                             if name in document})
@@ -76,11 +77,12 @@ def from_document(document, folder=None):
         items = getattr(project, name)
         entries = document.get(name, [])
         if not isinstance(entries, list):
-            raise LabError(f"The project is damaged: its {name} aren't a list")
+            raise LabError(tr("The project is damaged: its {name} aren't a list", name=name))
         for entry in entries:
             item = _read_item(name, kind, entry, folder)
             if item.id in items:
-                raise LabError(f"The project is damaged: two entries have the id {item.id}")
+                raise LabError(tr("The project is damaged: two entries have the id {id}",
+                                  id=item.id))
             items[item.id] = item
     project.check_all()
     return project
@@ -105,10 +107,11 @@ def _read_item(name, kind, entry, folder):
         extra = {key: value for key, value in entry.items() if key not in known}
         return kind(**values, extra=extra)
     except LabError as error:
-        raise LabError(f"The project is damaged, in its {name}: {error}") from None
+        raise LabError(tr("The project is damaged, in its {name}: {error}", name=name,
+                          error=error)) from None
     except (TypeError, ValueError, AttributeError, KeyError, ZeroDivisionError) as error:
-        raise LabError(f"The project is damaged, in its {name}: an entry is incomplete "
-                       f"({error})") from None
+        raise LabError(tr("The project is damaged, in its {name}: an entry is incomplete "
+                          "({error})", name=name, error=error)) from None
 
 
 def _relative(path, folder):
@@ -123,11 +126,12 @@ def _relative(path, folder):
 def _migrate(document):
     version = document.get("version")
     if not isinstance(version, int) or version < 1:
-        raise LabError("The project doesn't say which version of the format it has")
+        raise LabError(tr("The project doesn't say which version of the format it has"))
     if version > VERSION:
         raise LabError(
-            f"This project was saved by a newer KinoVolume (format {version}; this one reads "
-            f"up to {VERSION}). Update the app to open it. The file wasn't changed.")
+            tr("This project was saved by a newer KinoVolume (format {version}; this one reads "
+               "up to {version2}). Update the app to open it. The file wasn't changed.",
+               version=version, version2=VERSION))
     while version < VERSION:
         document = MIGRATIONS[version](document)
         version += 1
@@ -151,10 +155,11 @@ def load(path):
         with open(path, encoding="utf-8") as file:
             document = json.load(file)
     except OSError as error:
-        raise LabError(f"The project can't be opened: {error.strerror or error}") from None
+        raise LabError(tr("The project can't be opened: {value}",
+                          value=error.strerror or error)) from None
     except ValueError:
-        raise LabError("The project is damaged and can't be read. An earlier version "
-                       "may be beside it, with “backup” in its name.") from None
+        raise LabError(tr("The project is damaged and can't be read. An earlier version may be "
+                          "beside it, with “backup” in its name.")) from None
     return from_document(document, os.path.dirname(path))
 
 
@@ -175,9 +180,11 @@ def _write(document, path, backups):
             _keep_backup(path)
         os.replace(partial, path)
     except OSError as error:
-        raise LabError(f"The project can't be saved: {error.strerror or error}") from None
+        raise LabError(tr("The project can't be saved: {value}",
+                          value=error.strerror or error)) from None
     except (TypeError, ValueError) as error:
-        raise LabError(f"The project holds something that can't be saved: {error}") from None
+        raise LabError(tr("The project holds something that can't be saved: {error}",
+                          error=error)) from None
     finally:
         if os.path.exists(partial):
             os.remove(partial)

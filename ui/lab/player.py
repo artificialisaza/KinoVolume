@@ -6,6 +6,7 @@ from lab.units import clock, timecode
 from models.frame_service import FORWARD, REVERSE, FrameService
 from ui.lab import style
 from ui.widgets.transport_bar import SPEEDS, TransportBar
+from utils.language import tr
 
 _SLICES_AFTER_MS = 200          # the crosshair or the window has been still so long
 
@@ -21,7 +22,6 @@ class LabPlayer(QObject):
         self.service = FrameService(self)
         self.bar = TransportBar()
         self.bar.readout.setFont(style.digits(12))
-        self.bar.readout.setMinimumWidth(300)
         self._direction = 0
         self._arriving = False
         self._path = None
@@ -32,7 +32,7 @@ class LabPlayer(QObject):
         self.service.frame_ready.connect(self._arrived)
         self.service.stopped.connect(lambda _: self._set_direction(0))
         self.service.failed.connect(
-            lambda frame: session.message.emit(f"Frame {frame} can't be read"))
+            lambda frame: session.message.emit(tr("Frame {frame} can't be read", frame=frame)))
         session.film_changed.connect(self._open)
         session.cursor.moved.connect(self._on_cursor)
         session.window_changed.connect(self._wait.start)
@@ -79,8 +79,9 @@ class LabPlayer(QObject):
     def _on_cursor(self):
         cursor, source = self.session.cursor, self.session.source
         if source is not None:
-            self.bar.readout.setText(f"{timecode(cursor.frame, source.fps)}  "
-                                     f"{clock(cursor.frame, source.fps)}  frame {cursor.frame}")
+            self.bar.readout.setText(tr("{timecode}  {clock}  frame {frame}",
+                                        timecode=timecode(cursor.frame, source.fps),
+                                        clock=clock(cursor.frame, source.fps), frame=cursor.frame))
         else:
             self.bar.readout.setText("")
         if self._arriving:
@@ -154,8 +155,8 @@ class LabPlayer(QObject):
         if ahead:
             self.session.go_to(min(ahead) if direction > 0 else max(ahead))
         else:
-            self.session.message.emit("No cut is known there" if cuts
-                                      else "No cuts are known yet. Analyse the film first")
+            self.session.message.emit(tr("No cut is known there") if cuts
+                                      else tr("No cuts are known yet. Analyse the film first"))
 
     def press(self, name):
         """What a button of the bar does."""

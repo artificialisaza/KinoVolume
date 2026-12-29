@@ -12,24 +12,26 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from utils.language import tr
+
 HIDDEN = 0.002  # planes below this needn't be drawn
 
 #: name -> what it does
 MODES = {
-    "Whole": "Every frame as usual",
-    "Single": "Only the moving frame",
-    "Spotlight": "The moving frame, with all others equally faint",
-    "Falloff": "Frames fade with their distance from the moving one",
-    "Build": "Frames up to the moving one; the volume grows",
-    "Peel": "Frames from the moving one on; the outside comes off",
-    "Trail": "The moving frame with the last few frames fading behind it",
+    "Whole": tr("Every frame as usual"),
+    "Single": tr("Only the moving frame"),
+    "Spotlight": tr("The moving frame, with all others equally faint"),
+    "Falloff": tr("Frames fade with their distance from the moving one"),
+    "Build": tr("Frames up to the moving one; the volume grows"),
+    "Peel": tr("Frames from the moving one on; the outside comes off"),
+    "Trail": tr("The moving frame with the last few frames fading behind it"),
 }
 
 #: frames between the viewer and the moving frame, where a mode has them
 POLICIES = {
-    "faint": "Faint",
-    "hide": "Hidden",
-    "cut": "Cut in half",
+    "faint": tr("Faint"),
+    "hide": tr("Hidden"),
+    "cut": tr("Cut in half"),
 }
 DEFAULT_POLICY = {"Spotlight": "hide", "Falloff": "faint", "Trail": "faint"}
 

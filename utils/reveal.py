@@ -7,7 +7,9 @@ import sys
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 
-BUTTON_TEXT = "Reveal in Finder" if sys.platform == "darwin" else "Open folder"
+from utils.language import tr
+
+BUTTON_TEXT = tr("Reveal in Finder") if sys.platform == "darwin" else tr("Open folder")
 
 
 def reveal(path):

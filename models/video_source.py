@@ -4,6 +4,8 @@ from collections.abc import Generator
 import cv2
 import numpy as np
 
+from utils.language import tr
+
 # Reading on is faster than seeking when the frame is at most this far ahead.
 _READ_ON_LIMIT = 30
 
@@ -27,7 +29,7 @@ class VideoSource:
         self.file_path = file_path
         self._cap = cv2.VideoCapture(file_path)
         if not self._cap.isOpened():
-            raise ValueError(f"Cannot open video file: {file_path}")
+            raise ValueError(tr("Cannot open video file: {file_path}", file_path=file_path))
         self._lock = threading.Lock()
         self._next_index = None  # the frame that a plain read would return
 

@@ -1,7 +1,7 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
+    
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 
 from ui.sidebar.quiet import quiet
+from ui.widgets.choice import Choice
+from utils.language import tr
 
 
 class SliceControls(QGroupBox):
@@ -25,7 +27,7 @@ class SliceControls(QGroupBox):
     orthogonal_toggled = Signal(bool)
 
     def __init__(self, project_state, parent=None):
-        super().__init__("Slice Parameters", parent)
+        super().__init__(tr("Slice Parameters"), parent)
         self._state = project_state
         self._updating = False
         self._build_ui()
@@ -36,64 +38,63 @@ class SliceControls(QGroupBox):
 
         # Orientation
         orient_row = QHBoxLayout()
-        orient_row.addWidget(QLabel("Orientation:"))
-        self.orientation_combo = QComboBox()
-        self.orientation_combo.addItems(["Vertical", "Horizontal"])
+        orient_row.addWidget(QLabel(tr("Orientation:")))
+        self.orientation_combo = Choice(["Vertical", "Horizontal"])
         self.orientation_combo.setToolTip(
-            "Vertical: slit runs top-to-bottom, output grows left-to-right.\n"
-            "Horizontal: slit runs left-to-right, output grows top-to-bottom."
+            tr("Vertical: slit runs top-to-bottom, output grows left-to-right.\n"
+               "Horizontal: slit runs left-to-right, output grows top-to-bottom.")
         )
         orient_row.addWidget(self.orientation_combo)
         layout.addLayout(orient_row)
 
         # Slit width
         width_row = QHBoxLayout()
-        width_row.addWidget(QLabel("Slit Width:"))
+        width_row.addWidget(QLabel(tr("Slit Width:")))
         self.width_spin = QSpinBox()
         self.width_spin.setRange(1, 99999)
         self.width_spin.setValue(1)
         self.width_spin.setSuffix(" px")
         self.width_spin.setToolTip(
-            "Width of the strip extracted from each frame (in pixels).\n"
-            "1 = single pixel column/row. Wider values capture more per frame."
+            tr("Width of the strip extracted from each frame (in pixels).\n"
+               "1 = single pixel column/row. Wider values capture more per frame.")
         )
         width_row.addWidget(self.width_spin)
         layout.addLayout(width_row)
 
         # Slit position
-        layout.addWidget(QLabel("Slit Position:"))
+        layout.addWidget(QLabel(tr("Slit Position:")))
         self.position_slider = QSlider(Qt.Horizontal)
         self.position_slider.setRange(0, 1920)
-        self.position_slider.setToolTip("Drag to move the slit across the frame")
+        self.position_slider.setToolTip(tr("Drag to move the slit across the frame"))
         layout.addWidget(self.position_slider)
 
         pos_row = QHBoxLayout()
         self.position_spin = QSpinBox()
         self.position_spin.setRange(0, 1920)
         self.position_spin.setSuffix(" px")
-        self.position_spin.setToolTip("Pixel position of the slit's left edge (or top edge)")
+        self.position_spin.setToolTip(tr("Pixel position of the slit's left edge (or top edge)"))
         pos_row.addWidget(self.position_spin)
         pos_row.addStretch()
         layout.addLayout(pos_row)
 
         # Output size info
-        self.output_label = QLabel("Output: —")
+        self.output_label = QLabel(tr("Output: —"))
         self.output_label.setObjectName("infoLabel")
         self.output_label.setWordWrap(True)
         layout.addWidget(self.output_label)
 
         # Reverse time checkbox
-        self.reverse_check = QCheckBox("Reverse time")
+        self.reverse_check = QCheckBox(tr("Reverse time"))
         self.reverse_check.setToolTip(
-            "Sample frames in reverse order.\n"
-            "Useful for extracting panoramas when the video pans left."
+            tr("Sample frames in reverse order.\n"
+               "Useful for extracting panoramas when the video pans left.")
         )
         layout.addWidget(self.reverse_check)
 
         # Orthogonal mode
-        self.orthogonal_check = QCheckBox("Orthogonal (two crossing slices)")
+        self.orthogonal_check = QCheckBox(tr("Orthogonal (two crossing slices)"))
         self.orthogonal_check.setToolTip(
-            "Generate two perpendicular slices that form a cross shape in 3D"
+            tr("Generate two perpendicular slices that form a cross shape in 3D")
         )
         layout.addWidget(self.orthogonal_check)
 
@@ -103,32 +104,33 @@ class SliceControls(QGroupBox):
         ortho_layout.setContentsMargins(0, 0, 0, 0)
 
         # Second slit position (perpendicular) — same format as main
-        ortho_layout.addWidget(QLabel("Perpendicular Slit Position:"))
+        ortho_layout.addWidget(QLabel(tr("Perpendicular Slit Position:")))
         self.ortho_slider = QSlider(Qt.Horizontal)
         self.ortho_slider.setRange(0, 1080)
-        self.ortho_slider.setToolTip("Drag to move the perpendicular slit")
+        self.ortho_slider.setToolTip(tr("Drag to move the perpendicular slit"))
         ortho_layout.addWidget(self.ortho_slider)
 
         ortho_pos_row = QHBoxLayout()
         self.ortho_spin = QSpinBox()
         self.ortho_spin.setRange(0, 1080)
         self.ortho_spin.setSuffix(" px")
-        self.ortho_spin.setToolTip("Pixel position of the perpendicular slit")
+        self.ortho_spin.setToolTip(tr("Pixel position of the perpendicular slit"))
         ortho_pos_row.addWidget(self.ortho_spin)
         ortho_pos_row.addStretch()
         ortho_layout.addLayout(ortho_pos_row)
 
         ortho_width_row = QHBoxLayout()
-        ortho_width_row.addWidget(QLabel("Perpendicular Slit Width:"))
+        ortho_width_row.addWidget(QLabel(tr("Perpendicular Slit Width:")))
         self.ortho_width_spin = QSpinBox()
         self.ortho_width_spin.setRange(1, 99999)
         self.ortho_width_spin.setSuffix(" px")
         self.ortho_width_spin.setToolTip(
-            "Height of the strip that the perpendicular slit takes from each frame")
+            tr("Height of the strip that the perpendicular slit takes from each frame"))
         ortho_width_row.addWidget(self.ortho_width_spin)
         ortho_layout.addLayout(ortho_width_row)
 
-        frames_note = QLabel("Choose the whole frames to show in the 3D view, after generating.")
+        frames_note = QLabel(tr("Choose the whole frames to show in the 3D view, after "
+                                "generating."))
         frames_note.setObjectName("infoLabel")
         frames_note.setWordWrap(True)
         ortho_layout.addWidget(frames_note)
@@ -139,7 +141,7 @@ class SliceControls(QGroupBox):
         layout.addStretch()
 
     def _connect_signals(self):
-        self.orientation_combo.currentTextChanged.connect(self._on_setting_changed)
+        self.orientation_combo.name_changed.connect(self._on_setting_changed)
         self.width_spin.valueChanged.connect(self._on_setting_changed)
         self.position_slider.valueChanged.connect(self._on_position_slider_changed)
         self.position_spin.valueChanged.connect(self._on_position_spin_changed)
@@ -214,7 +216,7 @@ class SliceControls(QGroupBox):
     def _update_output_label(self):
         vs = self._state.video_source
         if vs is None:
-            self.output_label.setText("Output: —")
+            self.output_label.setText(tr("Output: —"))
             return
 
         slit_w = self.width_spin.value()
@@ -225,9 +227,11 @@ class SliceControls(QGroupBox):
 
         if self._state.orthogonal_enabled:
             self.output_label.setText(
-                f"Output: {num_frames * slit_w} × {vs.height} px and\n"
-                f"{vs.width} × {num_frames * self.ortho_width_spin.value()} px\n"
-                f"({num_frames} frames sampled)")
+                tr("Output: {value} × {height} px and\n"
+                   "{width} × {value2} px\n"
+                   "({num_frames} frames sampled)", value=num_frames * slit_w, height=vs.height,
+                   width=vs.width, value2=num_frames * self.ortho_width_spin.value(),
+                   num_frames=num_frames))
             return
         if self.orientation_combo.currentText() == "Vertical":
             out_w = num_frames * slit_w
@@ -237,8 +241,8 @@ class SliceControls(QGroupBox):
             out_h = num_frames * slit_w
 
         self.output_label.setText(
-            f"Output: {out_w} × {out_h} px\n"
-            f"({num_frames} frames sampled)"
+            tr("Output: {out_w} × {out_h} px\n"
+               "({num_frames} frames sampled)", out_w=out_w, out_h=out_h, num_frames=num_frames)
         )
 
     def set_position_from_drag(self, pos: int):

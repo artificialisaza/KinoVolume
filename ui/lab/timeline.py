@@ -22,6 +22,7 @@ from ui.lab import style
 from ui.lab.canvas import veil
 from ui.lab.film_view import _DRAG, FilmView, _far, zoom_time
 from ui.lab.on_volume import WordTarget
+from utils.language import tr
 
 GUTTER = 108                    # for the names of the rows
 _RULER, _OVERVIEW, _ROW, _THEME, _CURVE = 20, 22, 24, 11, 44
@@ -48,7 +49,7 @@ class Timeline(WordTarget, FilmView):
 
     def __init__(self, session, tools, parent=None):
         super().__init__(session, tools, parent)
-        self.setAccessibleName("Timeline")
+        self.setAccessibleName(tr("Timeline"))
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.features = ["brightness", "change_brightness"]     # shown as curves
         self._rows = None
@@ -93,9 +94,10 @@ class Timeline(WordTarget, FilmView):
             return self._rows
         session = self.session
         project, source = session.project, session.source_id
-        rows = [_Row("ruler", "Time", _RULER), _Row("overview", "Whole film", _OVERVIEW)]
+        rows = [_Row("ruler", tr("Time"), _RULER), _Row("overview", tr("Whole film"), _OVERVIEW)]
         shots = project.in_source("shots", source) if source else []
-        rows.append(self._with_items(_Row("shots", f"Shots  {len(shots) or ''}", _ROW), shots))
+        rows.append(self._with_items(_Row("shots", tr("Shots  {value}",
+                                                      value=len(shots) or ''), _ROW), shots))
         sections = {}
         for item in (project.in_source("annotations", source) if source else []):
             if not is_hidden(item, self.tools.hidden):
@@ -109,7 +111,7 @@ class Timeline(WordTarget, FilmView):
         if spans:
             order = list(dict.fromkeys(group.id for group in project.groups.values()
                                        if any(span[0].id == group.id for span in spans)))
-            row = _Row("themes", "Groups", max(_ROW, _THEME * len(order) + 4))
+            row = _Row("themes", tr("Groups"), max(_ROW, _THEME * len(order) + 4))
             row.items = [(group, start, end, order.index(group.id)) for group, start, end in spans]
             rows.append(row)
         known = session.features()
@@ -485,7 +487,7 @@ class Timeline(WordTarget, FilmView):
             painter.setFont(style.small())
             painter.setPen(style.DIM)
             painter.drawText(area.adjusted(6, 0, 0, 0), Qt.AlignVCenter,
-                             "No shots yet: use Analyse, or C to cut here")
+                             tr("No shots yet: use Analyse, or C to cut here"))
             return
         shown = self._visible(row)
         scale, start = self.pixels_per_frame(), self.session.window[0]
@@ -551,9 +553,10 @@ class Timeline(WordTarget, FilmView):
         if curve is None:
             painter.setPen(style.DIM)
             painter.setFont(style.small())
-            why = ("" if item is None else "Couldn't be measured"
-                   if self.session.could_not_measure(item) else "The film isn't on this computer"
-                   if self.session.file_of(item.source) is None else "Measuring…")
+            why = ("" if item is None else tr("Couldn't be measured")
+                   if self.session.could_not_measure(item)
+                   else tr("The film isn't on this computer")
+                   if self.session.file_of(item.source) is None else tr("Measuring…"))
             painter.drawText(area.adjusted(6, 0, 0, 0), Qt.AlignVCenter, why)
             return
         if row.id not in self._curves:

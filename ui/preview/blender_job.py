@@ -20,6 +20,7 @@ from export.blender_scene import BlenderError, Moment, Plane, Scene
 from models.video_source import VideoSource
 from ui.preview.fill_volume import budget_limit
 from ui.preview.render_video import file_name
+from utils.language import tr
 
 BLENDER = "Blender scene"
 
@@ -116,11 +117,11 @@ class BlenderJob(QObject):
             self.error = str(error)
             self._end()
         except MemoryError:
-            self.error = "There isn't enough memory for this scene"
+            self.error = tr("There isn't enough memory for this scene")
             self._end()
         except Exception as error:
             logging.getLogger(__name__).exception("Saving a scene for Blender failed")
-            self.error = f"The scene can't be saved: {error}"
+            self.error = tr("The scene can't be saved: {error}", error=error)
             self._end()
 
     def _advance(self):
@@ -138,7 +139,8 @@ class BlenderJob(QObject):
         while len(self._moments) < len(times) and self._clock() < end:
             self._director.show(times[len(self._moments)], draw=False)
             self._moments.append(self._look(times[len(self._moments)]))
-        self.stage = f"Following the move, {len(self._moments)} of {len(times)}"
+        self.stage = tr("Following the move, {moments} of {times}", moments=len(self._moments),
+                        times=len(times))
         self._advance_to(len(self._moments))
 
     def _next_film(self):
@@ -184,7 +186,7 @@ class BlenderJob(QObject):
             scene.planes = [_surface(name, actor) for name, actor in view.surfaces()
                             if actor.texture is not None]
         if not scene.planes:
-            raise BlenderError("This volume has no pictures yet. Generate it first")
+            raise BlenderError(tr("This volume has no pictures yet. Generate it first"))
         return scene
 
     # --- writing ----------------------------------------------------------------------
@@ -221,11 +223,11 @@ class BlenderJob(QObject):
             self._written = blender_scene.count_steps(scene)
             blender = blender_scene.find_blender()
             if blender is None:
-                self._result = "Blender wasn't found on this computer"
+                self._result = tr("Blender wasn't found on this computer")
                 return
             self._result = blender_scene.build(folder, scene, blender, self._stop.is_set)
         except BlenderError as error:
-            self._result = (f"Blender couldn't build it: {error}"
+            self._result = (tr("Blender couldn't build it: {error}", error=error)
                             if os.path.isfile(os.path.join(folder, "scene.json")) else error)
         except Exception as error:
             self._result = error
@@ -234,8 +236,9 @@ class BlenderJob(QObject):
         self._timer.setInterval(20)
         steps = self._work[self._film] - len(self._moments)
         if self._thread.is_alive():
-            stage = (f"Writing pictures, {self._written} of {steps}" if self._written < steps
-                     else "Blender is building the scene")
+            stage = (tr("Writing pictures, {written} of {steps}", written=self._written,
+                        steps=steps) if self._written < steps
+                     else tr("Blender is building the scene"))
             if stage != self.stage:
                 self.stage = stage
                 self._advance_to(len(self._moments) + self._written)
@@ -244,7 +247,8 @@ class BlenderJob(QObject):
         self._thread = None
         self._timer.setInterval(0)
         if isinstance(self._result, OSError):
-            raise BlenderError(f"The scene can't be saved: {self._result}") from self._result
+            raise BlenderError(tr("The scene can't be saved: {result}",
+                                  result=self._result)) from self._result
         if isinstance(self._result, Exception):
             raise self._result
         folder, self._now = self._now, None
@@ -304,7 +308,8 @@ def _fill_planes(view):
     places = np.array([[left, 0], [right, 0], [right, 1], [left, 1]], float)
     frames = view.scan.plane_frames() or [None] * len(layout.z)
     planes = [
-        Plane(f"Frame {index + 1 if frame is None else frame}", corners + (0, 0, z), places,
+        Plane(tr("Frame {value}",
+                 value=index + 1 if frame is None else frame), corners + (0, 0, z), places,
               [[0, 1, 2, 3]], paths[index], index, frame)
         for index, z, frame in zip(layout.frame_indices, layout.z, frames)]
     limits = [limit for limit in (

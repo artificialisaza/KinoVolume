@@ -21,6 +21,7 @@ from config import APP_NAME, APP_VERSION
 from export.export_result import Cancelled
 from export.small_pictures import read_clear
 from models.sheet_pictures import DOWN
+from utils.language import tr
 
 ROWS, GRID = "rows", "grid"
 TRUE_TIME, SAME_LENGTH = "true", "same"
@@ -106,23 +107,23 @@ class Sheet:
         """What a reader has to know about the way the pictures were changed."""
         lines = []
         if self.has_scale:
-            lines.append("Time runs from left to right"
-                         + (", except where it says “backwards”."
+            lines.append(tr("Time runs from left to right")
+                         + (tr(", except where it says “backwards”.")
                             if any(entry.backwards for entry in self.entries) else ".")
-                         + (" One scale of time for all." if self.scale == TRUE_TIME else
-                            " Every picture is drawn equally long, whatever it lasts."))
-            lines.append("All rows are equally high, whatever the size of the frame.")
+                         + (tr(" One scale of time for all.") if self.scale == TRUE_TIME else
+                            tr(" Every picture is drawn equally long, whatever it lasts.")))
+            lines.append(tr("All rows are equally high, whatever the size of the frame."))
         elif self.layout == ROWS:
-            lines.append("All rows are equally high.")
+            lines.append(tr("All rows are equally high."))
         else:
-            lines.append("Every picture keeps its proportions.")
+            lines.append(tr("Every picture keeps its proportions."))
         if any(entry.volume == ALIKE for entry in self.entries):
-            lines.append("Volumes are drawn equally large, whatever they last.")
+            lines.append(tr("Volumes are drawn equally large, whatever they last."))
         if any(entry.volume == AS_LEFT for entry in self.entries):
-            lines.append("Every volume has a view of its own: their sizes can't be compared.")
+            lines.append(tr("Every volume has a view of its own: their sizes can't be compared."))
         if any(entry.time == DOWN for entry in self.entries):
-            lines.append("Pictures of lying cuts are turned: the left edge of the frame is at "
-                         "the bottom.")
+            lines.append(tr("Pictures of lying cuts are turned: the left edge of the frame is at "
+                            "the bottom."))
         lines.append(f"{APP_NAME} {APP_VERSION}")
         return " ".join(lines[:-1]) + "  ·  " + lines[-1]
 
@@ -333,7 +334,7 @@ def _ruler(painter, sheet, box, width, colors):
     if sheet.scale == TRUE_TIME:
         marks = ticks(max(entry.length for entry in sheet.entries), sheet.in_seconds)
         if not sheet.in_seconds:
-            marks = [(at, f"{text} frames" if at else text) for at, text in marks]
+            marks = [(at, tr("{words} frames", words=text) if at else text) for at, text in marks]
     else:
         marks = [(part / 4, f"{25 * part} %") for part in range(5)]
     painter.setPen(QPen(QColor(colors["line"]), max(1.0, width / 1800)))
@@ -360,8 +361,8 @@ def draw(sheet, width, shapes, read, progress=lambda done, total: None):
     height = arrange(sheet, width, shapes)[2]
     if width * height > MOST_PIXELS:
         raise ValueError(
-            f"The sheet would have {width} × {height} pixels, which is too large. "
-            "Choose a smaller width, or fewer results.")
+            tr("The sheet would have {width} × {height} pixels, which is too large. Choose a "
+               "smaller width, or fewer results.", width=width, height=height))
     image = QImage(width, height, QImage.Format_RGB888)
     painter = QPainter(image)
     try:
@@ -420,15 +421,15 @@ def _save_pdf(sheet, path, width, shapes, progress):
     dots = 1200  # pixels of the painter across the page
     height = arrange(sheet, dots, shapes)[2]
     writer = QPdfWriter(path)
-    writer.setTitle(sheet.title or "Comparison")
+    writer.setTitle(sheet.title or tr("Comparison"))
     writer.setCreator(f"{APP_NAME} {APP_VERSION}")
     writer.setPageLayout(QPageLayout(
-        QPageSize(QSizeF(PDF_MM, PDF_MM * height / dots), QPageSize.Millimeter, "Sheet",
+        QPageSize(QSizeF(PDF_MM, PDF_MM * height / dots), QPageSize.Millimeter, tr("Sheet"),
                   QPageSize.ExactMatch), QPageLayout.Portrait, QMarginsF(0, 0, 0, 0)))
     writer.setResolution(600)
     painter = QPainter()
     if not painter.begin(writer):
-        raise OSError("The PDF can't be written there.")
+        raise OSError(tr("The PDF can't be written there."))
     try:
         factor = writer.width() / dots
         painter.scale(factor, factor)

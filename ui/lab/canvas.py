@@ -10,6 +10,7 @@ from PySide6.QtGui import QImage, QPainter, QPen
 from lab.coding import theme_spans
 from ui.lab import style
 from ui.lab.film_view import FilmView
+from utils.language import tr
 
 _MOST_CUTS = 150                # more lines than this would hide the picture
 _MAX_ZOOM = 24                  # screen pixels per pixel of the film
@@ -105,8 +106,8 @@ class PictureView(_Canvas):
     """One frame, as large as fits; ⌘ or Ctrl and scrolling looks closer."""
 
     view = "frame"
-    title = "FRAME  x, y"
-    empty = "Add a film to begin.\nNew here? “Help”, at the top right, shows how"
+    title = tr("FRAME  x, y")
+    empty = tr("Add a film to begin.\nNew here? “Help”, at the top right, shows how")
 
     def __init__(self, session, tools, player, parent=None):
         super().__init__(session, tools, parent)
@@ -201,7 +202,7 @@ class SliceView(_Canvas):
 
     def __init__(self, view, session, tools, service, parent=None):
         self.view = view
-        self.title = "SIDE SLICE  time, y" if view == "side" else "TOP SLICE  time, x"
+        self.title = tr("SIDE SLICE  time, y") if view == "side" else tr("TOP SLICE  time, x")
         super().__init__(session, tools, parent)
         self._service = service
         self._small, self._sharp = None, None

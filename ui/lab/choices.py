@@ -7,6 +7,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton, QToolButton,
     QVBoxLayout, QWidget, QWidgetAction)
 
+from utils.language import tr
+
 CHOSEN, FILMS, SHOTS, MARKED = "chosen", "films", "shots", "marked"
 
 
@@ -28,10 +30,11 @@ def choices(session, with_films=False):
     """``(title, key)`` of everything that can be looked at."""
     project = session.project
     result = [(f"{group.code}  {group.name}", group.id) for group in project.groups.values()]
-    result.append(("What is chosen", CHOSEN))
+    result.append((tr("What is chosen"), CHOSEN))
     if with_films:
-        result.append(("The whole films", FILMS))
-    result += [(f"Shots of {source.title}", source.id) for source in project.sources.values()
+        result.append((tr("The whole films"), FILMS))
+    result += [(tr("Shots of {title}",
+                   title=source.title), source.id) for source in project.sources.values()
                if project.in_source("shots", source.id)]
     return result
 
@@ -39,18 +42,20 @@ def choices(session, with_films=False):
 def kinds(session):
     """``(title, key)`` of what the page Sections can show, in all films or some of them."""
     project = session.project
-    result = [("Whole films", FILMS)]
+    result = [(tr("Whole films"), FILMS)]
     if project.shots:
-        result.append(("Shots", SHOTS))
-    result += [("What is chosen", CHOSEN), ("The marked stretch", MARKED)]
+        result.append((tr("Shots"), SHOTS))
+    result += [(tr("What is chosen"), CHOSEN), (tr("The marked stretch"), MARKED)]
     used = {(item.track, item.category) for item in project.annotations.values()}
     for track in project.tracks.values():
         if any(entry == track.id for entry, _ in used):
-            result.append((f"Track: {track.name}", track.id))
+            result.append((tr("Track: {name}", name=track.name), track.id))
             result += [(f"    {project.categories[word].name}", word)
                        for word in track.categories if (track.id, word) in used]
-    result += [(f"Group: {group.code}  {group.name}" if group.code != group.name
-                else f"Group: {group.name}", group.id) for group in project.groups.values()]
+    result += [(tr("Group: {code}  {name}", code=group.code,
+                   name=group.name) if group.code != group.name
+                else tr("Group: {name}",
+                        name=group.name), group.id) for group in project.groups.values()]
     return result
 
 
@@ -123,18 +128,18 @@ class FilmsButton(QToolButton):
     def __init__(self, session, parent=None):
         super().__init__(parent)
         self.session, self.without = session, frozenset()
-        self.setToolTip("Choose the films to show here: one, some or all")
+        self.setToolTip(tr("Choose the films to show here: one, some or all"))
         self.setPopupMode(QToolButton.InstantPopup)
         self._quiet = False
         self.list = QListWidget()
         self.list.setMinimumSize(260, 160)
-        self.list.setAccessibleName("Films to show")
+        self.list.setAccessibleName(tr("Films to show"))
         self.list.itemChanged.connect(lambda _: self._use())
         self.list.itemDoubleClicked.connect(lambda entry: self.only(entry.data(Qt.UserRole)))
-        every, this = QPushButton("All"), QPushButton("Only the open film")
+        every, this = QPushButton(tr("All")), QPushButton(tr("Only the open film"))
         every.clicked.connect(lambda: self.leave_out(()))
         this.clicked.connect(lambda: self.only(self.session.source_id))
-        hint = QLabel("Double-click a film to see it alone")
+        hint = QLabel(tr("Double-click a film to see it alone"))
         hint.setStyleSheet("color: #999999")
         panel, row = QWidget(), QHBoxLayout()
         row.addWidget(every)
@@ -170,9 +175,10 @@ class FilmsButton(QToolButton):
                                 else Qt.Checked)
         self._quiet = False
         shown = [source for source in sources.values() if source.id not in self.without]
-        self.setText("All films" if len(shown) == len(sources) else
+        self.setText(tr("All films") if len(shown) == len(sources) else
                      shown[0].title if len(shown) == 1 else
-                     f"{len(shown)} of {len(sources)} films" if shown else "No film")
+                     tr("{shown} of {sources} films", shown=len(shown),
+                        sources=len(sources)) if shown else tr("No film"))
         self.setVisible(len(sources) > 1)
 
     def _use(self):

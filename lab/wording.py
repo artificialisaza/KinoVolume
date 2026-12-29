@@ -7,16 +7,26 @@ import math
 
 from lab.measure import Result, direction
 from lab.units import clock, timecode
+from utils.language import tr
 
 NOT_KNOWN = "—"
 _NAMES = {
-    "frames": "Length", "share": "Share", "angle": "Angle", "share_of_width": "Share of width",
-    "share_of_height": "Share of height", "per_frame": "Per frame", "area": "Area",
-    "share_of_picture": "Share", "of_first": "Of first", "pictures": "Frames measured"}
+    "frames": tr("Length"), "share": tr("Share"), "angle": tr("Angle"),
+    "share_of_width": tr("Share of width"),
+    "share_of_height": tr("Share of height"), "per_frame": tr("Per frame"), "area": tr("Area"),
+    "share_of_picture": tr("Share"), "of_first": tr("Of first"), "pictures": tr("Frames measured")}
 _KINDS = {
-    "time_span": "Duration", "point": "Brightness", "line": "Length", "angle": "Angle",
-    "region": "Brightness", "region_time": "Brightness", "box": "Brightness",
-    "motion_slope": "Speed in the picture", "count": "Rate"}
+    "time_span": tr("Duration"), "point": tr("Brightness"), "line": tr("Length"),
+    "angle": tr("Angle"),
+    "region": tr("Brightness"), "region_time": tr("Brightness"), "box": tr("Brightness"),
+    "motion_slope": tr("Speed in the picture"), "count": tr("Rate")}
+#: The units that have words; "s", "px" and "°" are the same everywhere
+_UNITS = {
+    "frames": tr("frames"), "per min": tr("per min"), "% of film": tr("% of film"),
+    "% of width": tr("% of width"), "% of picture": tr("% of picture"),
+    "% of width/s": tr("% of width/s"), "% of height/s": tr("% of height/s"),
+    "px/frame": tr("px/frame"), "0 to 1": tr("0 to 1"), "0 to 100": tr("0 to 100"),
+    "brightness": tr("brightness")}
 _DIGITS = 4
 _GAP = "\u202f"              # a narrow space, every three digits
 
@@ -34,14 +44,16 @@ def number(value, digits=_DIGITS):
 
 def with_unit(value, unit="", uncertainty=None):
     """For example ``12.40 s ± 0.08 s``.  No ± if nothing is known about it."""
-    text = f"{number(value)} {_unit(unit)}".rstrip()
+    unit = "" if unit == "brightness" else unit_name(unit)
+    text = f"{number(value)} {unit}".rstrip()
     if uncertainty and value is not None:
-        text += f" ± {number(uncertainty, 2)} {_unit(unit)}".rstrip()
+        text += f" ± {number(uncertainty, 2)} {unit}".rstrip()
     return text
 
 
-def _unit(unit):
-    return "" if unit == "brightness" else unit
+def unit_name(unit):
+    """A unit for people. Projects and tables keep the English one."""
+    return _UNITS.get(unit, unit)
 
 
 def main_name(kind):
@@ -70,7 +82,8 @@ def short(kind, result):
 
 def moment(frame, fps):
     """A place in a film: timecode, clock and frame."""
-    return f"{timecode(frame, fps)}   {clock(frame, fps)}   frame {frame}"
+    return tr("{timecode}   {clock}   frame {frame}", timecode=timecode(frame, fps),
+              clock=clock(frame, fps), frame=frame)
 
 
 def change(row):

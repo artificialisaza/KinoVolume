@@ -17,6 +17,7 @@ from models.presets import BUILT_IN
 from processing import estimates
 from processing.generation import reason_against
 from ui.results_list import readable_size
+from utils.language import counted, tr
 
 EVERY, MOST = "every", "most"
 _FILM, _LENGTH, _PART, _FRAMES, _NOTE = range(5)
@@ -72,7 +73,7 @@ class BatchDialog(QDialog):
         *values*: what every job gets besides, see ``models.job.Job``.  *lab*: a Lab session.
         """
         super().__init__(parent)
-        self.setWindowTitle("Many films")
+        self.setWindowTitle(tr("Many films"))
         self.setMinimumSize(820, 560)
         self.setStyleSheet(_STYLE)
         self.setAcceptDrops(True)
@@ -89,41 +90,41 @@ class BatchDialog(QDialog):
 
     def _build(self, presets):
         layout = QVBoxLayout(self)
-        head = QLabel("The same volume of every film in the list. They are made one after "
-                      "another in the background, and you can go on working. "
-                      "Drop films or a folder here to add them.")
+        head = QLabel(tr("The same volume of every film in the list. They are made one after "
+                         "another in the background, and you can go on working. Drop films or a "
+                         "folder here to add them."))
         head.setWordWrap(True)
         layout.addWidget(head)
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(
-            ["Film", "Length", "Part", "Frames taken", "To know"])
+            [tr("Film"), tr("Length"), tr("Part"), tr("Frames taken"), tr("To know")])
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setWordWrap(False)
         header = self.table.horizontalHeader()
         for column, width in ((_LENGTH, 70), (_PART, 170), (_FRAMES, 100), (_NOTE, 200)):
-            self.table.setColumnWidth(column, width)
+            self.table.setColumnWidth(column, max(width, header.sectionSizeHint(column)))
         header.setSectionResizeMode(_FILM, QHeaderView.Stretch)
         self.table.itemSelectionChanged.connect(self._refresh_buttons)
         layout.addWidget(self.table, 1)
 
         row = QHBoxLayout()
-        self.add_btn = QPushButton("Add Films…")
+        self.add_btn = QPushButton(tr("Add Films…"))
         self.add_btn.clicked.connect(self._ask_films)
-        self.folder_btn = QPushButton("Add Folder…")
+        self.folder_btn = QPushButton(tr("Add Folder…"))
         self.folder_btn.clicked.connect(self._ask_folder)
-        self.lab_btn = QPushButton("From the Lab")
+        self.lab_btn = QPushButton(tr("From the Lab"))
         self.lab_menu = QMenu(self.lab_btn)
         self.lab_menu.aboutToShow.connect(self.fill_lab_menu)
         self.lab_btn.setMenu(self.lab_menu)
         has_films = self._lab is not None and bool(self._lab.project.sources)
         self.lab_btn.setEnabled(has_films)
         self.lab_btn.setToolTip(
-            "The films of the open project, or the parts of them that have the same group,\n"
-            "word or label" if has_films else "Open a project in the Lab first")
-        self.remove_btn = QPushButton("Remove")
+            tr("The films of the open project, or the parts of them that have the same group,\n"
+               "word or label") if has_films else tr("Open a project in the Lab first"))
+        self.remove_btn = QPushButton(tr("Remove"))
         self.remove_btn.clicked.connect(self._remove_chosen)
         for button in (self.add_btn, self.folder_btn, self.lab_btn):
             row.addWidget(button)
@@ -133,54 +134,57 @@ class BatchDialog(QDialog):
 
         self.recipe_combo = QComboBox()
         if self._marked is not None:
-            self.recipe_combo.addItem(f"As in the sidebar ({self._made['mode']})", self._made)
+            self.recipe_combo.addItem(tr("As in the sidebar ({made})",
+                                         made=tr(self._made["mode"])), self._made)
         for mode in BUILT_IN:
             if self.recipe_combo.count():
                 self.recipe_combo.insertSeparator(self.recipe_combo.count())
-            named = list(BUILT_IN[mode].items()) + [
+            named = [(tr(name), made) for name, made in BUILT_IN[mode].items()] + [
                 (name, presets.get(mode, name)) for name in presets.names(mode)]
             for name, preset in named:
-                self.recipe_combo.addItem(f"{mode}: {name}", preset)
+                self.recipe_combo.addItem(f"{tr(mode)}: {name}", preset)
         self.recipe_combo.setToolTip(
-            "Places follow the size of each frame; the width of a slit stays the same")
+            tr("Places follow the size of each frame; the width of a slit stays the same"))
 
         self.part_combo = QComboBox()
-        self.part_combo.addItem("The whole film", WHOLE)
+        self.part_combo.addItem(tr("The whole film"), WHOLE)
         marked = self._marked
         if marked is not None and marked.length < marked.film.frame_count:
             film = marked.film
             if film.fps > 0:
                 self.part_combo.addItem(
-                    f"The marked time: {clock(film.seconds(marked.start))} to "
-                    f"{clock(film.seconds(marked.end + 1))}", SAME_TIME)
+                    tr("The marked time: {clock} to {clock2}",
+                       clock=clock(film.seconds(marked.start)),
+                       clock2=clock(film.seconds(marked.end + 1))), SAME_TIME)
             self.part_combo.addItem(
-                f"The marked part: {100 * marked.start / film.frame_count:.0f} % to "
-                f"{100 * (marked.end + 1) / film.frame_count:.0f} % of each film", SAME_PART)
-        self.part_combo.setToolTip("Mark a part of the open film with In and Out to use it here."
-                                   "\nParts from the Lab keep their own beginning and end")
+                tr("The marked part: {value:.0f} % to {value2:.0f} % of each film",
+                   value=100 * marked.start / film.frame_count,
+                   value2=100 * (marked.end + 1) / film.frame_count), SAME_PART)
+        self.part_combo.setToolTip(tr("Mark a part of the open film with In and Out to use it here."
+                                      "\nParts from the Lab keep their own beginning and end"))
 
         self.frames_combo = QComboBox()
-        self.frames_combo.addItem("Every n-th frame", EVERY)
-        self.frames_combo.addItem("At most, of each film", MOST)
+        self.frames_combo.addItem(tr("Every n-th frame"), EVERY)
+        self.frames_combo.addItem(tr("At most, of each film"), MOST)
         self.frames_combo.setToolTip(
-            "Every n-th: one second is as long in every volume.\n"
-            "At most: a short and a long film give volumes of about the same length")
+            tr("Every n-th: one second is as long in every volume.\n"
+               "At most: a short and a long film give volumes of about the same length"))
         self.every_spin, self.most_spin = QSpinBox(), QSpinBox()
         self.every_spin.setRange(1, 9999)
         self.every_spin.setValue(self._made.get("range", {}).get("skip", 1))
         self.every_spin.setPrefix("n = ")
         self.most_spin.setRange(2, 1_000_000)
         self.most_spin.setValue(1000)
-        self.most_spin.setSuffix(" frames")
+        self.most_spin.setSuffix(tr(" frames"))
         frames = QHBoxLayout()
         frames.addWidget(self.frames_combo, 1)
         frames.addWidget(self.every_spin)
         frames.addWidget(self.most_spin)
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-        form.addRow("Settings:", self.recipe_combo)
-        form.addRow("Part:", self.part_combo)
-        form.addRow("Frames:", frames)
+        form.addRow(tr("Settings:"), self.recipe_combo)
+        form.addRow(tr("Part:"), self.part_combo)
+        form.addRow(tr("Frames:"), frames)
         layout.addLayout(form)
 
         self.summary = QLabel()
@@ -203,11 +207,12 @@ class BatchDialog(QDialog):
 
     def _ask_films(self):
         kinds = " ".join(f"*{extension}" for extension in SUPPORTED_VIDEO_FORMATS)
-        paths, _ = QFileDialog.getOpenFileNames(self, "Add films", "", f"Films ({kinds})")
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, tr("Add films"), "", tr("Films ({kinds})", kinds=kinds))
         self.add_films(paths)
 
     def _ask_folder(self):
-        folder = QFileDialog.getExistingDirectory(self, "Add the films of a folder")
+        folder = QFileDialog.getExistingDirectory(self, tr("Add the films of a folder"))
         if folder:
             self.add_films([folder])
 
@@ -228,11 +233,12 @@ class BatchDialog(QDialog):
         """What the open project has: its films, its groups, its words and labels."""
         menu, project = self.lab_menu, self._lab.project
         menu.clear()
-        menu.addAction(f"All films ({len(project.sources)})", self.add_lab_films)
+        menu.addAction(tr("All films ({sources})",
+                          sources=len(project.sources)), self.add_lab_films)
         groups = topics(project, GROUPS)
         ids = {topic.id for topic in groups}
         words = [topic for topic in topics(project, NAMES) if topic.id not in ids]
-        for title, found in (("Groups", groups), ("Words and labels", words)):
+        for title, found in ((tr("Groups"), groups), (tr("Words and labels"), words)):
             if not any(topic.stretches for topic in found):
                 continue
             menu.addSection(title)
@@ -241,7 +247,8 @@ class BatchDialog(QDialog):
                 if count:
                     films = len(topic.sources())
                     menu.addAction(
-                        f"{topic.name}   ({count} in {films} film{'s' * (films != 1)})",
+                        counted(films, "{name}   ({count} in 1 film)",
+                                "{name}   ({count} in {n} films)", name=topic.name, count=count),
                         lambda topic=topic: self.add_topic(topic))
 
     def add_lab_films(self):
@@ -259,7 +266,7 @@ class BatchDialog(QDialog):
                 row = _Row(path or "", (int(stretch.start), int(stretch.end) - 1, label))
                 if not path:
                     row.path = self._lab.project.sources[source].title()
-                    row.error = "The Lab doesn't know where this film is."
+                    row.error = tr("The Lab doesn't know where this film is.")
                 if (row.path, row.own) not in known:
                     rows.append(row)
         self._add(rows)
@@ -312,7 +319,7 @@ class BatchDialog(QDialog):
             start, end, label = row.own
             end = min(end, film.frame_count - 1)
             if start >= end:
-                raise ValueError("This part isn't in the film.")
+                raise ValueError(tr("This part isn't in the film."))
             stretch = Stretch(film, start, end, label)
         else:
             stretch = stretch_of(film, self.part_combo.currentData(), self._marked)
@@ -347,12 +354,14 @@ class BatchDialog(QDialog):
             tip = row.path
             if film is not None:
                 texts[_LENGTH] = clock(film.seconds(film.frame_count)) if film.fps > 0 else (
-                    f"{film.frame_count} fr.")
-                tip += f"\n{film.width} × {film.height}, {film.fps:.3g} frames a second"
+                    counted(film.frame_count, "1 frame", "{n} frames"))
+                tip += tr("\n"
+                          "{width} × {height}, {fps:.3g} frames a second", width=film.width,
+                          height=film.height, fps=film.fps)
             if job is not None:
                 marks = job.recipe["range"]
                 whole = marks["start"] == 0 and marks["end"] == film.frame_count - 1
-                span = "whole" if whole else (
+                span = tr("whole") if whole else (
                     f"{clock(film.seconds(marks['start']))}–"
                     f"{clock(film.seconds(marks['end'] + 1))}" if film.fps > 0 else
                     f"{marks['start']}–{marks['end']}")
@@ -365,7 +374,7 @@ class BatchDialog(QDialog):
             if row.error:
                 texts[_NOTE] = row.error
             elif film is None:
-                texts[_NOTE] = "Being read…"
+                texts[_NOTE] = tr("Being read…")
             for column, text in enumerate(texts):
                 item = QTableWidgetItem(text)
                 item.setToolTip(row.error if column == _NOTE and row.error else tip)
@@ -379,15 +388,17 @@ class BatchDialog(QDialog):
         jobs, waiting = self.jobs(), any(self._is_unread(row) for row in self._rows)
         size = sum(estimates.rough_bytes(job) for job in jobs)
         free = estimates.free_bytes(self._values.get("base") or os.path.expanduser("~"))
-        text = "Add at least one film." if not self._rows else (
-            f"{len(jobs)} volume{'s' * (len(jobs) != 1)}, together about {readable_size(size)}. "
-            f"{readable_size(free)} are free.")
+        text = tr("Add at least one film.") if not self._rows else (
+            counted(len(jobs), "1 volume, about {size}. {free} are free.",
+                    "{n} volumes, together about {size}. {free} are free.",
+                    size=readable_size(size), free=readable_size(free)))
         left_out = sum(bool(row.error) for row in self._rows)
         if left_out:
-            text += f" {left_out} can't be made, see the list."
+            text += tr(" {left_out} can't be made, see the list.", left_out=left_out)
         self.summary.setText(text)
         self.summary.setStyleSheet(f"color: {_BAD};" if size > free else "color: #b0b0b0;")
-        self.accept_btn.setText(f"Make {len(jobs)} Volume{'s' * (len(jobs) != 1)}")
+        self.accept_btn.setText(
+            counted(len(jobs), "Make 1 Volume", "Make {n} Volumes"))
         self.accept_btn.setEnabled(bool(jobs) and not waiting)
 
     def _refresh_buttons(self):

@@ -6,8 +6,10 @@ from PySide6.QtWidgets import (
 
 from export.fill_mesh import HARD_EDGES, SMOOTH_EDGES, estimate_bytes
 from export.fill_scene import build_layout
+from ui.widgets.choice import Choice
+from utils.language import tr
 
-_TEXTURES = [("Original", 0), ("2048 px", 2048), ("1024 px", 1024)]
+_TEXTURES = [(tr("Original"), 0), (tr("2048 px"), 2048), (tr("1024 px"), 1024)]
 
 
 class FillExportDialog(QDialog):
@@ -15,41 +17,41 @@ class FillExportDialog(QDialog):
 
     def __init__(self, paths, layout, opacities, mesh_format, parent=None, show=None):
         super().__init__(parent)
-        self.setWindowTitle("Export this view")
+        self.setWindowTitle(tr("Export this view"))
         self._paths = paths
         self._layout = layout
         self._opacities = opacities
         self._parts = show is not None and show.on
 
         self._planes = QComboBox()
-        self._planes.addItem(f"As shown ({len(layout.frame_indices)})", False)
+        self._planes.addItem(tr("As shown ({frame_indices})",
+                                frame_indices=len(layout.frame_indices)), False)
         if len(paths) > len(layout.frame_indices):
-            self._planes.addItem(f"All frames ({len(paths)})", True)
+            self._planes.addItem(tr("All frames ({paths})", paths=len(paths)), True)
         self._texture = QComboBox()
         for label, size in _TEXTURES:
             self._texture.addItem(label, size)
-        self._edges = QComboBox()
-        self._edges.addItems([SMOOTH_EDGES, HARD_EDGES])
+        self._edges = Choice([SMOOTH_EDGES, HARD_EDGES])
         self._edges.setToolTip(
-            "For cut-outs and for frames of which only some parts are visible.\n"
-            "Smooth: soft edges, but some programs layer the planes in the wrong order.\n"
-            "Hard: crisp edges that look the same in every program.")
+            tr("For cut-outs and for frames of which only some parts are visible.\n"
+               "Smooth: soft edges, but some programs layer the planes in the wrong order.\n"
+               "Hard: crisp edges that look the same in every program."))
         self._format = QComboBox()
-        self._format.addItem("glTF/GLB (one file)", "glb")
-        self._format.addItem("OBJ (with a texture folder)", "obj")
+        self._format.addItem(tr("glTF/GLB (one file)"), "glb")
+        self._format.addItem(tr("OBJ (with a texture folder)"), "obj")
         self._format.setCurrentIndex(1 if "OBJ" in mesh_format else 0)
         self._size = QLabel()
 
         form = QFormLayout()
-        form.addRow("Planes:", self._planes)
-        form.addRow("Textures:", self._texture)
-        form.addRow("Cut-out edges:", self._edges)
-        form.addRow("Format:", self._format)
-        form.addRow("Size:", self._size)
+        form.addRow(tr("Planes:"), self._planes)
+        form.addRow(tr("Textures:"), self._texture)
+        form.addRow(tr("Cut-out edges:"), self._edges)
+        form.addRow(tr("Format:"), self._format)
+        form.addRow(tr("Size:"), self._size)
         note = QLabel(
-            "Keeps the spacing, orientation and opacity on screen. "
-            "Preview quality, background and camera aren't included."
-            + (f" Of each frame only this is written: {show.choice.text.lower()}."
+            tr("Keeps the spacing, orientation and opacity on screen. Preview quality, background "
+               "and camera aren't included.")
+            + (tr(" Of each frame only this is written: {lower}.", lower=show.choice.text.lower())
                if self._parts else ""))
         note.setWordWrap(True)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
@@ -106,5 +108,5 @@ class FillExportDialog(QDialog):
     def _update_size(self):
         size = estimate_bytes(self._paths, self.layout_to_export(), self.max_texture())
         self._size.setText(
-            ("less than " if self._parts else "about ")
+            (tr("less than ") if self._parts else tr("about "))
             + (f"{size / 1e9:.1f} GB" if size >= 1e9 else f"{max(size / 1e6, 0.1):.1f} MB"))

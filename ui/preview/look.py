@@ -13,25 +13,26 @@ from processing.visible_parts import Show
 from ui.preview import camera_math as cm
 from ui.preview.clipping import AXES
 from ui.preview.scan_model import MODES, POLICIES, REPEATS, ScanLook
+from utils.language import tr
 
 CAMERA, COLOURS, VISIBLE, PLANES, CUT, SCAN = (
     "camera", "colours", "visible", "planes", "cut", "scan")
 
 #: What a look can hold.  The first name is that of the file.
 PARTS = {
-    CAMERA: "Camera",
-    COLOURS: "Background, opacity, blend, wireframe, direction of time",
-    VISIBLE: "What stays visible",
-    PLANES: "Number of planes and spacing",
-    CUT: "Cut",
-    SCAN: "Scan",
+    CAMERA: tr("Camera"),
+    COLOURS: tr("Background, opacity, blend, wireframe, direction of time"),
+    VISIBLE: tr("What stays visible"),
+    PLANES: tr("Number of planes and spacing"),
+    CUT: tr("Cut"),
+    SCAN: tr("Scan"),
 }
 #: These say something only about a filled volume
 OF_FILL = (VISIBLE, PLANES)
 
 CLEAR = "clear"
-BLENDS = ("Standard", "Ghost (front)", "Ghost (far)", "Depth fade (front)",
-          "Depth fade (far)", "X-ray (front)", "X-ray (far)")
+BLENDS = ("Standard", "Ghost (front)", "Ghost (far)", "Depth fade (front)", "Depth fade (far)",
+          "X-ray (front)", "X-ray (far)")
 _CUT = ("axis", "position", "flip", "slab", "thickness", "direction")
 
 _AT_HOME = {"view": "home", "parallel": False}
@@ -138,7 +139,7 @@ def clean(look):
     Raises ValueError if nothing can.
     """
     if not isinstance(look, dict):
-        raise ValueError("This isn't a look.")
+        raise ValueError(tr("This isn't a look."))
     good = {}
     for part, readers in _READERS.items():
         values = look.get(part)
@@ -161,7 +162,7 @@ def clean(look):
         except ValueError:
             pass
     if not good:
-        raise ValueError("This look is empty or damaged.")
+        raise ValueError(tr("This look is empty or damaged."))
     return good
 
 

@@ -12,6 +12,7 @@ import numpy as np
 from lab import LabError
 from lab.shots import is_partial
 from lab.units import frame_rate
+from utils.language import tr
 
 METHOD = "shot_statistics/1"
 
@@ -40,7 +41,7 @@ def describe(lengths):
     if not len(lengths):
         return Stats(0, 0.0)
     if lengths.min() <= 0:
-        raise LabError("A shot has a length above zero")
+        raise LabError(tr("A shot has a length above zero"))
     mean, sd, total = lengths.mean(), lengths.std(), lengths.sum()
     q1, median, q3 = np.percentile(lengths, (25, 50, 75))
     return Stats(*(value if isinstance(value, int) else float(value) for value in (
@@ -104,7 +105,7 @@ def difference(first, second):
 def moving_average(values, window):
     """The average of *window* neighbours around each value; fewer at both ends."""
     if window < 1 or window % 2 == 0:
-        raise LabError("The window of a moving average is an odd number")
+        raise LabError(tr("The window of a moving average is an odd number"))
     values = np.asarray(values, np.float64)
     sums = np.concatenate(([0.0], np.cumsum(values)))
     places = np.arange(len(values))
@@ -129,9 +130,10 @@ def trend(places, values, degree=3):
     """The polynomial that comes closest to *values*, as in Cinemetrics' graphs."""
     places, values = np.asarray(places, np.float64), np.asarray(values, np.float64)
     if degree < 1:
-        raise LabError("The degree of a trend is at least 1")
+        raise LabError(tr("The degree of a trend is at least 1"))
     if len(places) <= degree or np.ptp(places) == 0:
-        raise LabError(f"A trend of degree {degree} needs at least {degree + 1} shots")
+        raise LabError(tr("A trend of degree {degree} needs at least {value} shots", degree=degree,
+                          value=degree + 1))
     curve = np.polynomial.Polynomial.fit(places, values, degree)
     around = ((values - values.mean()) ** 2).sum()
     left = ((values - curve(places)) ** 2).sum()
@@ -158,7 +160,7 @@ def equal_parts(shots, number, fps, start, end):
     in each.  So films of any length can be laid over each other.
     """
     if number < 1 or end <= start:
-        raise LabError("There must be at least one part, and a section to divide")
+        raise LabError(tr("There must be at least one part, and a section to divide"))
     fps, result = frame_rate(fps), []
     for index in range(number):
         first = start + Fraction((end - start) * index, number)

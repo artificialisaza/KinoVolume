@@ -14,8 +14,9 @@ import numpy as np
 from lab.features import FEATURES, shrink
 from lab.tables import means
 from lab.units import seconds
-from lab.wording import NOT_KNOWN, number
+from lab.wording import NOT_KNOWN, number, unit_name
 from processing.visible_parts import alike, held_still, in_same_light, landmarks, small
+from utils.language import tr
 
 MIDDLE, FIRST, LAST = "middle", "first", "last"
 AVERAGE, BRIGHTEST, DIFFERENCE = "average", "brightest", "difference"
@@ -38,19 +39,19 @@ class Kind:
 
 
 KINDS = {
-    MIDDLE: Kind("Still: the middle", "The frame in the middle of the section"),
-    FIRST: Kind("Still: the first frame", "The first frame of the section"),
-    LAST: Kind("Still: the last frame", "The last frame of the section"),
-    AVERAGE: Kind("Average", "All frames mixed equally. What stays is sharp, what moves becomes "
-                  "a veil"),
-    BRIGHTEST: Kind("Brightest", "Each place as bright as it ever gets: lamps, flames and white "
-                    "clothes leave trails"),
-    DIFFERENCE: Kind("Difference: first and last", "The last frame minus the first. Black is "
-                     "what is the same in both"),
-    MOVEMENT: Kind("Movement", "How much each place changes from one moment to the next, as "
-                   "colours over a dark still"),
-    MOVEMENT_STEADY: Kind("Movement without the camera", "The same after the camera's own "
-                          "movement was taken out"),
+    MIDDLE: Kind(tr("Still: the middle"), tr("The frame in the middle of the section")),
+    FIRST: Kind(tr("Still: the first frame"), tr("The first frame of the section")),
+    LAST: Kind(tr("Still: the last frame"), tr("The last frame of the section")),
+    AVERAGE: Kind(tr("Average"), tr("All frames mixed equally. What stays is sharp, what moves "
+                                    "becomes a veil")),
+    BRIGHTEST: Kind(tr("Brightest"), tr("Each place as bright as it ever gets: lamps, flames and "
+                                        "white clothes leave trails")),
+    DIFFERENCE: Kind(tr("Difference: first and last"),
+                     tr("The last frame minus the first. Black is what is the same in both")),
+    MOVEMENT: Kind(tr("Movement"), tr("How much each place changes from one moment to the next, as "
+                                      "colours over a dark still")),
+    MOVEMENT_STEADY: Kind(tr("Movement without the camera"), tr("The same after the camera's own "
+                                                            "movement was taken out")),
 }
 
 
@@ -258,9 +259,10 @@ def measures(names):
 
     *names* are the values that are known of at least one film.
     """
-    result = {TIME: ("Order in the film", ""), LENGTH: ("Length", "s"), NAME: ("Word or label", "")}
+    result = {TIME: (tr("Order in the film"), ""), LENGTH: (tr("Length"), "s"),
+              NAME: (tr("Word or label"), "")}
     if "green_red" in names and "blue_yellow" in names:
-        result[HUE] = ("Hue of the average colour", "°")
+        result[HUE] = (tr("Hue of the average colour"), "°")
     result |= {name: (feature.label, feature.unit) for name, feature in FEATURES.items()
                if name in names}
     return result
@@ -308,7 +310,7 @@ def said(value, unit, short=False):
     text = number(value, 3)
     if text == NOT_KNOWN or unit not in ("s", "°", "% of width/s"):
         return text
-    return f"{text} {unit[:1] if short else unit}"
+    return f"{text} {unit[:1] if short else unit_name(unit)}"
 
 
 def percent(share):
@@ -318,4 +320,4 @@ def percent(share):
 
 def shared_end(share):
     """The end of a common scale in words: some pictures can go beyond it."""
-    return f"{percent(share)} or more"
+    return tr("{percent} or more", percent=percent(share))

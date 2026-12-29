@@ -4,20 +4,22 @@ import math
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSlider,
+    QCheckBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSlider,
     QSpinBox, QVBoxLayout,
 )
 
 from ui.preview.camera_controller import SPIN_AXES
 from ui.preview.clipping import AXES
+from ui.widgets.choice import Choice
 from ui.widgets.floating_panel import FloatingPanel
+from utils.language import tr
 
 #: name -> (text, key)
 VIEW_BUTTONS = {
-    "front": ("Front", "1"), "back": ("Back", "2"),
-    "left": ("Left", "3"), "right": ("Right", "4"),
-    "top": ("Top", "5"), "bottom": ("Bottom", "6"),
-    "home": ("Three-quarter", "0"), "fit": ("Fit", "F"),
+    "front": (tr("Front"), "1"), "back": (tr("Back"), "2"),
+    "left": (tr("Left"), "3"), "right": (tr("Right"), "4"),
+    "top": (tr("Top"), "5"), "bottom": (tr("Bottom"), "6"),
+    "home": (tr("Three-quarter"), "0"), "fit": (tr("Fit"), "F"),
 }
 
 
@@ -67,7 +69,7 @@ class ViewPanel(FloatingPanel):
         close = QPushButton("×")
         close.setObjectName("closePanel")
         close.setFixedSize(20, 18)
-        close.setAccessibleName(f"Close {title}")
+        close.setAccessibleName(tr("Close {title}", title=title))
         close.setFocusPolicy(Qt.NoFocus)
         close.clicked.connect(self.closed)
         head.addWidget(close)
@@ -100,7 +102,7 @@ class ViewsPanel(ViewPanel):
     parallel_changed = Signal(bool)
 
     def __init__(self, settings, parent):
-        super().__init__("Views and navigation", "viewsPanel", parent)
+        super().__init__(tr("Views and navigation"), "viewsPanel", parent)
         self._settings = settings
         names = list(VIEW_BUTTONS)
         for pair in zip(names[::2], names[1::2]):
@@ -113,24 +115,24 @@ class ViewsPanel(ViewPanel):
                 button.clicked.connect(lambda _=False, n=name: self.view_chosen.emit(n))
                 buttons.addWidget(button, 1)
             self.wide(buttons)
-        self.parallel = QCheckBox("Parallel view  (P)")
+        self.parallel = QCheckBox(tr("Parallel view  (P)"))
         self.parallel.setToolTip(
-            "Without perspective: equal lengths look equal wherever they are")
+            tr("Without perspective: equal lengths look equal wherever they are"))
         self.parallel.toggled.connect(self.parallel_changed)
         self.wide(self.parallel)
 
         self._speed_note = QLabel()
-        self.speed = _slider(25, 300, round(settings.zoom_speed * 100), "Zoom speed",
-                             "How fast the wheel, pinching and dragging zoom")
+        self.speed = _slider(25, 300, round(settings.zoom_speed * 100), tr("Zoom speed"),
+                             tr("How fast the wheel, pinching and dragging zoom"))
         self.speed.valueChanged.connect(self._on_speed)
         self.speed.sliderReleased.connect(settings.save)
-        self.row("Zoom speed:", self.speed, self._speed_note)
-        self.invert = QCheckBox("Reverse zoom direction")
+        self.row(tr("Zoom speed:"), self.speed, self._speed_note)
+        self.invert = QCheckBox(tr("Reverse zoom direction"))
         self.invert.setChecked(settings.invert_zoom)
         self.invert.toggled.connect(lambda on: self._set("invert_zoom", on))
         self.wide(self.invert)
-        self.scroll = QCheckBox("Two-finger scroll zooms")
-        self.scroll.setToolTip("Off: scrolling with two fingers turns the volume")
+        self.scroll = QCheckBox(tr("Two-finger scroll zooms"))
+        self.scroll.setToolTip(tr("Off: scrolling with two fingers turns the volume"))
         self.scroll.setChecked(settings.scroll_zooms)
         self.scroll.toggled.connect(lambda on: self._set("scroll_zooms", on))
         self.wide(self.scroll)
@@ -158,7 +160,7 @@ class SpinPanel(ViewPanel):
     PRESETS = {"Slow": 6, "Medium": 20, "Fast": 60}
 
     def __init__(self, camera, parent):
-        super().__init__("Spin", "spinPanel", parent)
+        super().__init__(tr("Spin"), "spinPanel", parent)
         self._camera = camera
         self.play = QPushButton()
         self.play.setCheckable(True)
@@ -168,33 +170,32 @@ class SpinPanel(ViewPanel):
         presets.setSpacing(4)
         presets.addWidget(self.play)
         for name, speed in self.PRESETS.items():
-            button = QPushButton(name)
-            button.setToolTip(f"{speed}° per second")
+            button = QPushButton(tr(name))
+            button.setToolTip(tr("{speed}° per second", speed=speed))
             button.setFocusPolicy(Qt.NoFocus)
             button.clicked.connect(lambda _=False, s=speed: self._choose(s))
             presets.addWidget(button)
         self.wide(presets)
 
         self._speed_note = QLabel()
-        self.speed = _slider(-180, 180, round(camera.spin_speed), "Spin speed",
-                             "Degrees per second. Left of the middle turns the other way.")
+        self.speed = _slider(-180, 180, round(camera.spin_speed), tr("Spin speed"),
+                             tr("Degrees per second. Left of the middle turns the other way."))
         self.speed.valueChanged.connect(self._change)
-        self.row("Speed:", self.speed, self._speed_note)
-        self.axis = QComboBox()
-        self.axis.addItems(SPIN_AXES)
+        self.row(tr("Speed:"), self.speed, self._speed_note)
+        self.axis = Choice(SPIN_AXES)
         self.axis.setCurrentText(camera.spin_axis)
-        self.axis.setAccessibleName("Spin axis")
-        self.axis.setToolTip("The line that the volume turns around")
-        self.axis.currentTextChanged.connect(self._change)
-        self.row("Axis:", self.axis)
-        self.swing = QCheckBox("Swing")
-        self.swing.setToolTip("Go back and forth instead of round and round")
+        self.axis.setAccessibleName(tr("Spin axis"))
+        self.axis.setToolTip(tr("The line that the volume turns around"))
+        self.axis.name_changed.connect(self._change)
+        self.row(tr("Axis:"), self.axis)
+        self.swing = QCheckBox(tr("Swing"))
+        self.swing.setToolTip(tr("Go back and forth instead of round and round"))
         self.angle = QSpinBox()
         self.angle.setRange(5, 180)
         self.angle.setValue(30)
         self.angle.setPrefix("±")
         self.angle.setSuffix("°")
-        self.angle.setAccessibleName("Swing angle")
+        self.angle.setAccessibleName(tr("Swing angle"))
         self.swing.toggled.connect(self._change)
         self.angle.valueChanged.connect(self._change)
         at = self.grid.rowCount()
@@ -212,7 +213,7 @@ class SpinPanel(ViewPanel):
 
     def _show_playing(self, playing):
         self.play.setChecked(playing)
-        self.play.setText("Pause" if playing else "Play")
+        self.play.setText(tr("Pause") if playing else tr("Play"))
 
     def _change(self, *_):
         camera = self._camera
@@ -222,10 +223,10 @@ class SpinPanel(ViewPanel):
         self._speed_note.setText(f"{self.speed.value()}°/s")
         seconds = camera.turn_seconds()
         if math.isinf(seconds):
-            text = "Standing still"
+            text = tr("Standing still")
         else:
-            what = "There and back" if camera.swing else "One turn"
-            text = f"{what} in {seconds:.3g} s"
+            what = tr("There and back") if camera.swing else tr("One turn")
+            text = tr("{what} in {seconds:.3g} s", what=what, seconds=seconds)
         self.duration.setText(text)
 
 
@@ -236,36 +237,35 @@ class ClipPanel(ViewPanel):
 
     def __init__(self, clipping, facing, parent):
         """*facing* returns the direction in which the camera looks."""
-        super().__init__("Cut open", "clipPanel", parent)
+        super().__init__(tr("Cut open"), "clipPanel", parent)
         self._clipping, self._facing = clipping, facing
-        self.axis = QComboBox()
-        self.axis.addItems(AXES)
-        self.axis.setAccessibleName("Direction of the cut")
-        self.axis.setToolTip("Free: the cut faces you as the volume stands now")
-        self.axis.currentTextChanged.connect(self._on_axis)
-        self.row("Along:", self.axis)
-        self.face = QPushButton("Face me again")
+        self.axis = Choice(AXES)
+        self.axis.setAccessibleName(tr("Direction of the cut"))
+        self.axis.setToolTip(tr("Free: the cut faces you as the volume stands now"))
+        self.axis.name_changed.connect(self._on_axis)
+        self.row(tr("Along:"), self.axis)
+        self.face = QPushButton(tr("Face me again"))
         self.face.setFocusPolicy(Qt.NoFocus)
         self.face.clicked.connect(self._on_axis)
         self.wide(self.face)
         self._position_note, self._thickness_note = QLabel(), QLabel()
-        self.position = _slider(0, 1000, 500, "Position of the cut")
+        self.position = _slider(0, 1000, 500, tr("Position of the cut"))
         self.position.valueChanged.connect(self._change)
-        self.row("Position:", self.position, self._position_note)
-        self.flip = QCheckBox("Keep the other side")
+        self.row(tr("Position:"), self.position, self._position_note)
+        self.flip = QCheckBox(tr("Keep the other side"))
         self.flip.toggled.connect(self._change)
         self.wide(self.flip)
-        self.slab = QCheckBox("Slab")
-        self.slab.setToolTip("Keep only a slice around the position")
+        self.slab = QCheckBox(tr("Slab"))
+        self.slab.setToolTip(tr("Keep only a slice around the position"))
         self.slab.toggled.connect(self._change)
-        self.thickness = _slider(5, 1000, 100, "Thickness of the slab")
+        self.thickness = _slider(5, 1000, 100, tr("Thickness of the slab"))
         self.thickness.valueChanged.connect(self._change)
         at = self.grid.rowCount()
         self.grid.addWidget(self.slab, at, 0)
         self.grid.addWidget(self.thickness, at, 1)
         self._thickness_note.setFixedWidth(48)
         self.grid.addWidget(self._thickness_note, at, 2)
-        note = QLabel("Exported files stay whole.")
+        note = QLabel(tr("Exported files stay whole."))
         self.wide(note)
         self.refresh()
 

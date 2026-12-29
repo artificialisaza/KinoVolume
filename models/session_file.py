@@ -7,6 +7,7 @@ import time
 from config import APP_VERSION
 from utils import settings
 from utils.find_video import describe_video
+from utils.language import tr
 
 SUFFIX = ".kinovolume"
 _FORMAT = 1
@@ -45,14 +46,15 @@ def read(path):
         with open(path, encoding="utf-8") as file:
             document = json.load(file)
     except OSError as error:
-        raise ValueError(f"The file can't be read: {error.strerror}.") from error
+        raise ValueError(tr("The file can't be read: {strerror}.",
+                            strerror=error.strerror)) from error
     except ValueError as error:
-        raise ValueError("This isn't a session of KinoVolume, or it is damaged.") from error
+        raise ValueError(tr("This isn't a session of KinoVolume, or it is damaged.")) from error
     number = document.get("kinovolume_session") if isinstance(document, dict) else None
     if not isinstance(number, int):
-        raise ValueError("This isn't a session of KinoVolume.")
+        raise ValueError(tr("This isn't a session of KinoVolume."))
     if number > _FORMAT:
-        raise ValueError("This session was saved by a newer version of KinoVolume.")
+        raise ValueError(tr("This session was saved by a newer version of KinoVolume."))
     folder = os.path.dirname(os.path.abspath(path))
     film, lab = _entry(document.get("film")), _entry(document.get("lab"))
     results, session = document.get("results"), document.get("session")

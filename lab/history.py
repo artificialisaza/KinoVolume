@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from lab import LabError
 from lab.model import COLLECTIONS, SourceRef, Track
+from utils.language import tr
 
 LIMIT = 500                             # steps kept
 _PROJECT_FIELDS = ("title", "researcher", "analysis_settings")
@@ -82,15 +83,16 @@ class History:
 
     # -- changes ----------------------------------------------------------------
 
-    def add(self, *items, text="Add"):
+    def add(self, *items, text=tr("Add")):
         """Put new items in, in an order in which each can refer to earlier ones."""
         with self.group(text):
             for item in items:
                 if self.project.find(item.id) is not None:
-                    raise LabError(f"{item.title or 'This entry'} is already in the project")
+                    raise LabError(tr("{value} is already in the project",
+                                      value=item.title or tr('This entry')))
                 self._do(Edit(None, item))
 
-    def change(self, item_id, text="Change", join=None, **values):
+    def change(self, item_id, text=tr("Change"), join=None, **values):
         """Give an item other values and return the new one.
 
         Changes with the same *join* directly after each other, such as those of an
@@ -113,7 +115,7 @@ class History:
         self.project.collection(item)[item_id] = item.changed(modified=item.modified, **values)
         self._tell()
 
-    def delete(self, *item_ids, text="Delete"):
+    def delete(self, *item_ids, text=tr("Delete")):
         """Take items out, with everything that can't be without them.
 
         A film takes its data along and a track its sections.  A section whose
@@ -150,10 +152,10 @@ class History:
                 going.update(item.categories)
         return going
 
-    def set_project(self, name, value, text="Change"):
+    def set_project(self, name, value, text=tr("Change")):
         """Change the title, the researcher or the settings of the analysis."""
         if name not in _PROJECT_FIELDS:
-            raise LabError(f"“{name}” can't be changed")
+            raise LabError(tr("“{name}” can't be changed", name=name))
         before = getattr(self.project, name)
         if before != value:
             with self.group(text):
@@ -169,7 +171,7 @@ class History:
     def _item(self, item_id):
         item = self.project.find(item_id)
         if item is None:
-            raise LabError("This entry isn't in the project any more")
+            raise LabError(tr("This entry isn't in the project any more"))
         return item
 
     def _do(self, edit):

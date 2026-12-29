@@ -27,6 +27,7 @@ from ui.lab.on_volume import WordTarget, word_in
 from ui.lab.picture_files import Part
 from ui.lab.picture_loader import PictureLoader, Wanted
 from ui.lab.pictures_dialog import PicturesDialog
+from utils.language import tr
 
 ONE_SCALE, OWN_SCALE = "one", "own"
 SIZES = 110, 640                # of a cell, for the slider
@@ -36,9 +37,9 @@ _WORDS = 34                     # pixels for the two lines under a picture
 _LOADED = 320, 640, 1280        # widths that are made; the next larger one is shown
 _AHEAD = 1.0                    # screens below the visible part that are made too
 _EMPTY = {
-    MARKED: "Mark a stretch with I and O to see its picture",
-    CHOSEN: "Choose shots or sections to see their pictures",
-    FILMS: "Choose at least one film above", SHOTS: "No shots in the films chosen above"}
+    MARKED: tr("Mark a stretch with I and O to see its picture"),
+    CHOSEN: tr("Choose shots or sections to see their pictures"),
+    FILMS: tr("Choose at least one film above"), SHOTS: tr("No shots in the films chosen above")}
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,7 @@ class PicturesCanvas(WordTarget, QWidget):
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.setAccessibleName("Pictures of the sections")
+        self.setAccessibleName(tr("Pictures of the sections"))
         loader.changed.connect(self._on_made)
         for signal in (session.changed, session.replaced, session.films_changed):
             signal.connect(self.renew)
@@ -184,7 +185,8 @@ class PicturesCanvas(WordTarget, QWidget):
             category = project.categories.get(getattr(item, "category", ""))
             label = item.label if item is not None else ""
             word = label or (category.name if category else "")
-            own = [f"Shot {numbers[item.id]}"] if isinstance(item, Shot) and item.id in numbers \
+            own = [tr("Shot {numbers}",
+                      numbers=numbers[item.id])] if isinstance(item, Shot) and item.id in numbers \
                 else [category.name] if category else []
             film = os.path.splitext(source.title)[0] if source.title == source.name \
                 else source.title
@@ -430,8 +432,9 @@ class PicturesCanvas(WordTarget, QWidget):
         cell = self.cells[index]
         project, span = self.session.project, cell.section.span
         fps = project.sources[span[0]].fps
-        lines = [cell.name, f"{clock(span[1], fps)} to {clock(span[2], fps)}, frames {span[1]} "
-                            f"to {span[2] - 1}"]
+        lines = [cell.name, tr("{clock} to {clock2}, frames {span} to {value}",
+                               clock=clock(span[1], fps), clock2=clock(span[2], fps), span=span[1],
+                               value=span[2] - 1)]
         lines += [text for _, text in cell.colors]
         series = self.session.series()
         for measure, (title, unit) in pictures.measures(self.known()).items():
@@ -480,7 +483,7 @@ class PicturesCanvas(WordTarget, QWidget):
         if not self.cells:
             painter.setPen(style.DIM)
             painter.drawText(seen, Qt.AlignCenter | Qt.TextWordWrap,
-                             _EMPTY.get(self.key, "There are no sections here"))
+                             _EMPTY.get(self.key, tr("There are no sections here")))
             painter.end()
             self._places = {}
             self.loader.want([])
@@ -508,7 +511,7 @@ class PicturesCanvas(WordTarget, QWidget):
         if made is not None:
             if made.heat is not None and top is None:
                 top = pictures.scale_end([made.strongest()])
-                own = f"to {pictures.percent(top)}"
+                own = tr("to {percent}", percent=pictures.percent(top))
             image = self._image(place, made, top)
             factor = min(frame.width() / image.width(), frame.height() / image.height())
             wide, high = image.width() * factor, image.height() * factor
@@ -517,8 +520,8 @@ class PicturesCanvas(WordTarget, QWidget):
         else:
             painter.setPen(style.DIM)
             painter.setFont(style.small(11))
-            painter.drawText(frame, Qt.AlignCenter, "Film not found" if place is None else
-                             "Can't be read" if tried else "…")
+            painter.drawText(frame, Qt.AlignCenter, tr("Film not found") if place is None else
+                             tr("Can't be read") if tried else "…")
         self._draw_colors(painter, frame, cell)
         self._draw_words(painter, box, cell, own)
         ghost = self.ghost and self.ghost[1] == cell.section.span
@@ -594,9 +597,9 @@ class ScaleBar(QWidget):
         super().__init__()
         self._canvas = canvas
         self.setFixedSize(230, 20)
-        self.setAccessibleName("Scale of movement")
-        self.setToolTip("How much a place changes in a twelfth of a second on average, in "
-                        "percent of the way from black to white")
+        self.setAccessibleName(tr("Scale of movement"))
+        self.setToolTip(tr("How much a place changes in a twelfth of a second on average, in "
+                           "percent of the way from black to white"))
 
     def paintEvent(self, _event):
         painter = QPainter(self)
@@ -628,22 +631,22 @@ class PicturesView(QWidget):
         self.canvas.takes = self.films.takes
         self.films.changed.connect(self.canvas.renew)
         self.what = QComboBox()
-        self.what.setAccessibleName("Sections to show")
+        self.what.setAccessibleName(tr("Sections to show"))
         self.what.setMinimumWidth(150)
         self.what.activated.connect(lambda _: self.canvas.show_key(self.what.currentData()))
         self.kind = QComboBox()
-        self.kind.setAccessibleName("Kind of picture")
+        self.kind.setAccessibleName(tr("Kind of picture"))
         for name, kind in pictures.KINDS.items():
             self.kind.addItem(kind.title, name)
             self.kind.setItemData(self.kind.count() - 1, kind.about, Qt.ToolTipRole)
         self.kind.currentIndexChanged.connect(lambda _: self._on_kind())
         self.explain = QToolButton()
         self.explain.setText("?")
-        self.explain.setToolTip("How this picture is made, and when it misleads")
+        self.explain.setToolTip(tr("How this picture is made, and when it misleads"))
         self.explain.clicked.connect(lambda: self.method_wanted.emit(
             self.canvas.kind if self.canvas.kind not in pictures.STILLS else "stills"))
         self.sort = QComboBox()
-        self.sort.setAccessibleName("Sort by")
+        self.sort.setAccessibleName(tr("Sort by"))
         self.sort.setMinimumWidth(150)
         self.sort.activated.connect(lambda _: self._on_sort())
         self.falling = QToolButton()
@@ -653,30 +656,30 @@ class PicturesView(QWidget):
         self.size.setRange(*SIZES)
         self.size.setValue(_SIZE)
         self.size.setFixedWidth(110)
-        self.size.setAccessibleName("Size of the pictures")
-        self.size.setToolTip("Size of the pictures")
+        self.size.setAccessibleName(tr("Size of the pictures"))
+        self.size.setToolTip(tr("Size of the pictures"))
         self.size.valueChanged.connect(self.canvas.set_size)
         self.scale = QComboBox()
-        self.scale.setAccessibleName("Colours of movement")
-        self.scale.addItem("One scale", ONE_SCALE)
-        self.scale.addItem("Each its own", OWN_SCALE)
+        self.scale.setAccessibleName(tr("Colours of movement"))
+        self.scale.addItem(tr("One scale"), ONE_SCALE)
+        self.scale.addItem(tr("Each its own"), OWN_SCALE)
         self.scale.setToolTip(
-            "One scale: a colour means the same in all pictures.\n"
-            "Each its own: also a quiet section uses all colours; its end is under the picture")
+            tr("One scale: a colour means the same in all pictures.\n"
+               "Each its own: also a quiet section uses all colours; its end is under the picture"))
         self.scale.currentIndexChanged.connect(lambda _: self._on_kind())
         self.bar = ScaleBar(self.canvas)
         self.loader.changed.connect(self.bar.update)
         self.count = QLabel()
         self.count.setFont(style.digits(11))
         self.save = QToolButton()
-        self.save.setText("Save…")
-        self.save.setToolTip("Save these pictures on one sheet, or each as a file")
+        self.save.setText(tr("Save…"))
+        self.save.setToolTip(tr("Save these pictures on one sheet, or each as a file"))
         self.save.clicked.connect(lambda: self.save_wanted.emit())
         above, below = QHBoxLayout(), QHBoxLayout()
         for bar, widgets in (
-                (above, (QLabel("Show"), self.what, self.films, QLabel("as"), self.kind,
+                (above, (QLabel(tr("Show")), self.what, self.films, QLabel(tr("as")), self.kind,
                          self.explain)),
-                (below, (QLabel("Sort by"), self.sort, self.falling, self.scale, self.bar))):
+                (below, (QLabel(tr("Sort by")), self.sort, self.falling, self.scale, self.bar))):
             bar.setContentsMargins(8, 4, 8, 4)
             bar.setSpacing(6)
             for widget in widgets:
@@ -740,15 +743,16 @@ class PicturesView(QWidget):
     def _on_sort(self):
         falling = self.falling.isChecked()
         self.falling.setText("↓" if falling else "↑")
-        self.falling.setToolTip("The largest first" if falling else "The smallest first")
+        self.falling.setToolTip(tr("The largest first") if falling else tr("The smallest first"))
         self.canvas.sort_by(self.sort.currentData() or pictures.TIME, falling)
 
     def _show_count(self):
         chosen = {cell.section.item for cell in self.canvas.cells if cell.section.item} \
             & set(self.session.selection)
-        text = f"{len(self.canvas.cells)} pictures" if len(self.canvas.cells) != 1 \
-            else "1 picture"
-        self.count.setText(f"{len(chosen)} chosen of {text}" if chosen else text)
+        text = tr("{cells} pictures", cells=len(self.canvas.cells)) if len(self.canvas.cells) != 1 \
+            else tr("1 picture")
+        self.count.setText(tr("{chosen} chosen of {words}", chosen=len(chosen),
+                              words=text) if chosen else text)
 
     def show_key(self, key):
         """Look at a group, a word or the films.  The id of a film: only its shots."""
@@ -771,8 +775,9 @@ class PicturesView(QWidget):
         if self.canvas.measure != pictures.TIME:
             unit = pictures.measures(pictures.FEATURES)[self.canvas.measure][1]
             unit = f" ({unit})" if unit and self.canvas.measure != pictures.LENGTH else ""
-            note += f". Sorted by: {self.sort.currentText().lower()}{unit}, " \
-                    f"{'the largest' if self.canvas.falling else 'the smallest'} first"
+            note += tr(". Sorted by: {lower}{unit}, {value} first",
+                       lower=self.sort.currentText().lower(), unit=unit,
+                       value=tr('the largest') if self.canvas.falling else tr('the smallest'))
         films = list(dict.fromkeys(part.film for part in parts))
         title = f"{films[0]}: {sections[0].lower()}{sections[1:]}" if len(films) == 1 \
             else sections

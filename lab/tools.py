@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from lab import LabError
 from lab import measure
 from lab.model import Annotation, Measurement, Shot
+from utils.language import tr
 
 #: view -> its directions, across and down
 VIEWS = {"frame": ("x", "y"), "side": ("t", "y"), "top": ("t", "x"), "timeline": ("t", None)}
@@ -29,24 +30,24 @@ class Tool:
 
 
 TOOLS = {tool.name: tool for tool in (
-    Tool("select", "Select", "V", tuple(VIEWS), 1,
-         "Click to move the crosshair or choose something; drag what is chosen to change it"),
-    Tool("time_span", "Time span", "T", ("side", "top", "timeline"), 2,
-         "Drag over a stretch of time", "time_span"),
-    Tool("point", "Point", "P", ("frame", "side", "top"), 1,
-         "Click to read the colour at a point (average of 3 × 3 pixels)", "point"),
-    Tool("line", "Line", "L", ("frame",), 2,
-         "Drag in the picture: length and direction. Shift: level, upright or 45°", "line"),
-    Tool("angle", "Angle", "A", ("frame",), 3,
-         "Three points in the picture; the second is the corner", "angle"),
-    Tool("region", "Region", "R", ("frame",), 2,
-         "Drag a rectangle: brightness, contrast and colour. Shift: a square", "region"),
-    Tool("motion_slope", "Motion slope", "S", ("side", "top"), 2,
-         "Drag along a moving edge in a slice. This is speed in the picture, not in the "
-         "world: that also depends on the distance and on the camera", "motion_slope"),
-    Tool("box", "Box", "B", ("frame", "side", "top"), 2,
-         "Drag a region: it is measured in every frame of the marked time, or of the shot. "
-         "In a slice, drag its time and extent", "box"),
+    Tool("select", tr("Select"), "V", tuple(VIEWS), 1,
+         tr("Click to move the crosshair or choose something; drag what is chosen to change it")),
+    Tool("time_span", tr("Time span"), "T", ("side", "top", "timeline"), 2,
+         tr("Drag over a stretch of time"), "time_span"),
+    Tool("point", tr("Point"), "P", ("frame", "side", "top"), 1,
+         tr("Click to read the colour at a point (average of 3 × 3 pixels)"), "point"),
+    Tool("line", tr("Line"), "L", ("frame",), 2,
+         tr("Drag in the picture: length and direction. Shift: level, upright or 45°"), "line"),
+    Tool("angle", tr("Angle"), "A", ("frame",), 3,
+         tr("Three points in the picture; the second is the corner"), "angle"),
+    Tool("region", tr("Region"), "R", ("frame",), 2,
+         tr("Drag a rectangle: brightness, contrast and colour. Shift: a square"), "region"),
+    Tool("motion_slope", tr("Motion slope"), "S", ("side", "top"), 2,
+         tr("Drag along a moving edge in a slice. This is speed in the picture, not in the "
+            "world: that also depends on the distance and on the camera"), "motion_slope"),
+    Tool("box", tr("Box"), "B", ("frame", "side", "top"), 2,
+         tr("Drag a region: it is measured in every frame of the marked time, or of the shot. "
+            "In a slice, drag its time and extent"), "box"),
 )}
 
 
@@ -95,7 +96,7 @@ def geometry(tool, view, points, place):
     *points* are positions, not rounded.
     """
     if view not in tool.views:
-        raise LabError(f"{tool.title} doesn't work in this view")
+        raise LabError(tr("{title} doesn't work in this view", title=tool.title))
     width, height = place.size
     if tool.name == "time_span":
         start, end = _stretch(points, place.frame_count)
@@ -138,7 +139,7 @@ def geometry(tool, view, points, place):
                     "height": high - low}
         return {"start": start, "end": end, "x": low, "y": 0, "width": high - low,
                 "height": height}
-    raise LabError(f"{tool.title} makes no measurement")
+    raise LabError(tr("{title} makes no measurement", title=tool.title))
 
 
 def _edges(places, extent):
@@ -185,12 +186,12 @@ def value_of(kind, shape, source, picture=None):
     if kind == "count":
         return measure.rate(shape["count"], shape["start"], shape["end"], source.fps)
     if picture is None:
-        raise LabError("The frame can't be read, so nothing can be measured")
+        raise LabError(tr("The frame can't be read, so nothing can be measured"))
     if kind == "point":
         return measure.point(picture, shape["x"], shape["y"])
     if kind == "region":
         return measure.region(picture, shape["x"], shape["y"], shape["width"], shape["height"])
-    raise LabError(f"“{kind}” is measured through time")
+    raise LabError(tr("“{kind}” is measured through time", kind=kind))
 
 
 # -- showing and changing what is there -----------------------------------------------

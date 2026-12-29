@@ -9,18 +9,18 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QDialog, QLineEdit, QSplitter, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from utils.language import language, tr
 from utils.paths import resource_path
 
-LANGUAGE = "en"
 _BLOCK = Qt.UserRole
 _LINK = "#f0a0a0"
 _LEVELS = 3                     # headings that the contents have
 
 
-def folder(language=LANGUAGE):
+def folder(code=None):
     """Where the guides are; English where a language has none."""
     here = resource_path("guide")
-    found = os.path.join(here, language)
+    found = os.path.join(here, code or language())
     return found if os.path.isdir(found) else os.path.join(here, "en")
 
 
@@ -62,23 +62,23 @@ class GuideWindow(QDialog):
 
     show_wanted = Signal(str)           # "films": a “Show me” link was clicked
 
-    def __init__(self, parent=None, name="lab", language=LANGUAGE):
+    def __init__(self, parent=None, name="lab", code=None):
         super().__init__(parent)
-        self.setWindowTitle("Guide")
+        self.setWindowTitle(tr("Guide"))
         self.resize(1000, 720)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Find a word")
-        self.search.setAccessibleName("Find in the guide")
+        self.search.setPlaceholderText(tr("Find a word"))
+        self.search.setAccessibleName(tr("Find in the guide"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         self.search.returnPressed.connect(self._next)
         self.contents = QTreeWidget()
         self.contents.setHeaderHidden(True)
-        self.contents.setAccessibleName("Contents")
+        self.contents.setAccessibleName(tr("Contents"))
         self.contents.itemClicked.connect(lambda entry, _: self._go(entry))
         self.contents.currentItemChanged.connect(lambda entry, _: self._go(entry))
         self.text = _Text()
-        self.text.setAccessibleName("Guide")
+        self.text.setAccessibleName(tr("Guide"))
         self.text.anchorClicked.connect(self._on_link)
         left = QWidget()
         column = QVBoxLayout(left)
@@ -93,7 +93,7 @@ class GuideWindow(QDialog):
         across.setSizes([320, 680])
         layout = QVBoxLayout(self)
         layout.addWidget(across)
-        self._language = language
+        self._language = code
         self.name = ""
         self._width = 0
         self.open_guide(name)

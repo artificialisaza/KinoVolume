@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 from ui.widgets.frame_spin_box import FrameSpinBox
 from ui.widgets.range_slider import RangeSlider
 from ui.widgets.transport_bar import TransportBar
+from utils.language import tr
 
 NOTE_MS = 5000  # how long an explanation stays on screen
 
@@ -81,14 +82,14 @@ class FrameScrubber(QWidget):
         info_row.addWidget(self.note_label, 1)
 
         # Initial frame
-        start_label = QLabel("Start:")
-        start_label.setToolTip("First frame to include in generation")
+        start_label = QLabel(tr("Start:"))
+        start_label.setToolTip(tr("First frame to include in generation"))
         info_row.addWidget(start_label)
         self.initial_spin = FrameSpinBox()
         self.initial_spin.setFixedWidth(100)
         self.initial_spin.setToolTip(
-            "First frame to include in generation.\n"
-            "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF."
+            tr("First frame to include in generation.\n"
+               "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF.")
         )
         # valueChanged covers the arrow buttons, which don't "finish" an edit
         self.initial_spin.valueChanged.connect(
@@ -100,14 +101,14 @@ class FrameScrubber(QWidget):
         info_row.addWidget(self.initial_spin)
 
         # Last frame
-        end_label = QLabel("End:")
-        end_label.setToolTip("Last frame to include in generation")
+        end_label = QLabel(tr("End:"))
+        end_label.setToolTip(tr("Last frame to include in generation"))
         info_row.addWidget(end_label)
         self.last_spin = FrameSpinBox()
         self.last_spin.setFixedWidth(100)
         self.last_spin.setToolTip(
-            "Last frame to include in generation.\n"
-            "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF."
+            tr("Last frame to include in generation.\n"
+               "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF.")
         )
         # valueChanged covers the arrow buttons, which don't "finish" an edit
         self.last_spin.valueChanged.connect(
@@ -119,11 +120,11 @@ class FrameScrubber(QWidget):
         info_row.addWidget(self.last_spin)
 
         # Sampling rate
-        skip_label = QLabel("Skip:")
+        skip_label = QLabel(tr("Skip:"))
         skip_label.setToolTip(
-            "Process every Nth frame. 1 = all frames, "
-            "2 = every other frame, 10 = every 10th frame.\n"
-            "Higher values reduce processing time and memory usage."
+            tr("Process every Nth frame. 1 = all frames, 2 = every other frame, 10 = every 10th "
+               "frame.\n"
+               "Higher values reduce processing time and memory usage.")
         )
         info_row.addWidget(skip_label)
         self.sampling_spin = QSpinBox()
@@ -131,9 +132,9 @@ class FrameScrubber(QWidget):
         self.sampling_spin.setValue(1)
         self.sampling_spin.setFixedWidth(80)
         self.sampling_spin.setToolTip(
-            "Process every Nth frame. 1 = all frames, "
-            "2 = every other frame, 10 = every 10th frame.\n"
-            "Higher values reduce processing time and memory usage."
+            tr("Process every Nth frame. 1 = all frames, 2 = every other frame, 10 = every 10th "
+               "frame.\n"
+               "Higher values reduce processing time and memory usage.")
         )
         self.sampling_spin.valueChanged.connect(
             lambda v: self.sampling_changed.emit(v)
@@ -218,7 +219,7 @@ class FrameScrubber(QWidget):
 
         note = ""
         if spin.take_overflow():
-            note = f"Last frame is {last_frame}"
+            note = tr("Last frame is {last_frame}", last_frame=last_frame)
         # Start must stay before End: move the mark that wasn't edited, or the
         # edited one if the other has no room.
         if start >= end and last_frame > 0:
@@ -228,7 +229,7 @@ class FrameScrubber(QWidget):
             else:
                 end = max(end, 1)
                 start = end - 1
-            note = note or "Start must be before End"
+            note = note or tr("Start must be before End")
         if note:
             self.show_note(note)
 
@@ -251,14 +252,15 @@ class FrameScrubber(QWidget):
         self.slider.set_playhead(frame)
         frame = self.playhead()
         self.transport.readout.setText(
-            f"Frame {frame} / {max(0, self._frame_count - 1)}    {timecode(frame, self._fps)}")
+            tr("Frame {frame} / {max}    {timecode}", frame=frame,
+               max=max(0, self._frame_count - 1), timecode=timecode(frame, self._fps)))
 
     def mark_in(self):
         """Put In at the playhead.  Out moves to the end if it's in the way."""
         frame, last = self.playhead(), self.slider.high()
         if frame >= last:
             last = max(0, self._frame_count - 1)
-            self.show_note("Out moved to the last frame")
+            self.show_note(tr("Out moved to the last frame"))
         self._set_range(frame, last)
 
     def mark_out(self):
@@ -266,7 +268,7 @@ class FrameScrubber(QWidget):
         first, frame = self.slider.low(), self.playhead()
         if frame <= first:
             first = 0
-            self.show_note("In moved to the first frame")
+            self.show_note(tr("In moved to the first frame"))
         self._set_range(first, frame)
 
     def set_cut_markers(self, markers):

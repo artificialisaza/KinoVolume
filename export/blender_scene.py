@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image
 
 from processing.visible_parts import Strengths, cut_out
+from utils.language import tr
 from utils.paths import resource_path
 
 SCRIPT = "open_in_blender.py"
@@ -333,57 +334,60 @@ def _write_film(folder, scene, read_film, progress):
             continue
         picture = read_film(frame)
         if picture is None:
-            raise BlenderError(f"Frame {frame} of the film can't be read")
+            raise BlenderError(tr("Frame {frame} of the film can't be read", frame=frame))
         options = {"compress_level": 1} if scene.film_alpha else {"quality": 95, "subsampling": 0}
         Image.fromarray(picture).save(path, **options)
         known[frame] = path
 
 
-_ABOUT = """\
-{name}
-{line}
-A volume made with KinoVolume, as a scene for Blender: {frames} frames at {fps} per second.
+_ABOUT = tr("{name}\n"
+            "{line}\n"
+            "A volume made with KinoVolume, as a scene for Blender: {frames} frames at {fps} per "
+            "second.\n\n"
+            "{opening}\n"
+            "In the scene\n"
+            '- "Camera" makes the move that you rendered or saw in KinoVolume, with one key for '
+            "each frame.\n"
+            '- "Volume" (the small cross in the middle) moves, turns and scales everything at '
+            "once.\n"
+            "- The pictures shine by themselves, as in KinoVolume, so they need no lamps. To "
+            'light them\n  with lamps, open the node group "KinoVolume" of any picture and set '
+            '"Lamps" to 1.\n'
+            "{extra}\n"
+            "Good to know\n"
+            "- Where see-through pictures lie over one another, Blender mixes light and "
+            "KinoVolume mixes\n  the colours of the screen, so those places are a little "
+            "brighter here.\n"
+            "{notes}- Lines, frame numbers, titles and fades aren't part of the scene.\n")
 
-{opening}
-In the scene
-- "Camera" makes the move that you rendered or saw in KinoVolume, with one key for each frame.
-- "Volume" (the small cross in the middle) moves, turns and scales everything at once.
-- The pictures shine by themselves, as in KinoVolume, so they need no lamps. To light them
-  with lamps, open the node group "KinoVolume" of any picture and set "Lamps" to 1.
-{extra}
-Good to know
-- Where see-through pictures lie over one another, Blender mixes light and KinoVolume mixes
-  the colours of the screen, so those places are a little brighter here.
-{notes}- Lines, frame numbers, titles and fades aren't part of the scene.
-"""
-
-_BUILT = "Open \"{name}.blend\" with a double click, then press the space bar to see it move.\n"
-_BY_HAND = """\
-KinoVolume didn't find Blender on this computer, or Blender couldn't make the file. To make it:
-1. Install Blender from https://www.blender.org/download/ and open it.
-2. Click "Scripting" at the top, then "Open", and choose {script} in this folder.
-3. Click the triangle ("Run"). It takes some seconds.
-4. Save the file with File > Save As. Keep this folder: the pictures are in it.
-"""
+_BUILT = tr("Open \"{name}.blend\" with a double click, then press the space bar to see it move.\n")
+_BY_HAND = tr("KinoVolume didn't find Blender on this computer, or Blender couldn't make the "
+              "file. To make it:\n"
+              "1. Install Blender from https://www.blender.org/download/ and open it.\n"
+              '2. Click "Scripting" at the top, then "Open", and choose {script} in this '
+              "folder.\n"
+              '3. Click the triangle ("Run"). It takes some seconds.\n'
+              "4. Save the file with File > Save As. Keep this folder: the pictures are in it.\n")
 
 
 def _write_readme(folder, scene, data, built):
     extra = notes = ""
     if data["mix"] == "scattered" and (data["parts"] or any(
             _is_clear(moment.opacities) for moment in scene.moments)):
-        notes += ("- See-through pictures have a little grain. More samples (Render Properties > "
-                  "Sampling)\n  or the engine Cycles make it finer.\n")
+        notes += (tr("- See-through pictures have a little grain. More samples (Render "
+                     "Properties > Sampling)\n  or the engine Cycles make it finer.\n"))
     if scene.own_order:
-        notes += ("- The view used a Blend other than Standard. Blender always puts near pictures "
-                  "over far\n  ones, so the scene looks different where they are see-through.\n")
+        notes += (tr("- The view used a Blend other than Standard. Blender always puts near "
+                     "pictures over far\n  ones, so the scene looks different where they are "
+                     "see-through.\n"))
     if data["parts"]:
-        extra += ("- Only some parts of the frames are visible. \"Least strength\" in the same "
-                  "node group\n  decides how many.\n")
+        extra += (tr("- Only some parts of the frames are visible. \"Least strength\" in the same "
+                     "node group\n  decides how many.\n"))
     if scene.moments[0].film is not None:
-        extra += (f"- The travelling frame reads its pictures from the folder \"{TRAVELLING}\", "
-                  "which has to\n  stay beside the file.\n")
+        extra += (tr('- The travelling frame reads its pictures from the folder "{travelling}", '
+                     "which has to\n  stay beside the file.\n", travelling=TRAVELLING))
     if data["cuts"]:
-        extra += "- The volume is cut open by the same node group; look for \"Cut\".\n"
+        extra += tr("- The volume is cut open by the same node group; look for \"Cut\".\n")
     opening = (_BUILT if built else _BY_HAND).format(name=scene.name, script=SCRIPT)
     with open(os.path.join(folder, README), "w", encoding="utf-8") as file:
         file.write(_ABOUT.format(name=scene.name, line="=" * len(scene.name), opening=opening,
@@ -441,7 +445,7 @@ def build(folder, scene, blender, stopped=lambda: False, patience=_PATIENCE):
                     break
                 time.sleep(0.05)
         if process.returncode or not os.path.isfile(target):
-            raise BlenderError(_last_lines(log_path) or "Blender ended without a file")
+            raise BlenderError(_last_lines(log_path) or tr("Blender ended without a file"))
     except OSError as error:
         raise BlenderError(str(error)) from error
     finally:

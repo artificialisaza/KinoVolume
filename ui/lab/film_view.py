@@ -22,6 +22,7 @@ from lab.wording import short
 from lab.units import seconds
 from ui.lab import style
 from ui.lab.volume_drawing import EVERYTHING
+from utils.language import tr
 
 _REACH = 7                  # pixels from which something can be taken
 _DRAG = 4                   # pixels after which a press is a drag
@@ -252,10 +253,12 @@ class FilmView(QWidget):
         if event.button() != Qt.LeftButton or self.session.source is None:
             return
         if self.tool() is not self.tools.current:
-            names = {"frame": "the picture", "side": "the side slice", "top": "the top slice",
-                     "timeline": "the timeline"}
-            views = " or ".join(names[name] for name in self.tools.current.views)
-            self.session.message.emit(f"{self.tools.current.title} works in {views}")
+            names = {"frame": tr("the picture"), "side": tr("the side slice"),
+                     "top": tr("the top slice"),
+                     "timeline": tr("the timeline")}
+            views = tr(" or ").join(names[name] for name in self.tools.current.views)
+            self.session.message.emit(tr("{title} works in {views}", title=self.tools.current.title,
+                                         views=views))
         self._pressed = event.position()
         if self.tool().name == "select":
             self._press_select(event)
@@ -269,7 +272,7 @@ class FilmView(QWidget):
             item, name = found
             if item.id not in self.session.selection:
                 self.session.select(item.id)
-            self._drag = ("handle", item.id, name, f"drag {next(_drags)}", item, None)
+            self._drag = ("handle", item.id, name, tr("drag {next}", next=next(_drags)), item, None)
             return
         item = self.item_at(event.position())
         chosen = self.session.selection
@@ -279,7 +282,7 @@ class FilmView(QWidget):
                                 *(() if item.id in chosen else (item.id,)))
             return
         if item is not None and item.id in chosen and not isinstance(item, Shot):
-            self._drag = ("move", item.id, "", f"drag {next(_drags)}", item,
+            self._drag = ("move", item.id, "", tr("drag {next}", next=next(_drags)), item,
                           self.to_film(event.position()))
             return
         if item is not None:
@@ -434,7 +437,7 @@ class FilmView(QWidget):
         shape = item.geometry
         if needs(item.kind) == "pictures":
             return (f"{seconds(item.end - item.start, source.fps):.2f} s",
-                    f"{shape['width']} × {shape['height']} px")
+                    tr("{shape} × {shape2} px", shape=shape['width'], shape2=shape['height']))
         shown = self.session.shown
         picture = (shown[2] if shown and shown[:2] == (source.id, item.start) else None)
         try:
@@ -500,7 +503,7 @@ class FilmView(QWidget):
             painter.setPen(QPen(style.TEXT, 1, Qt.DotLine))
             area = self.shown_area()
             painter.drawLine(QPointF(x, area.top()), QPointF(x, area.bottom()))
-            words = (*words, f"snapped to frame {self._hint}")
+            words = (*words, tr("snapped to frame {hint}", hint=self._hint))
         if words and self._pointer is not None:
             style.draw_note(painter, self._pointer, words, QRectF(self.rect()))
 

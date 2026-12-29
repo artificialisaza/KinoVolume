@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidg
 
 from lab import LabError
 from lab.units import clock, parse_time, seconds
+from utils.language import tr
 
 
 class StretchBar(QWidget):
@@ -16,19 +17,23 @@ class StretchBar(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(6, 3, 6, 3)
         row.setSpacing(3)
-        self.whole = self._button("Whole film", "Show the whole film, and again the part you "
-                                                "were in (W)", self._on_whole)
+        self.whole = self._button(
+            tr("Whole film"), tr("Show the whole film, and again the part you were in (W)"),
+            self._on_whole)
         self.whole.setCheckable(True)
-        self.shot = self._button("Shot", "Show only the shot at the current frame",
+        self.shot = self._button(tr("Shot"), tr("Show only the shot at the current frame"),
                                  lambda: self._show(self._shot()))
-        self.marked = self._button("Marked", "Show only what is between the marks In (I) and "
-                                             "Out (O)", lambda: self._show(session.marks))
-        self.chosen = self._button("Chosen", "Show only what is chosen, from the first beginning "
-                                             "to the last end", lambda: self._show(self._chosen()))
-        self.back = self._button("◀", "One stretch back, equally long", lambda: self._turn(-1))
-        self.start = self._field("From")
-        self.end = self._field("To")
-        self.on = self._button("▶", "One stretch on, equally long", lambda: self._turn(1))
+        self.marked = self._button(
+            tr("Marked"), tr("Show only what is between the marks In (I) and Out (O)"),
+            lambda: self._show(session.marks))
+        self.chosen = self._button(
+            tr("Chosen"), tr("Show only what is chosen, from the first beginning to the last end"),
+            lambda: self._show(self._chosen()))
+        self.back = self._button(
+            "◀", tr("One stretch back, equally long"), lambda: self._turn(-1))
+        self.start = self._field(tr("From"))
+        self.end = self._field(tr("To"))
+        self.on = self._button("▶", tr("One stretch on, equally long"), lambda: self._turn(1))
         self.long = QLabel()
         self.long.setStyleSheet("color: #999999")
         for widget in (self.whole, self.shot, self.marked, self.chosen):
@@ -55,9 +60,9 @@ class StretchBar(QWidget):
 
     def _field(self, name):
         field = QLineEdit()
-        field.setAccessibleName(f"{name} this time")
-        field.setToolTip(f"{name} this time, such as 1:02, 0:01:02.5, 62.5 (seconds) or "
-                         "00:01:02:12 (timecode)")
+        field.setAccessibleName(tr("{name} this time", name=name))
+        field.setToolTip(tr("{name} this time, such as 1:02, 0:01:02.5, 62.5 (seconds) or "
+                            "00:01:02:12 (timecode)", name=name))
         field.setMaximumWidth(96)
         field.setAlignment(Qt.AlignCenter)
         field.setFocusPolicy(Qt.ClickFocus)
@@ -102,14 +107,14 @@ class StretchBar(QWidget):
         try:
             frame = parse_time(field.text(), session.source.fps)
             if frame > session.source.frame_count:
-                raise LabError("The film ends at "
+                raise LabError(tr("The film ends at ")
                                + clock(session.source.frame_count, session.source.fps))
             if field is self.start:
                 start, end = frame, end if end > frame else frame + end - start
             else:
                 start, end = start if start < frame else max(0, frame - (end - start)), frame
             if end <= start:
-                raise LabError("The stretch has to end after it begins")
+                raise LabError(tr("The stretch has to end after it begins"))
             session.set_window(start, end)
         except LabError as error:
             session.message.emit(str(error))
@@ -132,4 +137,4 @@ class StretchBar(QWidget):
             if not (field.hasFocus() and field.isModified()):
                 field.setText(clock(frame, source.fps))
         long = float(seconds(end - start, source.fps))
-        self.long.setText(f"{long:.1f} s" if long < 120 else f"{long / 60:.1f} min")
+        self.long.setText(f"{long:.1f} s" if long < 120 else tr("{value:.1f} min", value=long / 60))

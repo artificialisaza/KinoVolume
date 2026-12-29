@@ -14,9 +14,10 @@ from ui.lab.stretch_bar import StretchBar
 from ui.lab.timeline import Timeline
 from ui.lab.volume_drawing import EVERYTHING
 from ui.lab.volume_view import VolumeView
+from utils.language import tr
 
-LAYOUTS = (("All views", "all"), ("Picture", "frame"), ("3D volume", "volume"),
-           ("Side slice", "side"), ("Top slice", "top"))
+LAYOUTS = ((tr("All views"), "all"), (tr("Picture"), "frame"), (tr("3D volume"), "volume"),
+           (tr("Side slice"), "side"), (tr("Top slice"), "top"))
 
 
 class FilmPage(QWidget):
@@ -34,7 +35,9 @@ class FilmPage(QWidget):
         self.views = {"frame": self.picture, "volume": self.volume, "side": self.side,
                       "top": self.top}
         for name, view in self.views.items():
-            view.setMinimumSize(120, 90)
+            view.setMinimumHeight(90)
+            if view is not self.volume:                     # it knows itself what its buttons need
+                view.setMinimumWidth(120)
         self._alone = False             # there is only room for one view
 
         self._upper, self._lower = QSplitter(Qt.Horizontal), QSplitter(Qt.Horizontal)
@@ -97,15 +100,15 @@ class FilmPage(QWidget):
             row.addWidget(button)
         row.addStretch(1)
         self.snap = QToolButton()
-        self.snap.setText("Snap")
+        self.snap.setText(tr("Snap"))
         self.snap.setCheckable(True)
         self.snap.setChecked(True)
-        self.snap.setToolTip("Times snap to cuts, sections, marks and the crosshair.\n"
-                             "Hold Alt to turn it off for a moment")
+        self.snap.setToolTip(tr("Times snap to cuts, sections, marks and the crosshair.\n"
+                                "Hold Alt to turn it off for a moment"))
         self.snap.toggled.connect(self.tools.set_snapping)
         self.layout_box = QComboBox()
-        self.layout_box.setAccessibleName("Views to show")
-        self.layout_box.setToolTip("F: the view with the keyboard fills the space, and back")
+        self.layout_box.setAccessibleName(tr("Views to show"))
+        self.layout_box.setToolTip(tr("F: the view with the keyboard fills the space, and back"))
         for title, name in LAYOUTS:
             self.layout_box.addItem(title, name)
         self.layout_box.currentIndexChanged.connect(lambda _: self._lay_out())

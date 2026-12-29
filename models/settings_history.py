@@ -3,6 +3,7 @@
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from models import recipe
+from utils.language import tr
 
 _PAUSE_MS = 600  # a pause this long ends a change: typing "250" isn't three
 _MOST = 200
@@ -81,4 +82,4 @@ class SettingsHistory(QObject):
         if first < 0 or second >= len(self._steps):
             return ""
         said = recipe.changes(self._steps[first], self._steps[second])
-        return said[0] if len(said) == 1 else f"{said[0]} and more"
+        return said[0] if len(said) == 1 else tr("{said} and more", said=said[0])

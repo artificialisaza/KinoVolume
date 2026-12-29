@@ -12,6 +12,7 @@ import numpy as np
 
 from lab import LabError
 from lab.model import Shot
+from utils.language import tr
 
 METHOD = "shots/3"              # raise the number when the method or a default changes
 _SETTING = "detection"          # in the project's analysis settings: film -> record
@@ -36,9 +37,9 @@ class Detection:
 
     def __post_init__(self):
         if not 0 <= self.sensitivity <= 100:
-            raise LabError("The sensitivity goes from 0 to 100")
+            raise LabError(tr("The sensitivity goes from 0 to 100"))
         if self.window < 1 or self.shortest < 1:
-            raise LabError("The window and the shortest shot are at least one frame")
+            raise LabError(tr("The window and the shortest shot are at least one frame"))
 
     @property
     def ratio(self):
@@ -237,7 +238,7 @@ def detect(history, source_id, features, settings=Detection()):
     project = history.project
     found = find_cuts(features, settings)
     if not features.done.any():
-        raise LabError("Nothing of this film was analysed yet")
+        raise LabError(tr("Nothing of this film was analysed yet"))
     old = project.in_source("shots", source_id)
     record = detection_record(project, source_id) or {}
     settled = record.get("settled", [])
@@ -278,7 +279,7 @@ def detect(history, source_id, features, settings=Detection()):
                                "confidence": cut.confidence, "found_at": cut.frame}
 
     before = {shot.start for shot in old if shot.id in follows}
-    with history.group("Find shots"):
+    with history.group(tr("Find shots")):
         _replace_shots(history, source_id, _spans(features.known(), old, cuts), cuts)
         _write_record(history, source_id, method=METHOD, features=asdict(features.settings),
                       settings=asdict(settings), ranges=[list(run) for run in features.known()],
@@ -342,12 +343,12 @@ def add_cut(history, source_id, frame, transition="cut"):
     """
     source = history.project.sources[source_id]
     if not 0 < frame < source.frame_count:
-        raise LabError("A cut needs a frame before and after it")
+        raise LabError(tr("A cut needs a frame before and after it"))
     shots = history.project.in_source("shots", source_id)
     at = next((shot for shot in shots if shot.start <= frame < shot.end), None)
     if at is not None and at.start == frame:
-        raise LabError("There is a cut already")
-    with history.group("Add cut"):
+        raise LabError(tr("There is a cut already"))
+    with history.group(tr("Add cut")):
         if at is not None:
             start, end = at.start, at.end
             history.change(at.id, end=frame)
@@ -375,11 +376,11 @@ def delete_cut(history, shot_id):
     """Join a shot to the one before it.  Returns the joined shot."""
     before = _shot_before(history.project, _shot(history, shot_id))
     if before is None:
-        raise LabError("No shot comes directly before this one")
-    return merge(history, [before.id, shot_id], text="Delete cut")
+        raise LabError(tr("No shot comes directly before this one"))
+    return merge(history, [before.id, shot_id], text=tr("Delete cut"))
 
 
-def merge(history, shot_ids, text="Merge shots"):
+def merge(history, shot_ids, text=tr("Merge shots")):
     """Make one shot of several that follow each other.
 
     The first one stays.  It gets the notes, the tags and the themes of all.
@@ -388,10 +389,10 @@ def merge(history, shot_ids, text="Merge shots"):
     shots = sorted((_shot(history, shot_id) for shot_id in dict.fromkeys(shot_ids)),
                    key=lambda shot: shot.start)
     if len(shots) < 2:
-        raise LabError("Choose at least two shots to merge")
+        raise LabError(tr("Choose at least two shots to merge"))
     for shot, following in zip(shots, shots[1:]):
         if following.source != shot.source or following.start != shot.end:
-            raise LabError("Only shots that follow each other can be merged")
+            raise LabError(tr("Only shots that follow each other can be merged"))
     first, gone = shots[0], {shot.id for shot in shots[1:]}
     with history.group(text):
         for group in list(project.groups.values()):
@@ -426,10 +427,10 @@ def move_cut(history, shot_id, frame, key=None):
     shot = _shot(history, shot_id)
     before = _shot_before(history.project, shot)
     if before is None:
-        raise LabError("No shot comes directly before this one")
+        raise LabError(tr("No shot comes directly before this one"))
     if not before.start < frame < shot.end:
-        raise LabError("A shot keeps at least one frame")
-    with history.group("Move cut", key):
+        raise LabError(tr("A shot keeps at least one frame"))
+    with history.group(tr("Move cut"), key):
         history.change(before.id, end=frame)
         history.change(shot.id, start=frame, origin="manual", confidence=1.0)
         _settle(history, shot.source, [shot.found_at])
@@ -438,7 +439,7 @@ def move_cut(history, shot_id, frame, key=None):
 
 def confirm(history, *shot_ids):
     """Say that the cuts at the beginning of these shots are right."""
-    with history.group("Confirm"):
+    with history.group(tr("Confirm")):
         for shot_id in shot_ids:
             _shot(history, shot_id)
             history.change(shot_id, origin="manual", confidence=1.0)
@@ -448,7 +449,7 @@ def _shot(history, shot_id):
     try:
         return history.project.shots[shot_id]
     except KeyError:
-        raise LabError("This shot isn't in the project any more") from None
+        raise LabError(tr("This shot isn't in the project any more")) from None
 
 
 def _shot_before(project, shot):

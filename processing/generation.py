@@ -12,6 +12,7 @@ from processing import processor_for
 from utils import unsaved
 from utils.export_metadata import save_export_metadata
 from utils.find_video import describe_video
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +24,9 @@ def reason_against(job):
             and settings.get("extraction_mode") == "ai_segment"):
         from processing import object_detector
         if not object_detector.is_onnxruntime_available():
-            return "Cutting out things by AI needs onnxruntime, which isn't installed."
+            return tr("Cutting out things by AI needs onnxruntime, which isn't installed.")
         if not object_detector.is_model_available(settings.get("ai_model", "u2netp")):
-            return "The AI model hasn't been downloaded yet."
+            return tr("The AI model hasn't been downloaded yet.")
     return problem(job)
 
 
@@ -35,11 +36,11 @@ def state_for(job):
     try:
         video = VideoSource(film.path)
     except ValueError:
-        raise ValueError("The film isn't in its place any more.") from None
+        raise ValueError(tr("The film isn't in its place any more.")) from None
     if (video.width, video.height, video.frame_count) != (
             film.width, film.height, film.frame_count):
         video.close()
-        raise ValueError("The film has changed since it was put in the queue.")
+        raise ValueError(tr("The film has changed since it was put in the queue."))
     state = ProjectState()
     state.set_video_source(video)
     state.current_mode = job.mode

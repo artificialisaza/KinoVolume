@@ -197,6 +197,8 @@ DMG-only packaging (no rebuild):
 
 **New here?** *Help > First Steps with an Example Film* leads you in ten small steps from a short film of 1897 to a first volume and into the Lab. It shows where to press, and can do each step for you. **[The guide](resources/guide/en/app.md)** explains the rest with pictures; it is under Help, too.
 
+**¿En español?** KinoVolume starts in Spanish on a computer that is set to Spanish. *Help > Language · Idioma* changes it; it applies the next time you open the app. Las guías también están en español: [la aplicación](resources/guide/es/app.md) y [el Laboratorio](resources/guide/es/lab.md).
+
 1. Click **Open Film…** and choose a source clip, or drop it on the window.
 2. Use the frame scrubber to choose the frame range you want to process.
 3. Adjust the sampling rate to skip frames when you want a lighter, faster run.
@@ -857,3 +859,5 @@ Like most GPL software, KinoVolume is distributed without warranty. Third-party 
 ## Development and verification
 
 The project includes automated tests under [tests/](tests). If you are extending the software rather than using it as an end-user tool, start with the [Development Manual](Development%20Manual) and then inspect the processors and previews for the mode you want to modify.
+
+**Translations.** Each language is one file, [resources/language/es.json](resources/language/es.json), with one text per line; correcting a word is one edit. `python scripts/check_language.py es` says what is missing, and `KINOVOLUME_LANGUAGE=es python main.py` starts the app in that language once. File names, column names and stored values are English in every language, so that projects and tables can be shared.

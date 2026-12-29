@@ -3,6 +3,7 @@
 from lab import coding, shots, stats
 from lab.model import Annotation, Measurement, Shot
 from lab.tools import VIEWS, shifted
+from utils.language import counted, tr
 
 
 def delete_chosen(session):
@@ -11,9 +12,9 @@ def delete_chosen(session):
     cuts = [item for item in items if isinstance(item, Shot)]
     others = [item.id for item in items if not isinstance(item, Shot)]
     if not items:
-        session.message.emit("Nothing is chosen")
+        session.message.emit(tr("Nothing is chosen"))
         return
-    with session.history.group("Delete"):
+    with session.history.group(tr("Delete")):
         if others:
             session.history.delete(*others)
         for shot in cuts:
@@ -35,13 +36,13 @@ def code(session, category_id):
     track = session.project.track_of(category_id)
     kind, items = session.goal() or ("", None)
     if kind == "chosen" and all(isinstance(item, Annotation) and item.track == track.id for item in items):
-        with session.history.group("Change word"):      # not a second section over the first
+        with session.history.group(tr("Change word")):      # not a second section over the first
             for item in items:
                 session.attempt(session.history.change, item.id, category=category_id)
         return
     spans = session.selected_spans()
     if not spans:
-        session.message.emit("Choose a shot, or mark a stretch with I and O")
+        session.message.emit(tr("Choose a shot, or mark a stretch with I and O"))
         return
     session.attempt(coding.code_spans, session.history, track.id, spans, category_id)
 
@@ -50,7 +51,7 @@ def write(session, track_id, text=""):
     """Add a section of free text for what is chosen, marked or the shot here."""
     spans = session.selected_spans()
     if not spans:
-        session.message.emit("Choose a shot, or mark a stretch with I and O")
+        session.message.emit(tr("Choose a shot, or mark a stretch with I and O"))
         return
     made = session.attempt(coding.code_spans, session.history, track_id, spans, label=text)
     if made:
@@ -70,14 +71,16 @@ def put_in_theme(session, group_id):
     """Put what is chosen in a theme, or take it out if all of it is in there."""
     members = session.selected_members()
     if not members:
-        session.message.emit("Choose sections, or mark a stretch with I and O")
+        session.message.emit(tr("Choose sections, or mark a stretch with I and O"))
         return
     group = session.project.groups[group_id]
     put = session.attempt(coding.toggle, session.history, group_id, members)
     if put is not None:
-        what = "section" if len(members) == 1 else "sections"
-        session.message.emit(f"{len(members)} {what} {'put in' if put else 'taken out of'} "
-                             f"{group.name}")
+        session.message.emit(
+            counted(len(members), "1 section put in {name}", "{n} sections put in {name}",
+                    name=group.name) if put else
+            counted(len(members), "1 section taken out of {name}",
+                    "{n} sections taken out of {name}", name=group.name))
 
 
 def key_of_theme(session, key):
@@ -108,34 +111,37 @@ def new_theme(session, name=""):
 def choose_marked(session):
     """Choose every shot that lies wholly in the marked stretch."""
     if not session.marks:
-        session.message.emit("Mark a stretch with I and O first")
+        session.message.emit(tr("Mark a stretch with I and O first"))
         return
     found = stats.select(session.project, session.source_id, *session.marks)
     session.select(*(shot.id for shot in found.shots))
-    left = f", {len(found.left_out)} cut off by the marks left out" if found.left_out else ""
-    session.message.emit(f"{len(found.shots)} shots chosen{left}")
+    left = tr(", {left_out} cut off by the marks left out",
+              left_out=len(found.left_out)) if found.left_out else ""
+    session.message.emit(tr("{shots} shots chosen{left}", shots=len(found.shots), left=left))
 
 
 def halves(session):
     """Two groups with the shots of the first and of the second half of the film."""
     source = session.source
     if source is None or not session.project.in_source("shots", source.id):
-        session.message.emit("Find the shots of the film first")
+        session.message.emit(tr("Find the shots of the film first"))
         return None
     middle = source.frame_count // 2
     first, second = (stats.select(session.project, source.id, *part) for part in
                      ((0, middle), (middle, source.frame_count)))
     if not first.shots or not second.shots:
-        session.message.emit("Each half needs a whole shot")
+        session.message.emit(tr("Each half needs a whole shot"))
         return None
-    with session.history.group("Groups from halves"):
+    with session.history.group(tr("Groups from halves")):
         groups = [coding.add_theme(session.history, name,
                                    [coding.member_for(shot) for shot in part.shots])
-                  for name, part in (("First half", first), ("Second half", second))]
+                  for name, part in ((tr("First half"), first), (tr("Second half"), second))]
     left = len({shot.id for part in (first, second) for shot in part.left_out})
     if left:
-        session.message.emit(f"{left} shot{'s' * (left > 1)} left out: the middle of the film "
-                             "divides it, or its length isn't known")
+        session.message.emit(counted(
+            left, "1 shot left out: the middle of the film divides it, or its length isn't known",
+            "{n} shots left out: the middle of the film divides them, or their length isn't "
+            "known"))
     return groups
 
 

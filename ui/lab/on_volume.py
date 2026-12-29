@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QToolButton
 
 from lab import coding
 from ui.lab.boxes import plane_under
+from utils.language import tr
 
 WORD = "application/x-kinovolume-word"      # a word that is dragged: its id
 
@@ -115,10 +116,10 @@ class MarkingButton(QToolButton):
 
     def __init__(self, tools, parent=None):
         super().__init__(parent)
-        self.setText("Mark")
+        self.setText(tr("Mark"))
         self.setCheckable(True)
-        self.setToolTip("On: drag along the film in a volume to mark a stretch, then give it a "
-                        "word.\nOff: dragging turns the volume")
+        self.setToolTip(tr("On: drag along the film in a volume to mark a stretch, then give it a "
+                           "word.\nOff: dragging turns the volume"))
         self._tools = tools
         self.toggled.connect(tools.set_marking)
         tools.changed.connect(self._show_state)

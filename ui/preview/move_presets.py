@@ -10,6 +10,7 @@ import numpy as np
 
 from ui.preview import camera_math as cm
 from ui.preview.motion_timeline import FLOW, Keyframe, Move
+from utils.language import tr
 
 
 @dataclass(frozen=True)
@@ -153,33 +154,33 @@ class Preset:
     def missing(self, scene):
         """Why this scene can't show the move, or nothing."""
         if self.needs == "scan" and not scene.can_scan:
-            return "This result has no frames to scan through"
+            return tr("This result has no frames to scan through")
         if self.needs == "fill" and not scene.is_fill:
-            return "Needs a Fill volume, which is made of separate frames"
+            return tr("Needs a Fill volume, which is made of separate frames")
         if self.needs == "parts" and scene.least is None:
-            return ("Needs a Fill volume with something else than “Everything” chosen "
-                    "in the list “Show”")
+            return (tr("Needs a Fill volume with something else than “Everything” chosen in the "
+                       "list “Show”"))
         return ""
 
 
 PRESETS = {
-    "Turntable": Preset("One turn that repeats without a seam", _turntable),
-    "Scan through": Preset("Shows the inside from front to back", _scan_through, "scan"),
+    "Turntable": Preset(tr("One turn that repeats without a seam"), _turntable),
+    "Scan through": Preset(tr("Shows the inside from front to back"), _scan_through, "scan"),
     "Orbit with scan": Preset(
-        "A slow turn while a frame goes through the volume and back", _orbit_with_scan, "scan"),
-    "Fly through time": Preset("Goes into the film, from the first frame to the last",
+        tr("A slow turn while a frame goes through the volume and back"), _orbit_with_scan, "scan"),
+    "Fly through time": Preset(tr("Goes into the film, from the first frame to the last"),
                                _fly_through),
-    "Rise": Preset("From the picture in front to the pattern of time on top", _rise),
-    "Accordion": Preset("From a solid block to separate frames and back", _accordion, "fill"),
-    "Build up": Preset("Shows how the volume is made, frame by frame", _build, "fill"),
-    "Peel": Preset("Takes frames off to uncover a later moment", _peel, "fill"),
-    "Dissolve": Preset("Whole frames melt down to the parts chosen in “Show” and come back",
+    "Rise": Preset(tr("From the picture in front to the pattern of time on top"), _rise),
+    "Accordion": Preset(tr("From a solid block to separate frames and back"), _accordion, "fill"),
+    "Build up": Preset(tr("Shows how the volume is made, frame by frame"), _build, "fill"),
+    "Peel": Preset(tr("Takes frames off to uncover a later moment"), _peel, "fill"),
+    "Dissolve": Preset(tr("Whole frames melt down to the parts chosen in “Show” and come back"),
                        _dissolve, "parts"),
-    "Dolly zoom": Preset("Flattens the perspective while the size stays the same",
+    "Dolly zoom": Preset(tr("Flattens the perspective while the size stays the same"),
                          _dolly_zoom),
-    "Face to volume": Preset("Starts on the flat picture and turns to show its depth",
+    "Face to volume": Preset(tr("Starts on the flat picture and turns to show its depth"),
                              _face_to_volume),
-    "Swing": Preset("A little movement from side to side for a still picture", _swing),
+    "Swing": Preset(tr("A little movement from side to side for a still picture"), _swing),
 }
 
 
@@ -189,4 +190,4 @@ def make(name, scene):
     missing = preset.missing(scene)
     if missing:
         raise ValueError(missing)
-    return replace(preset.make(scene), name=name, dims=tuple(map(float, scene.dims)))
+    return replace(preset.make(scene), name=tr(name), dims=tuple(map(float, scene.dims)))

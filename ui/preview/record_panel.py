@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton
 from ui.preview.scene_director import read_window
 from ui.preview.video_recorder import RecorderError, VideoRecorder, even
 from ui.widgets.view_panels import ViewPanel
+from utils.language import tr
 from utils.reveal import BUTTON_TEXT, reveal
 
 FPS = 30
@@ -171,14 +172,14 @@ class RecordPanel(ViewPanel):
     """Time, stop button, and afterwards where the video is."""
 
     def __init__(self, recorder, parent):
-        super().__init__("Recording", "recordPanel", parent)
+        super().__init__(tr("Recording"), "recordPanel", parent)
         self._recorder = recorder
         self.text = QLabel()
         self.text.setMinimumWidth(210)
         self.text.setWordWrap(True)
         self.wide(self.text)
         buttons = QHBoxLayout()
-        self.stop_button = QPushButton("Stop (Esc)")
+        self.stop_button = QPushButton(tr("Stop (Esc)"))
         self.stop_button.setFocusPolicy(Qt.NoFocus)
         self.stop_button.clicked.connect(recorder.stop)
         buttons.addWidget(self.stop_button)
@@ -199,15 +200,16 @@ class RecordPanel(ViewPanel):
         if recorder.running:
             self._show_time()
         elif recorder.is_saving():
-            self.text.setText("Saving…")
+            self.text.setText(tr("Saving…"))
         elif recorder.error:
             self.text.setText(recorder.error)
         elif recorder.path is not None:
-            text = f"Saved {recorder.seconds():.1f} s in Captures."
+            text = tr("Saved {seconds:.1f} s in Captures.", seconds=recorder.seconds())
             if recorder.repeated:
                 pictures = "picture" if recorder.repeated == 1 else "pictures"
-                text += (f" Drawing was too slow for {recorder.repeated} {pictures}, which "
-                         "repeat the one before. “Render video…” never misses any.")
+                text += (tr(" Drawing was too slow for {repeated} {pictures}, which repeat the "
+                            "one before. “Render video…” never misses any.",
+                            repeated=recorder.repeated, pictures=pictures))
             self.text.setText(text)
 
     def _show_time(self):

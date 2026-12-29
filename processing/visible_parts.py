@@ -14,6 +14,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from utils.language import tr
+
 EVERYTHING = "all"
 MOVEMENT, BACKGROUND, LIGHT, COLOUR = "movement", "background", "light", "colour"
 
@@ -31,17 +33,18 @@ class Choice:
 
 
 CHOICES = {
-    EVERYTHING: Choice("Everything", "The whole frames"),
-    "moves": Choice("What moves", "Parts that are somewhere else, or look different, just "
-                    "before and after", MOVEMENT, reach=2),
-    "still": Choice("What stands still", "Parts that stay the same from frame to frame",
+    EVERYTHING: Choice(tr("Everything"), tr("The whole frames")),
+    "moves": Choice(tr("What moves"), tr("Parts that are somewhere else, or look different, just "
+                                         "before and after"), MOVEMENT, reach=2),
+    "still": Choice(tr("What stands still"), tr("Parts that stay the same from frame to frame"),
                     MOVEMENT, inverted=True, least=0.8, reach=2),
-    "new": Choice("What stands out", "Parts that differ from the background, which is what "
-                  "most of the frames around show. Also finds people who stand still for "
-                  "a moment", BACKGROUND, reach=48),
-    "bright": Choice("Bright parts", "Lights, skies, white clothes", LIGHT, least=0.5),
-    "dark": Choice("Dark parts", "Shadows and silhouettes", LIGHT, inverted=True, least=0.6),
-    "colour": Choice("Strong colours", "Parts far from grey", COLOUR, least=0.3),
+    "new": Choice(tr("What stands out"), tr("Parts that differ from the background, which is what "
+                                            "most of the frames around show. Also finds people who "
+                                            "stand still for a moment"), BACKGROUND, reach=48),
+    "bright": Choice(tr("Bright parts"), tr("Lights, skies, white clothes"), LIGHT, least=0.5),
+    "dark": Choice(tr("Dark parts"), tr("Shadows and silhouettes"), LIGHT, inverted=True,
+                   least=0.6),
+    "colour": Choice(tr("Strong colours"), tr("Parts far from grey"), COLOUR, least=0.3),
 }
 
 MAX_REACH = 500

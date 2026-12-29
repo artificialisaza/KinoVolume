@@ -11,6 +11,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen
 
 from ui.preview.frame_scrubber import timecode
+from utils.language import tr
 
 _MARGIN = 0.05
 _TITLE, _SMALL = 0.05, 0.026  # height of the letters
@@ -48,7 +49,7 @@ class Captions:
         here = []
         if place is not None:
             if self.number:
-                here.append(f"Frame {place.frame}")
+                here.append(tr("Frame {frame}", frame=place.frame))
             if self.timecode:
                 here.append(timecode(place.frame, place.fps))
         return self.title.strip(), "   ".join(here), self.credit.strip()

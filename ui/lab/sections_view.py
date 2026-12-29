@@ -29,6 +29,8 @@ from ui.lab.section_loader import FINE, SectionLoader
 from ui.lab.volume_drawing import Scene, VolumeDrawing
 from ui.lab.volume_view import Hand, ghost_of, target_at
 from ui.preview.navigation import NavigationSettings
+from ui.widgets.choice import Choice
+from utils.language import tr
 
 MOST = 12                       # volumes that are loaded at once
 _CELL = 230, 205
@@ -83,7 +85,7 @@ class SectionsCanvas(WordTarget, QWidget):
         self.setAcceptDrops(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.setAccessibleName("Sections side by side")
+        self.setAccessibleName(tr("Sections side by side"))
         loader.changed.connect(self.update)
         for signal in (session.changed, session.replaced, session.films_changed):
             signal.connect(self.renew)
@@ -367,7 +369,7 @@ class SectionsCanvas(WordTarget, QWidget):
             if not self.sections:
                 painter.setPen(style.DIM)
                 painter.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap, _EMPTY.get(
-                    self.key, "Choose shots, sections or a group to see them side by side"))
+                    self.key, tr("Choose shots, sections or a group to see them side by side")))
             painter.setRenderHint(QPainter.Antialiasing)
             for place, index in enumerate(cells):
                 painter.save()
@@ -426,9 +428,9 @@ class SectionsCanvas(WordTarget, QWidget):
         painter.setPen(style.DIM)
         text = f"{clock(section.start, source.fps)}  {with_unit(self._seconds(section), 's')}"
         if place is None:
-            text += "  film not found"
+            text += tr("  film not found")
         elif volume is None or not volume.done.any():
-            text += "  reading…"
+            text += tr("  reading…")
         painter.drawText(box.translated(0, 15), Qt.AlignVCenter, text)
         if active:
             painter.fillRect(QRectF(cell.x() + 1, cell.y() + 5, 2, 28), style.ACCENT)
@@ -448,8 +450,8 @@ class _CellSize:
 
 
 _EMPTY = {
-    MARKED: "Mark a stretch with I and O, or by dragging, to see it as a volume",
-    FILMS: "Choose at least one film above", SHOTS: "No shots in the films chosen above"}
+    MARKED: tr("Mark a stretch with I and O, or by dragging, to see it as a volume"),
+    FILMS: tr("Choose at least one film above"), SHOTS: tr("No shots in the films chosen above")}
 
 
 class SectionsView(QWidget):
@@ -467,29 +469,30 @@ class SectionsView(QWidget):
         self.films.changed.connect(self.canvas.renew)
         self.canvas.opened.connect(self.opened)
         self.what = QComboBox()
-        self.what.setAccessibleName("Sections to show")
-        self.what.setMinimumWidth(170)
+        self.what.setAccessibleName(tr("Sections to show"))
+        self.what.setMinimumWidth(120)          # the lists give way first in a narrow window
         self.what.activated.connect(lambda _: self.canvas.show_key(self.what.currentData()))
         self.equal = QComboBox()
-        self.equal.setAccessibleName("Scale of the volumes")
-        self.equal.addItem("Equal seconds", "scale")
-        self.equal.addItem("Equal length", "size")
-        self.equal.setToolTip("Equal seconds: one second is as deep in all of them.\n"
-                              "Equal length: all are as deep as the longest")
+        self.equal.setAccessibleName(tr("Scale of the volumes"))
+        self.equal.addItem(tr("Equal seconds"), "scale")
+        self.equal.addItem(tr("Equal length"), "size")
+        self.equal.setToolTip(tr("Equal seconds: one second is as deep in all of them.\n"
+                                 "Equal length: all are as deep as the longest"))
         self.equal.activated.connect(lambda _: self._on_equal())
-        self.view = QComboBox()
-        self.view.addItems(["View…", _FIT, *VIEWS])
-        self.view.setAccessibleName("Look from")
+        self.equal.setMinimumWidth(100)
+        self.view = Choice(["View…", _FIT, *VIEWS])
+        self.view.setAccessibleName(tr("Look from"))
+        self.view.setMinimumWidth(80)
         self.view.activated.connect(self._on_view)
         self.single = QToolButton()
-        self.single.setText("One at a time")
+        self.single.setText(tr("One at a time"))
         self.single.setCheckable(True)
-        self.single.setToolTip("On: one section fills the page, and ◀ ▶ go to the next.\n"
-                               "Off: all are side by side in one scale")
+        self.single.setToolTip(tr("On: one section fills the page, and ◀ ▶ go to the next.\n"
+                                  "Off: all are side by side in one scale"))
         self.single.toggled.connect(lambda on: self.canvas.show_single(on))
         self.back, self.next = QToolButton(), QToolButton()
-        for button, text, tip, by in ((self.back, "◀", "The section before (left arrow)", -1),
-                                      (self.next, "▶", "The next section (right arrow)", 1)):
+        for button, text, tip, by in ((self.back, "◀", tr("The section before (left arrow)"), -1),
+                                      (self.next, "▶", tr("The next section (right arrow)"), 1)):
             button.setText(text)
             button.setToolTip(tip)
             button.clicked.connect(lambda _=False, by=by: self.canvas.step(by))
@@ -499,23 +502,23 @@ class SectionsView(QWidget):
             section.source for section in self.canvas.sections)))
         self.marking = MarkingButton(tools)
         self.save = QToolButton()
-        self.save.setText("Save…")
-        self.save.setToolTip("Save one volume, or all on one sheet, as a picture or a video")
+        self.save.setText(tr("Save…"))
+        self.save.setToolTip(tr("Save one volume, or all on one sheet, as a picture or a video"))
         self.save.clicked.connect(lambda: self.figure_wanted.emit())
-        self.play = QPushButton("Play all")
+        self.play = QPushButton(tr("Play all"))
         self.play.setCheckable(True)
-        self.play.setToolTip("Let all sections run together, each from its beginning")
+        self.play.setToolTip(tr("Let all sections run together, each from its beginning"))
         self.play.toggled.connect(self._on_play)
         self.place = QSlider(Qt.Horizontal)
         self.place.setRange(0, 1000)
-        self.place.setAccessibleName("Time in the sections")
+        self.place.setAccessibleName(tr("Time in the sections"))
         self.place.valueChanged.connect(self._on_slider)
         self.time = QLabel("0.0 s")
         self.time.setFont(style.digits(11))
         self.time.setMinimumWidth(60)
         above, below = QHBoxLayout(), QHBoxLayout()
         for bar, widgets in (
-                (above, (QLabel("Show"), self.what, self.films, self.single, self.back,
+                (above, (QLabel(tr("Show")), self.what, self.films, self.single, self.back,
                          self.count, self.next)),
                 (below, (self.play, self.place, self.time, self.view, self.equal, self.marks,
                          self.marking, self.save))):
@@ -613,7 +616,7 @@ class SectionsView(QWidget):
             self._timer.start()
         else:
             self._timer.stop()
-        self.play.setText("Pause" if on else "Play all")
+        self.play.setText(tr("Pause") if on else tr("Play all"))
 
     def _tick(self):
         now = time.monotonic()

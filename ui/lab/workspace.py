@@ -2,10 +2,9 @@
 
 import logging
 import os
-import time
 from contextlib import suppress
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter,
@@ -35,20 +34,23 @@ from ui.lab.strips import StripsView
 from ui.lab.tables_panel import TablesPanel
 from ui.locate_video import ask_for_video
 from ui.widgets.export_status import ExportStatus
+from ui.widgets.short_label import ShortLabel
+from ui.widgets.transport_bar import transport_icon
 from utils.find_video import find_video
+from utils.language import moment, tr
 from utils.reveal import BUTTON_TEXT, reveal
 from utils.settings import load_setting, save_setting
 
 logger = logging.getLogger(__name__)
 
-PROJECTS = f"Lab projects (*{store.SUFFIX})"
+PROJECTS = tr("Lab projects (*{suffix})", suffix=store.SUFFIX)
 _LISTS = (".csv", ".tsv", ".json", ".edl")
 NARROW = 1200                   # below this one view shows, and the right panel is a drawer
 _DRAWER = 390
 _MESSAGE_MS = 7000
 _RECENT, _MOST_RECENT = "lab_recent", 8
-_NOT_ANALYSED = "This film wasn't analysed yet. That gives its cuts, brightness and colour."
-_SENSITIVITY = (("Fewer cuts", 30), ("Normal", 50), ("More cuts", 70))
+_NOT_ANALYSED = tr("This film wasn't analysed yet. That gives its cuts, brightness and colour.")
+_SENSITIVITY = ((tr("Fewer cuts"), 30), (tr("Normal"), 50), (tr("More cuts"), 70))
 
 
 class LabWorkspace(QWidget):
@@ -115,14 +117,14 @@ class LabWorkspace(QWidget):
 
     def _make_actions(self):
         for name, title, key, work in (
-                ("new", "New project", QKeySequence.New, self.new),
-                ("open", "Open…", QKeySequence.Open, self.ask_open),
-                ("save", "Save", QKeySequence.Save, self.save),
-                ("save_as", "Save as…", QKeySequence.SaveAs, self.save_as),
-                ("undo", "Undo", QKeySequence.Undo, self.session.undo),
-                ("redo", "Redo", QKeySequence.Redo, self.session.redo),
-                ("guide", "Guide to the Lab", QKeySequence.HelpContents, self.show_guide),
-                ("keys", "Keys", QKeySequence("?"), self.show_keys)):
+                ("new", tr("New project"), QKeySequence.New, self.new),
+                ("open", tr("Open…"), QKeySequence.Open, self.ask_open),
+                ("save", tr("Save"), QKeySequence.Save, self.save),
+                ("save_as", tr("Save as…"), QKeySequence.SaveAs, self.save_as),
+                ("undo", tr("Undo"), QKeySequence.Undo, self.session.undo),
+                ("redo", tr("Redo"), QKeySequence.Redo, self.session.redo),
+                ("guide", tr("Guide to the Lab"), QKeySequence.HelpContents, self.show_guide),
+                ("keys", tr("Keys"), QKeySequence("?"), self.show_keys)):
             action = QAction(title, self)
             action.setShortcut(key)
             action.setShortcutContext(Qt.WidgetWithChildrenShortcut)
@@ -136,12 +138,12 @@ class LabWorkspace(QWidget):
         self._left.addWidget(self.tracks)
         self._left.setStretchFactor(1, 1)
         self._left.setSizes([170, 400])
-        self._left.setMinimumWidth(200)
+        self._left.setMinimumWidth(max(200, self.films.minimumSizeHint().width()))
         self._right = QTabWidget()
         self._right.setDocumentMode(True)
         self._right.tabBar().setDrawBase(False)
-        self._right.addTab(self.inspector, "Details")
-        self._right.addTab(self.groups, "Groups")
+        self._right.addTab(self.inspector, tr("Details"))
+        self._right.addTab(self.groups, tr("Groups"))
         self._right.setMinimumWidth(260)
         self._right.setAutoFillBackground(True)
         self.pages = QStackedWidget()
@@ -162,8 +164,8 @@ class LabWorkspace(QWidget):
         for splitter in (self._left, self._middle, self._across):
             splitter.setChildrenCollapsible(False)
 
-        self._words = QLabel()
-        self._words.setAccessibleName("Messages")
+        self._words = ShortLabel()
+        self._words.setAccessibleName(tr("Messages"))
         self._clear_words = QTimer(self, singleShot=True, interval=_MESSAGE_MS)
         self._clear_words.timeout.connect(self._words.clear)
         foot = QHBoxLayout()
@@ -198,25 +200,30 @@ class LabWorkspace(QWidget):
         bar.setSpacing(4)
         self._project_menu = QMenu(self)
         self._project_menu.aboutToShow.connect(self._fill_project_menu)
-        self.title = QLabel()
-        self.title.setStyleSheet("font-weight: bold; padding: 0 6px")
-        bar.addWidget(self._button("Project", "New, open, save", menu=self._project_menu))
-        bar.addWidget(self._button("Save", "Save the project (⌘S)", self.save))
+        self.title = ShortLabel(least=70)
+        self.title.setStyleSheet("font-weight: bold; margin: 0 6px")
+        bar.addWidget(self._button(tr("Project"), tr("New, open, save"), menu=self._project_menu))
+        bar.addWidget(self._button(tr("Save"), tr("Save the project (⌘S)"), self.save))
         bar.addWidget(self.title)
-        self._undo = self._button("Undo", "", self.session.undo)
-        self._redo = self._button("Redo", "", self.session.redo)
+        self._undo = self._button("", tr("Undo"), self.session.undo)
+        self._redo = self._button("", tr("Redo"), self.session.redo)
+        for button, name in ((self._undo, "undo"), (self._redo, "redo")):
+            button.setIcon(transport_icon(name))        # as words, both take room from the pages
+            button.setIconSize(QSize(16, 16))
+            button.setStyleSheet("padding: 4px 6px")
         bar.addWidget(self._undo)
         bar.addWidget(self._redo)
         bar.addStretch(1)
         self._page_buttons = QButtonGroup(self)
         for index, text, tip in (
-                (0, "One film", "Look at one film and measure it"),
-                (1, "Films", "All films under each other, with the sections of the groups"),
-                (2, "Sections", "Sections of any films side by side, as volumes"),
-                (4, "Pictures", "One picture for each shot or section: a still, an average, or "
-                                "what moves. Sorted by any measure"),
-                (3, "Charts", "Shot lengths, measures, colours and words, drawn for a text or a "
-                           "slide")):
+                (0, tr("One film"), tr("Look at one film and measure it")),
+                (1, tr("Films"), tr("All films under each other, with the sections of the groups")),
+                (2, tr("Sections"), tr("Sections of any films side by side, as volumes")),
+                (4, tr("Pictures"),
+                 tr("One picture for each shot or section: a still, an average, or what moves. "
+                    "Sorted by any measure")),
+                (3, tr("Charts"),
+                 tr("Shot lengths, measures, colours and words, drawn for a text or a slide"))):
             button = self._button(text, tip)
             button.setCheckable(True)
             self._page_buttons.addButton(button, index)
@@ -225,23 +232,26 @@ class LabWorkspace(QWidget):
         self._page_buttons.idClicked.connect(self.show_page)
         bar.addStretch(1)
         self._analyse_menu = QMenu(self)
-        self._analyse_menu.addAction("Brightness, colour and cuts", lambda: self.analyse())
-        self._analyse_menu.addAction("Also movement (slower)", lambda: self.analyse(motion=True))
-        self._analyse_menu.addAction("Only the stretch that is shown",
+        self._analyse_menu.addAction(tr("Brightness, colour and cuts"), lambda: self.analyse())
+        self._analyse_menu.addAction(tr("Also movement "
+                                        "(slower)"), lambda: self.analyse(motion=True))
+        self._analyse_menu.addAction(tr("Only the stretch that is shown"),
                                      lambda: self.analyse(stretch=self.session.window))
         self._analyse_menu.addSeparator()
         for title, sensitivity in _SENSITIVITY:
             self._analyse_menu.addAction(
-                f"Find cuts again: {title.lower()}",
+                tr("Find cuts again: {lower}", lower=title.lower()),
                 lambda value=sensitivity: self.find_shots(Detection(sensitivity=value)))
         self.analyse_button = self._button(
-            "Analyse", "Calculate brightness, colour and change for each frame, and find the cuts",
+            tr("Analyse"), tr("Calculate brightness, colour and change for each frame, and find "
+                              "the cuts"),
             menu=self._analyse_menu)
         bar.addWidget(self.analyse_button)
         self._panels = {}
-        for name, text, widget in (("left", "Tracks", self._left), ("tables", "Tables", self.tables),
-                                   ("right", "Details", self._right)):
-            button = self._button(text, f"Show or hide the panel “{text}”")
+        for name, text, widget in (("left", tr("Tracks"), self._left),
+                                   ("tables", tr("Tables"), self.tables),
+                                   ("right", tr("Details"), self._right)):
+            button = self._button(text, tr("Show or hide the panel “{words}”", words=text))
             button.setCheckable(True)
             button.setChecked(True)
             button.toggled.connect(lambda _, name=name: self._show_panels())
@@ -249,10 +259,11 @@ class LabWorkspace(QWidget):
             bar.addWidget(button)
         help_menu = QMenu(self)
         help_menu.addAction(self._actions["guide"])
-        help_menu.addAction("What the numbers mean", lambda: self.explain())
+        help_menu.addAction(tr("What the numbers mean"), lambda: self.explain())
         help_menu.addAction(self._actions["keys"])
-        bar.addWidget(self._button("Help", "How to do things here, what the numbers mean, and "
-                                   "the keys", menu=help_menu))
+        bar.addWidget(self._button(
+            tr("Help"), tr("How to do things here, what the numbers mean, and the keys"),
+            menu=help_menu))
         return bar
 
     # -- panels and narrow windows ------------------------------------------------------
@@ -323,14 +334,15 @@ class LabWorkspace(QWidget):
     def _show_title(self):
         history = self.session.history
         self.title.setText(f"{self.session.title()}{' *' if self.session.has_changes() else ''}")
-        self.title.setToolTip(self.session.path or "This project has no file yet")
-        for button, name, text in ((self._undo, "Undo", history.undo_text()),
-                                   (self._redo, "Redo", history.redo_text())):
+        self.title.setToolTip(self.session.path or tr("This project has no file yet"))
+        for button, name, text in ((self._undo, tr("Undo"), history.undo_text()),
+                                   (self._redo, tr("Redo"), history.redo_text())):
             button.setEnabled(bool(text))
-            button.setToolTip(f"{name}: {text}" if text else f"Nothing to {name.lower()}")
+            button.setToolTip(f"{name}: {text}" if text
+                              else tr("Nothing to {lower}", lower=name.lower()))
 
     def show_keys(self):
-        QMessageBox.information(self, "Keys in the Lab", HELP)
+        QMessageBox.information(self, tr("Keys in the Lab"), HELP)
 
     # -- projects -----------------------------------------------------------------------
 
@@ -341,7 +353,7 @@ class LabWorkspace(QWidget):
             menu.addAction(self._actions[name])
         recent = [path for path in load_setting(_RECENT, []) if os.path.exists(path)]
         if recent:
-            more = menu.addMenu("Open recent")
+            more = menu.addMenu(tr("Open recent"))
             for path in recent:
                 more.addAction(os.path.basename(path), lambda path=path: self.open(path)
                                ).setToolTip(path)
@@ -349,13 +361,13 @@ class LabWorkspace(QWidget):
         for name in ("save", "save_as"):
             menu.addAction(self._actions[name])
         menu.addSeparator()
-        menu.addAction("Import tables or shot lists…", self.ask_import)
-        menu.addAction("Export charts…", lambda: self.export(CHARTS))
-        menu.addAction("Export tables…", lambda: self.export(TABLES))
-        menu.addAction("Export the 3D view as a picture or video…", self.save_view)
-        menu.addAction("Export a research package…", lambda: self.export(PACKAGE))
+        menu.addAction(tr("Import tables or shot lists…"), self.ask_import)
+        menu.addAction(tr("Export charts…"), lambda: self.export(CHARTS))
+        menu.addAction(tr("Export tables…"), lambda: self.export(TABLES))
+        menu.addAction(tr("Export the 3D view as a picture or video…"), self.save_view)
+        menu.addAction(tr("Export a research package…"), lambda: self.export(PACKAGE))
         menu.addSeparator()
-        menu.addAction("What the numbers mean…", self.explain)
+        menu.addAction(tr("What the numbers mean…"), self.explain)
 
     # -- files that go out and come in ---------------------------------------------------
 
@@ -386,7 +398,7 @@ class LabWorkspace(QWidget):
 
     def export(self, kind):
         if not self.session.project.sources:
-            self.tell("There is nothing to export yet. Add a film first")
+            self.tell(tr("There is nothing to export yet. Add a film first"))
             return
         dialog = ExportDialog(self.session, self.charts, self.tables, self)
         dialog.show_kind(kind)
@@ -397,12 +409,12 @@ class LabWorkspace(QWidget):
         if self.pages.currentWidget() is self.sections:
             dialog = self.sections.figure_dialog(self)
             if dialog is None:
-                self.tell("Choose what to show first; it can be saved if the film is found")
+                self.tell(tr("Choose what to show first; it can be saved if the film is found"))
             else:
                 self._open_saving(dialog)
             return
         if self.session.source is None or not self.session.file_of(self.session.source_id):
-            self.tell("The 3D view can be saved when a film is open and its file is found")
+            self.tell(tr("The 3D view can be saved when a film is open and its file is found"))
             return
         self._open_saving(FigureDialog(
             self.session, self.page.volume.canvas, self.page.slices, self))
@@ -411,14 +423,15 @@ class LabWorkspace(QWidget):
         """Ask how to save what the page Pictures shows."""
         dialog = self.pictures.dialog(self)
         if dialog is None:
-            self.tell("Choose what to show first; it can be saved if the film is found")
+            self.tell(tr("Choose what to show first; it can be saved if the film is found"))
         else:
             self._open_saving(dialog)
 
     def _open_saving(self, dialog):
         dialog.saved = self._on_saved
         dialog.failed = lambda title, error: QMessageBox.warning(
-            self, f"{title} not saved", f"{title} couldn't be saved.\n\n{error}")
+            self, tr("{what} not saved", what=title),
+            tr("{title} couldn't be saved.\n\n{error}", title=title, error=error))
         self._open_dialog(dialog)
 
     def _open_dialog(self, dialog):
@@ -429,17 +442,20 @@ class LabWorkspace(QWidget):
 
     def _on_saved(self, title, paths):
         """Say so, and warn of names of folders in what is meant to be published."""
-        text = f"Saved: {os.path.basename(paths[0])}" if len(paths) == 1 else (
-            f"Saved {len(paths)} files in “{os.path.basename(os.path.dirname(paths[0]))}”")
+        text = tr("Saved: {basename}",
+                  basename=os.path.basename(paths[0])) if len(paths) == 1 else (
+            tr("Saved {paths} files in “{basename}”", paths=len(paths),
+               basename=os.path.basename(os.path.dirname(paths[0]))))
         found = package.personal_paths(paths[0]) if os.path.isdir(paths[0]) else []
         if found:
             files = ", ".join(sorted({os.path.basename(name) for name, _ in found})[:3])
-            text += (f". Something you wrote names a folder of a computer ({found[0][1]}), in "
-                     f"{files}. Look at it before you publish the package")
-        self.notice.offer(text, (BUTTON_TEXT, lambda: reveal(paths[0])), close="Close")
+            text += (tr(". Something you wrote names a folder of a computer ({value}), in "
+                        "{files}. Look at it before you publish the package", value=found[0][1],
+                        files=files))
+        self.notice.offer(text, (BUTTON_TEXT, lambda: reveal(paths[0])), close=tr("Close"))
 
     def ask_import(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, "Import tables or shot lists",
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Import tables or shot lists"),
                                                 self._folder(), FILES)
         if paths:
             self.import_files(paths)
@@ -449,7 +465,7 @@ class LabWorkspace(QWidget):
         try:
             dialog = ImportDialog(self.session, paths, self)
         except LabError as error:
-            QMessageBox.warning(self, "Can't be imported", f"{error}.".replace("..", "."))
+            QMessageBox.warning(self, tr("Can't be imported"), f"{error}.".replace("..", "."))
             return
         self._open_dialog(dialog)
 
@@ -467,7 +483,8 @@ class LabWorkspace(QWidget):
     def ask_about_changes(self):
         """``save``, ``discard`` or ``stay``."""
         answer = QMessageBox.question(
-            self, "Unsaved changes", f"Save the changes in “{self.session.title()}”?",
+            self, tr("Unsaved changes"), tr("Save the changes in “{title}”?",
+                                        title=self.session.title()),
             QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
         return {QMessageBox.Save: "save", QMessageBox.Discard: "discard"}.get(answer, "stay")
 
@@ -478,7 +495,7 @@ class LabWorkspace(QWidget):
             self.session.new()
 
     def ask_open(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open a Lab project", self._folder(),
+        path, _ = QFileDialog.getOpenFileName(self, tr("Open a Lab project"), self._folder(),
                                               PROJECTS)
         if path:
             self.open(path)
@@ -505,16 +522,17 @@ class LabWorkspace(QWidget):
         missing = [source.title for source in self.session.project.sources.values()
                    if self.session.file_of(source.id) is None]
         if missing:
-            self.tell(f"Not found on this computer: {', '.join(missing)}. Use “Find…” on the left")
+            self.tell(tr("Not found on this computer: {join}. Use “Find…” on the left",
+                         join=', '.join(missing)))
         return True
 
     def ask_newer(self, autosave):
         """Whether to go on with changes that were never saved."""
-        when = time.strftime("%d %B, %H:%M", time.localtime(os.path.getmtime(autosave)))
+        when = moment(os.path.getmtime(autosave))
         return QMessageBox.question(
-            self, "Unsaved changes found",
-            f"The Lab ended with changes from {when} that weren't saved. Open them?\n\n"
-            "No opens the project as it was saved, and the changes are lost.",
+            self, tr("Unsaved changes found"),
+            tr("The Lab ended with changes from {when} that weren't saved. Open them?\n\n"
+               "No opens the project as it was saved, and the changes are lost.", when=when),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes
 
     def save(self):
@@ -525,7 +543,7 @@ class LabWorkspace(QWidget):
     def save_as(self):
         start = self.session.path or os.path.join(
             os.path.expanduser("~"), self.session.title() + store.SUFFIX)
-        path, _ = QFileDialog.getSaveFileName(self, "Save the project", start, PROJECTS)
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save the project"), start, PROJECTS)
         if not path:
             return False
         return self._save_to(path if path.endswith(store.SUFFIX) else path + store.SUFFIX)
@@ -548,7 +566,7 @@ class LabWorkspace(QWidget):
         if not found:
             return
         path = found[0]
-        when = time.strftime("%d %B, %H:%M", time.localtime(os.path.getmtime(path)))
+        when = moment(os.path.getmtime(path))
 
         def forget():
             with suppress(OSError):
@@ -558,8 +576,8 @@ class LabWorkspace(QWidget):
         def recover():
             if self.may_leave() and self.session.recover(path):
                 self._restore(self.session.project.view_state)
-        self.notice.offer(f"A project that was never saved was found, from {when}.",
-                          ("Open it", recover), ("Delete it", forget))
+        self.notice.offer(tr("A project that was never saved was found, from {when}.", when=when),
+                          (tr("Open it"), recover), (tr("Delete it"), forget))
 
     # -- what is generated and loaded in the rest of the app ----------------------------
 
@@ -582,8 +600,9 @@ class LabWorkspace(QWidget):
             path = film
         if path is None:
             if info:
-                self.notice.offer(f"The film of this result, {info.get('filename')}, wasn't "
-                                  "found.", ("Find it…", lambda: self._locate(info, values)))
+                self.notice.offer(
+                    tr("The film of this result, {get}, wasn't found.", get=info.get("filename")),
+                    (tr("Find it…"), lambda: self._locate(info, values)))
             return
         self._bring_film(path, values)
 
@@ -600,16 +619,17 @@ class LabWorkspace(QWidget):
         session = self.session
         known = any(session.file_of(source_id) == path for source_id in session.project.sources)
         if session.project.sources and not known and not sure:
-            self.notice.offer(f"Add {os.path.basename(path)} to this project?",
-                              ("Add", lambda: self._bring_film(path, values, sure=True)))
+            self.notice.offer(tr("Add {basename} to this project?",
+                                 basename=os.path.basename(path)),
+                              (tr("Add"), lambda: self._bring_film(path, values, sure=True)))
             return
-        with session.history.group("Open result"):
+        with session.history.group(tr("Open result")):
             source_id = session.add_film(path)
             volume = session.add_volume(source_id, **values) if source_id and values else None
         if volume is not None:
             self.films.open(volume.id)
         if source_id and not session.features(source_id).done.any():
-            self.notice.offer(_NOT_ANALYSED, ("Analyse", self.analyse))
+            self.notice.offer(_NOT_ANALYSED, (tr("Analyse"), self.analyse))
 
     def shows(self, path):
         """Whether the film at *path* is the one that is shown here."""
@@ -639,10 +659,10 @@ class LabWorkspace(QWidget):
         """Calculate the features; the cuts follow if there are none yet."""
         session, source_id = self.session, self.session.source_id
         if not source_id:
-            self.tell("Add a film first")
+            self.tell(tr("Add a film first"))
             return
         if session.is_analysing():
-            self.tell("Something is being calculated already. It can be cancelled below")
+            self.tell(tr("Something is being calculated already. It can be cancelled below"))
             return
 
         if self.notice.words.text() == _NOT_ANALYSED:       # it happens now
@@ -655,9 +675,9 @@ class LabWorkspace(QWidget):
 
     def find_shots(self, settings=None):
         if not self.session.source_id:
-            self.tell("Add a film first")
+            self.tell(tr("Add a film first"))
         elif not self.session.features().done.any():
-            self.tell("Analyse the film first")
+            self.tell(tr("Analyse the film first"))
         else:
             self.session.find_shots(self.session.source_id, settings)
 

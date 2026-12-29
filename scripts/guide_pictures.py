@@ -1,6 +1,7 @@
 """Makes the pictures of the guide from the running Lab.
 
     python scripts/guide_pictures.py MAN_WITH_A_MOVIE_CAMERA.mp4 DESIGN_FOR_DREAMING.mp4
+    KINOVOLUME_LANGUAGE=es python scripts/guide_pictures.py …     # the same for the Spanish guide
 
 Both films are in the public domain (archive.org: ChelovekskinoapparatomManWithAMovieCamera and
 Designfo1956).  Of the first, only 5:50 to 16:20 is used.  Run it again when the Lab looks
@@ -17,7 +18,13 @@ HOME = tempfile.mkdtemp()
 os.environ["HOME"] = HOME                       # the settings of the user stay as they are
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-OUT = os.path.join(ROOT, "resources", "guide", "pictures")
+
+from utils import language
+
+language.use(os.environ.get("KINOVOLUME_LANGUAGE", "en"))       # before the interface loads
+OUT = os.path.join(ROOT, "resources", "guide", "pictures",
+                   *([] if language.language() == "en" else [language.language()]))
+os.makedirs(OUT, exist_ok=True)
 
 import cv2
 from PySide6.QtCore import QPoint, QRect, Qt
@@ -39,6 +46,17 @@ WORDS = {
 SEQUENCES = {"Waking up": ((10, 48), (5, 62)), "The city begins": ((420, 560), ()),
              "The show": ((), (100, 205)), "The kitchen": ((), (208, 305)),
              "The road": ((184, 240), (478, 556))}
+#: the same words in the other guides
+_SAID = {"es": {
+    "Car": "Carro", "Machine": "Máquina", "Face": "Rostro", "Rails and roads": "Rieles y caminos",
+    "Street": "Calle", "Waking up": "Despertar", "The city begins": "La ciudad empieza",
+    "The show": "El espectáculo", "The kitchen": "La cocina", "The road": "La carretera",
+    "Themes": "Temas", "Sequences": "Secuencias",
+    "Man with a Movie Camera (part)": "El hombre de la cámara (parte)"}}
+
+
+def said(text):
+    return _SAID.get(language.language(), {}).get(text, text)
 
 
 def excerpt(path, folder):
@@ -114,16 +132,16 @@ def main(first, second):
     session, history = lab.session, lab.session.history
     films = [session.add_film(path) for path in (excerpt(first, HOME), named)]
     for film, title in zip(films, ("Man with a Movie Camera (part)", "Design for Dreaming")):
-        history.change(film, label=title)
+        history.change(film, label=said(title))
         session.show_film(film)
         lab.analyse()
         until(app, lambda: not session.is_analysing())
-    themes = coding.add_track(history, "Themes")
-    parts = coding.add_track(history, "Sequences")
+    themes = coding.add_track(history, said("Themes"))
+    parts = coding.add_track(history, said("Sequences"))
     items = []
     for track, entries in ((themes, WORDS), (parts, SEQUENCES)):
         for name, places in entries.items():
-            word = coding.add_category(history, track.id, name)
+            word = coding.add_category(history, track.id, said(name))
             for film, found in zip(films, places):
                 fps = float(session.project.sources[film].fps)
                 spans = [tuple(round(entry * fps) for entry in found)] if (
@@ -163,7 +181,7 @@ def main(first, second):
 
     lab.show_page(2)
     view = lab.sections
-    car = next(word.id for word in session.project.categories.values() if word.name == "Car")
+    car = next(word.id for word in session.project.categories.values() if word.name == said("Car"))
     view.show_key(next(view.what.itemData(row) for row in range(view.what.count())
                        if car in str(view.what.itemData(row))))
     run(app, 6)

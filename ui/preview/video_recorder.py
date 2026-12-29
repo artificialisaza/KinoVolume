@@ -19,6 +19,8 @@ import threading
 import cv2
 import numpy as np
 
+from utils.language import tr
+
 MP4 = "MP4 video"
 FRAMES = "PNG frames"
 CLEAR_FRAMES = "PNG frames, transparent background"
@@ -82,7 +84,8 @@ class VideoRecorder:
         try:
             os.makedirs(folder or ".", exist_ok=True)
         except OSError as error:
-            raise RecorderError(f"The folder can't be made: {error.strerror}") from error
+            raise RecorderError(tr("The folder can't be made: {strerror}",
+                                   strerror=error.strerror)) from error
         self._thread = threading.Thread(target=self._run, name="video-writer", daemon=True)
         self._thread.start()
 
@@ -150,15 +153,16 @@ class VideoRecorder:
             writer.close(done)
             if done:
                 if not self.written:
-                    raise RecorderError("There was no picture to save")
+                    raise RecorderError(tr("There was no picture to save"))
                 self._verify()
                 os.rename(self._partial, self.path)
         except RecorderError as error:
             done, self._error = False, str(error)
         except OSError as error:
-            done, self._error = False, f"The video can't be written: {error.strerror or error}"
+            done, self._error = False, tr("The video can't be written: {value}",
+                                          value=error.strerror or error)
         except Exception as error:  # the interface must hear of it, not hang
-            done, self._error = False, f"The video can't be written: {error}"
+            done, self._error = False, tr("The video can't be written: {error}", error=error)
         if not done:
             if writer is not None:
                 try:
@@ -195,7 +199,7 @@ class VideoRecorder:
             picture, times = item
             free = shutil.disk_usage(os.path.dirname(self._partial) or ".").free
             if free < _SPARE_BYTES + picture.nbytes:
-                raise RecorderError("The disk is full. Free some space and try again.")
+                raise RecorderError(tr("The disk is full. Free some space and try again."))
             for _ in range(times):
                 writer.write(picture)
                 self.written += 1
@@ -211,8 +215,8 @@ class VideoRecorder:
         film.release()
         if not readable or found != self.written:
             raise RecorderError(
-                f"The encoder wrote {found} of {self.written} pictures. "
-                f"Save as {FRAMES} instead.")
+                tr("The encoder wrote {found} of {written} pictures. Save as {frames} instead.",
+                   found=found, written=self.written, frames=FRAMES))
 
     def _remove(self):
         try:
@@ -236,7 +240,7 @@ class _Frames:
         done, data = cv2.imencode(".png", cv2.cvtColor(picture, code),
                                   [cv2.IMWRITE_PNG_COMPRESSION, 3])
         if not done:
-            raise RecorderError("A picture can't be turned into a PNG file")
+            raise RecorderError(tr("A picture can't be turned into a PNG file"))
         # Written here and not by OpenCV, which doesn't say when a disk is full
         with open(os.path.join(self._folder, f"frame_{self._count:06d}.png"), "wb") as f:
             f.write(data)
@@ -284,7 +288,7 @@ class _QtVideo:
         kind = QMediaFormat(QMediaFormat.FileFormat.MPEG4)
         kind.setVideoCodec(QMediaFormat.VideoCodec.H264)
         if not kind.isSupported(QMediaFormat.ConversionMode.Encode):
-            raise RecorderError("No H.264 encoder")
+            raise RecorderError(tr("No H.264 encoder"))
         recorder = self._recorder
         recorder.setMediaFormat(kind)
         recorder.setVideoFrameRate(fps)
@@ -306,10 +310,10 @@ class _QtVideo:
         self._picture = self._planes = None  # the last one, and what became of it
         recorder.record()
         if self._error or recorder.recorderState() == self._stopped:
-            raise RecorderError(self._error or "The encoder doesn't start")
+            raise RecorderError(self._error or tr("The encoder doesn't start"))
 
     def _on_error(self, _code, text):
-        self._error = text or "The encoder failed"
+        self._error = text or tr("The encoder failed")
         self._loop.quit()
 
     def _send(self, frame):
@@ -322,7 +326,7 @@ class _QtVideo:
         waited_too_long = not self._timeout.isActive()
         self._timeout.stop()
         if self._error or waited_too_long:
-            raise RecorderError(self._error or "The encoder doesn't answer")
+            raise RecorderError(self._error or tr("The encoder doesn't answer"))
 
     def write(self, picture):
         if picture is not self._picture:  # a live recording repeats many
@@ -333,7 +337,7 @@ class _QtVideo:
             self._picture = picture
         frame = self._Frame(self._format)
         if not frame.map(self._map):
-            raise RecorderError("No memory for a video frame")
+            raise RecorderError(tr("No memory for a video frame"))
         for plane, data in enumerate(self._planes):
             data = data.reshape(data.shape[0], -1)
             stride = frame.bytesPerLine(plane)
@@ -368,7 +372,8 @@ class _OpenCvVideo:
             path, cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*"avc1"), fps, size)
         if not self._writer.isOpened():
             raise RecorderError(
-                f"This computer can't write H.264 video. Save as {FRAMES} instead.")
+                tr("This computer can't write H.264 video. Save as {frames} instead.",
+                   frames=FRAMES))
 
     def write(self, picture):
         self._writer.write(cv2.cvtColor(picture, cv2.COLOR_RGB2BGR))
@@ -385,7 +390,7 @@ class _ProRes:
     def __init__(self, path, size, fps):
         program = find_ffmpeg()
         if program is None:
-            raise RecorderError("ProRes needs ffmpeg, which isn't installed")
+            raise RecorderError(tr("ProRes needs ffmpeg, which isn't installed"))
         self._process = subprocess.Popen(
             [program, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
              "-s", "{}x{}".format(*size), "-r", f"{fps:g}", "-i", "-",
@@ -403,7 +408,7 @@ class _ProRes:
     def _failure(self):
         self._reader.join(1)
         last = self._messages[-1].decode(errors="replace").strip() if self._messages else ""
-        return RecorderError(f"ffmpeg failed: {last or 'no reason given'}")
+        return RecorderError(tr("ffmpeg failed: {value}", value=last or tr('no reason given')))
 
     def write(self, picture):
         try:

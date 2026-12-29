@@ -11,6 +11,8 @@ part of saved files, so renaming one needs a new ``VERSION`` and a translation i
 
 from dataclasses import dataclass
 
+from utils.language import tr
+
 VERSION = 1
 SMALLEST = 10  # px that borders leave of the frame
 
@@ -25,9 +27,9 @@ class Field:
 
 
 _FLAG = "flag"
-_SLIT = "Slit position"
-_BORDERS = "Mask borders"
-_CENTRE = "Centre"
+_SLIT = tr("Slit position")
+_BORDERS = tr("Mask borders")
+_CENTRE = tr("Centre")
 
 FIELDS = {
     "Cuboid": {
@@ -35,70 +37,70 @@ FIELDS = {
         "cuboid_border_right": Field("x", _BORDERS),
         "cuboid_border_top": Field("y", _BORDERS),
         "cuboid_border_bottom": Field("y", _BORDERS),
-        "cuboid_fill_mode": Field(("Void", "Fill"), "Fill mode"),
-        "cuboid_preview_enabled": Field(_FLAG, "3D preview"),
-        "fill_count": Field((0, 1_000_000), "Planes"),
-        "fill_spacing": Field((0.1, 20.0), "Spacing"),
-        "fill_lock_length": Field(_FLAG, "Keep length"),
-        "extraction_mode": Field(("none", "chroma", "edge_detect", "ai_segment"), "Extraction"),
-        "chroma_color": Field("colour", "Chroma colour"),
-        "chroma_tolerance": Field((0.0, 1.0), "Chroma tolerance"),
-        "chroma_fade": Field((0.0, 1.0), "Chroma fade"),
-        "edge_canny_low": Field((1, 255), "Edge detection"),
-        "edge_canny_high": Field((1, 255), "Edge detection"),
-        "edge_dilate": Field((0, 10), "Edge detection"),
-        "edge_min_area": Field("area", "Edge detection"),
-        "ai_model": Field(("u2netp", "u2net"), "AI model"),
-        "ai_confidence": Field((0.01, 0.99), "AI confidence"),
-        "extraction_prompt_point": Field("point", "Selected object"),
-        "extraction_invert": Field(_FLAG, "Invert mask"),
+        "cuboid_fill_mode": Field(("Void", "Fill"), tr("Fill mode")),
+        "cuboid_preview_enabled": Field(_FLAG, tr("3D preview")),
+        "fill_count": Field((0, 1_000_000), tr("Planes")),
+        "fill_spacing": Field((0.1, 20.0), tr("Spacing")),
+        "fill_lock_length": Field(_FLAG, tr("Keep length")),
+        "extraction_mode": Field(("none", "chroma", "edge_detect", "ai_segment"), tr("Extraction")),
+        "chroma_color": Field("colour", tr("Chroma colour")),
+        "chroma_tolerance": Field((0.0, 1.0), tr("Chroma tolerance")),
+        "chroma_fade": Field((0.0, 1.0), tr("Chroma fade")),
+        "edge_canny_low": Field((1, 255), tr("Edge detection")),
+        "edge_canny_high": Field((1, 255), tr("Edge detection")),
+        "edge_dilate": Field((0, 10), tr("Edge detection")),
+        "edge_min_area": Field("area", tr("Edge detection")),
+        "ai_model": Field(("u2netp", "u2net"), tr("AI model")),
+        "ai_confidence": Field((0.01, 0.99), tr("AI confidence")),
+        "extraction_prompt_point": Field("point", tr("Selected object")),
+        "extraction_invert": Field(_FLAG, tr("Invert mask")),
     },
     "Cylinder": {
         "cylinder_center_x": Field("x", _CENTRE),
         "cylinder_center_y": Field("y", _CENTRE),
-        "cylinder_radius": Field("radius", "Radius"),
+        "cylinder_radius": Field("radius", tr("Radius")),
         "cylinder_preview_quality": Field(
-            ("High", "Medium", "Low", "Ultra", "Full", "No preview"), "3D preview"),
+            ("High", "Medium", "Low", "Ultra", "Full", "No preview"), tr("3D preview")),
     },
     "Rings": {
         "rings_center_x": Field("x", _CENTRE),
         "rings_center_y": Field("y", _CENTRE),
         "rings_sampling_mode": Field(
-            ("All frames (scaled)", "Equal-area", "Fit to frame size"), "Sampling"),
-        "rings_max_output": Field((256, 32768), "Largest picture"),
-        "rings_reverse_time": Field(_FLAG, "Reverse time"),
+            ("All frames (scaled)", "Equal-area", "Fit to frame size"), tr("Sampling")),
+        "rings_max_output": Field((256, 32768), tr("Largest picture")),
+        "rings_reverse_time": Field(_FLAG, tr("Reverse time")),
     },
     "Slice": {
-        "slit_orientation": Field(("Vertical", "Horizontal"), "Orientation"),
-        "orthogonal_enabled": Field(_FLAG, "Orthogonal slices"),
-        "slit_width": Field((1, 99999), "Slit width"),
+        "slit_orientation": Field(("Vertical", "Horizontal"), tr("Orientation")),
+        "orthogonal_enabled": Field(_FLAG, tr("Orthogonal slices")),
+        "slit_width": Field((1, 99999), tr("Slit width")),
         "slit_position": Field("place", _SLIT),
-        "slice_reverse_time": Field(_FLAG, "Reverse time"),
-        "ortho_width": Field((1, 99999), "Slit width"),
+        "slice_reverse_time": Field(_FLAG, tr("Reverse time")),
+        "ortho_width": Field((1, 99999), tr("Slit width")),
         "ortho_position": Field("place", _SLIT),
     },
     "Slit-scan": {
-        "slitscan_mask_type": Field(("Vertical", "Horizontal"), "Mask type"),
+        "slitscan_mask_type": Field(("Vertical", "Horizontal"), tr("Mask type")),
         "slitscan_sampling_mode": Field(
-            ("Planar cut (3D)", "All frames", "Fit to frame size"), "Sampling"),
-        "slitscan_scan_direction": Field(("L→R", "R→L", "T→B", "B→T"), "Scan direction"),
-        "slitscan_slit_width": Field((1, 99999), "Slit width"),
+            ("Planar cut (3D)", "All frames", "Fit to frame size"), tr("Sampling")),
+        "slitscan_scan_direction": Field(("L→R", "R→L", "T→B", "B→T"), tr("Scan direction")),
+        "slitscan_slit_width": Field((1, 99999), tr("Slit width")),
         "slitscan_border_left": Field("x", _BORDERS),
         "slitscan_border_right": Field("x", _BORDERS),
         "slitscan_border_top": Field("y", _BORDERS),
         "slitscan_border_bottom": Field("y", _BORDERS),
-        "slitscan_reverse_time": Field(_FLAG, "Reverse time"),
+        "slitscan_reverse_time": Field(_FLAG, tr("Reverse time")),
         "slitscan_plane_position": Field("plane", _SLIT),
     },
     "Slit-tear": {
-        "slittear_lines": Field("lines", "Drawn lines"),
-        "slittear_line_width": Field((1, 10), "Line width"),
+        "slittear_lines": Field("lines", tr("Drawn lines")),
+        "slittear_line_width": Field((1, 10), tr("Line width")),
     },
 }
 # For every mode
 _FORMATS = {
-    "image_format": Field(("png", "tiff"), "Image format"),
-    "mesh_format": Field(("glTF/GLB", "OBJ (Wavefront)"), "3D format"),
+    "image_format": Field(("png", "tiff"), tr("Image format")),
+    "mesh_format": Field(("glTF/GLB", "OBJ (Wavefront)"), tr("3D format")),
 }
 _FIELD = {name: field for fields in (*FIELDS.values(), _FORMATS)
           for name, field in fields.items()}
@@ -179,9 +181,9 @@ def clean(recipe):
     Raises ValueError if *recipe* isn't one, or comes from a newer version of the app.
     """
     if not isinstance(recipe, dict) or not isinstance(recipe.get("settings"), dict):
-        raise ValueError("These aren't settings of KinoVolume.")
+        raise ValueError(tr("These aren't settings of KinoVolume."))
     if not isinstance(recipe.get("version"), int) or recipe["version"] > VERSION:
-        raise ValueError("These settings come from a newer version of KinoVolume.")
+        raise ValueError(tr("These settings come from a newer version of KinoVolume."))
     found = {}
     for name, value in recipe["settings"].items():
         field = _FIELD.get(name) if isinstance(name, str) else None
@@ -258,11 +260,11 @@ def changes(old, new):
     before, after = old.get("range"), new.get("range")
     if before != after and before and after:
         if (before["start"], before["end"]) != (after["start"], after["end"]):
-            said.append("Marks")
+            said.append(tr("Marks"))
         if before["skip"] != after["skip"]:
-            said.append("Skip")
+            said.append(tr("Skip"))
     if old.get("mode") != new.get("mode"):
-        said.append("Mode")
+        said.append(tr("Mode"))
     return said
 
 

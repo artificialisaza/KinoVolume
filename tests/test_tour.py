@@ -11,6 +11,7 @@ from models.video_source import VideoSource
 from tests.conftest import finish_exports, run_interface, wait
 from ui.session_desk import SessionDesk
 from ui.tour import Pointer, example_film, was_seen
+from utils.language import tr
 
 
 @pytest.fixture
@@ -34,13 +35,13 @@ def _title(window):
 
 def _is_done(window):
     window.tour.look()
-    return window.tour.strip.done.text() == "Done."
+    return window.tour.strip.done.text() == tr("Done.")
 
 
 def _to_step(window, title):
     """Every step before the one with *title*, done by the tour."""
     window.tour.start()
-    while _title(window) != title:
+    while _title(window) != tr(title):
         if window.tour.strip.do_button.isEnabled():
             window.tour.strip.do_button.click()
         wait(lambda: _is_done(window), 60)
@@ -73,7 +74,7 @@ def test_the_whole_tour_done_by_the_app(window):
     assert len(os.listdir(window._last_result["frames_dir"])) == 200
     assert window.shelf.current.saved
     assert list(window._lab.session.cut_frames()) == [200, 360, 485]
-    assert window.tour.strip.next_button.text() == "Finish"
+    assert window.tour.strip.next_button.text() == tr("Finish")
     assert not window.tour.strip.guide_button.isHidden()
     window.tour.strip.next_button.click()
     assert not window.tour.is_running() and window.tour.strip.isHidden()
@@ -109,10 +110,10 @@ def test_only_the_volume_has_to_be_made_before_going_on(window):
     for _ in range(3):
         assert strip.next_button.isEnabled()
         strip.next_button.click()
-    assert _title(window) == "Make the volume"
+    assert _title(window) == tr("Make the volume")
     assert not strip.next_button.isEnabled()
     strip.back_button.click()
-    assert _title(window) == "Choose how to cut it"
+    assert _title(window) == tr("Choose how to cut it")
 
 
 def test_leaving_and_coming_back(window):

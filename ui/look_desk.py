@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 from models.result import scene_id
 from ui.preview import look as looks
 from utils import settings
+from utils.language import tr
 from utils.named_store import NamedStore
 
 _SAME = "same_look"
@@ -26,7 +27,7 @@ class LookDesk(QObject):
         self.paused = False     # somebody else is using the view for a while
         self.same = bool(settings.load_setting(_SAME, False))
         self.store = NamedStore(".kinovolume_looks.json", "looks")
-        self.menu = QMenu("Looks", window)
+        self.menu = QMenu(tr("Looks"), window)
         self.menu.setToolTipsVisible(True)
 
     def serve(self, view):
@@ -80,33 +81,33 @@ class LookDesk(QObject):
         menu, is_fill = self.menu, self._view.is_fill()
         menu.clear()
         for name, look in looks.BUILT_IN.items():
-            action = menu.addAction(name, lambda look=look: self.use(look))
+            action = menu.addAction(tr(name), lambda look=look: self.use(look))
             if name in looks.NEED_FILL and not is_fill:
                 action.setEnabled(False)
-                action.setToolTip("Needs the frames inside a filled Cuboid")
+                action.setToolTip(tr("Needs the frames inside a filled Cuboid"))
         own = self.store.names(_GROUP)
         if own:
             menu.addSeparator()
             for name in own:
                 menu.addAction(name, lambda name=name: self.use_own(name))
         menu.addSeparator()
-        menu.addAction("Save This Look…", self.save)
+        menu.addAction(tr("Save This Look…"), self.save)
         others = [item for item in self._window.shelf.items
                   if item.look and item is not self._item(self._view.scene())]
         if others:
-            take = menu.addMenu("As in Another Result")
+            take = menu.addMenu(tr("As in Another Result"))
             for item in others:
                 take.addAction(f"{item.title}  ({item.name})",
                                lambda look=item.look: self.use(look))
-        same = menu.addAction("Same Look for Every Volume")
+        same = menu.addAction(tr("Same Look for Every Volume"))
         same.setCheckable(True)
         same.setChecked(self.same)
-        same.setToolTip("Volumes that you open next are shown like the one before them.\n"
-                        "Off: each one comes back as you left it")
+        same.setToolTip(tr("Volumes that you open next are shown like the one before them.\n"
+                           "Off: each one comes back as you left it"))
         same.toggled.connect(self.set_same)
         if own:
             menu.addSeparator()
-            rename, delete = menu.addMenu("Rename"), menu.addMenu("Delete")
+            rename, delete = menu.addMenu(tr("Rename")), menu.addMenu(tr("Delete"))
             for name in own:
                 rename.addAction(name, lambda name=name: self.rename(name))
                 delete.addAction(name, lambda name=name: self.delete(name))
@@ -118,7 +119,7 @@ class LookDesk(QObject):
         try:
             self.use(looks.clean(self.store.get(_GROUP, name)))
         except ValueError as error:
-            QMessageBox.warning(self._window, "Look not used", str(error))
+            QMessageBox.warning(self._window, tr("Look not used"), str(error))
 
     def named(self):
         """``(name, look)`` of all that can be chosen: the built-in ones, then the user's."""
@@ -148,19 +149,19 @@ class LookDesk(QObject):
 
     def _may_replace(self, name):
         return self.store.get(_GROUP, name) is None or QMessageBox.question(
-            self._window, "Replace look", f"Replace the look “{name}”?",
+            self._window, tr("Replace look"), tr("Replace the look “{name}”?", name=name),
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
     def rename(self, name):
         new, done = QInputDialog.getText(
-            self._window, "Rename look", "New name:", QLineEdit.Normal, name)
+            self._window, tr("Rename look"), tr("New name:"), QLineEdit.Normal, name)
         new = " ".join(new.split())[:80]
         if done and new and new != name and self._may_replace(new):
             self._keep(lambda: self.store.rename(_GROUP, name, new))
 
     def delete(self, name):
         if QMessageBox.question(
-                self._window, "Delete look", f"Delete the look “{name}”?",
+                self._window, tr("Delete look"), tr("Delete the look “{name}”?", name=name),
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
             self._keep(lambda: self.store.delete(_GROUP, name))
 
@@ -168,8 +169,8 @@ class LookDesk(QObject):
         try:
             work()
         except OSError as error:
-            QMessageBox.warning(self._window, "Not saved",
-                                f"The looks couldn't be saved.\n\n{error}")
+            QMessageBox.warning(self._window, tr("Not saved"),
+                                tr("The looks couldn't be saved.\n\n{error}", error=error))
 
 
 class SaveLookDialog(QDialog):
@@ -177,13 +178,13 @@ class SaveLookDialog(QDialog):
 
     def __init__(self, look, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Save this look")
+        self.setWindowTitle(tr("Save this look"))
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Name:"))
+        layout.addWidget(QLabel(tr("Name:")))
         self.name = QLineEdit()
         self.name.setMaxLength(80)
         layout.addWidget(self.name)
-        layout.addWidget(QLabel("What belongs to it? The rest stays as it is when you use it."))
+        layout.addWidget(QLabel(tr("What belongs to it? The rest stays as it is when you use it.")))
         self.parts = {}
         for part, text in looks.PARTS.items():
             if part in look:
@@ -192,7 +193,7 @@ class SaveLookDialog(QDialog):
                 box.toggled.connect(self._refresh)
                 layout.addWidget(box)
         buttons = QDialogButtonBox()
-        self.save_btn = buttons.addButton("Save", QDialogButtonBox.AcceptRole)
+        self.save_btn = buttons.addButton(tr("Save"), QDialogButtonBox.AcceptRole)
         buttons.addButton(QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

@@ -10,6 +10,7 @@ from vtkmodules.util.numpy_support import vtk_to_numpy
 from vtkmodules.vtkCommonCore import vtkUnsignedCharArray
 
 from ui.preview import camera_math as cm
+from utils.language import tr
 
 SSAA = 4                  # times larger is what VTK draws with SSAA
 _SMOOTH_PIXELS = 9_000_000  # up to here a picture without SSAA is drawn twice as large
@@ -202,7 +203,8 @@ class SceneDirector:
         """The scene as an array of *size*: RGB, or RGBA without a background."""
         width, height = size
         if max(size) > self.largest_side():
-            raise ValueError(f"{width} x {height} is too large for this graphics card")
+            raise ValueError(tr("{width} x {height} is too large for this graphics card",
+                                width=width, height=height))
         view, window = self._view, self._view.plotter.render_window
         # Seen through many planes there is no SSAA; draw larger here instead
         factor = 2 if view.is_peeling() and 4 * width * height <= _SMOOTH_PIXELS else 1

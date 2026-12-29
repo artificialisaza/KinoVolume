@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from ui.widgets.preview_toolbar import PreviewToolbar
 from utils.captures import capture_path, captures_dir
+from utils.language import tr
 
 
 def _icon_path(name):
@@ -84,8 +85,8 @@ class SlicePreview(QWidget):
         self._bottom_bar.setContentsMargins(8, 4, 8, 4)
 
         # Save button (bottom-left) — saves the current 2D preview image
-        self._save_btn = QPushButton("Save")
-        self._save_btn.setToolTip("Save the current 2D preview as PNG")
+        self._save_btn = QPushButton(tr("Save"))
+        self._save_btn.setToolTip(tr("Save the current 2D preview as PNG"))
         self._save_btn.setObjectName("previewBarBtn")
         self._save_btn.setFixedWidth(44)
         self._save_btn.setVisible(False)
@@ -93,14 +94,14 @@ class SlicePreview(QWidget):
         self._bottom_bar.addWidget(self._save_btn)
 
         # View mode buttons
-        self._fit_btn = QPushButton("Fit")
-        self._fit_btn.setToolTip("Scale image to fit within the view")
+        self._fit_btn = QPushButton(tr("Fit"))
+        self._fit_btn.setToolTip(tr("Scale image to fit within the view"))
         self._fit_btn.setObjectName("previewBarBtn")
         self._actual_btn = QPushButton("1:1")
-        self._actual_btn.setToolTip("Show image at actual pixel size (drag to pan)")
+        self._actual_btn.setToolTip(tr("Show image at actual pixel size (drag to pan)"))
         self._actual_btn.setObjectName("previewBarBtn")
-        self._fill_btn = QPushButton("Fill")
-        self._fill_btn.setToolTip("Scale image to fill the view height (drag to pan)")
+        self._fill_btn = QPushButton(tr("Fill", sense="view"))
+        self._fill_btn.setToolTip(tr("Scale image to fill the view height (drag to pan)"))
         self._fill_btn.setObjectName("previewBarBtn")
         for btn in (self._fit_btn, self._actual_btn, self._fill_btn):
             btn.setFixedWidth(40)
@@ -127,7 +128,7 @@ class SlicePreview(QWidget):
             btn.setFixedWidth(28)
             btn.setObjectName("faceToggleBtn")
             name = {"R": "right", "T": "top", "L": "left", "B": "bottom"}[label]
-            btn.setToolTip(f"Solo / toggle {name} face")
+            btn.setToolTip(tr("Solo / toggle {name} face", name=name))
             btn.clicked.connect(lambda _checked, n=name: self._on_face_btn(n))
             self._face_btns[name] = btn
             btn.setVisible(False)
@@ -140,12 +141,12 @@ class SlicePreview(QWidget):
         self._bottom_bar.addWidget(self._flip_spacer)
 
         # Auto-flip toggle — hidden until cuboid mode
-        self._auto_flip_btn = QPushButton("Flip")
+        self._auto_flip_btn = QPushButton(tr("Flip"))
         self._auto_flip_btn.setCheckable(True)
         self._auto_flip_btn.setChecked(True)
         self._auto_flip_btn.setFixedWidth(38)
         self._auto_flip_btn.setObjectName("faceToggleBtn")
-        self._auto_flip_btn.setToolTip("Auto-flip faces for continuous unfolded view")
+        self._auto_flip_btn.setToolTip(tr("Auto-flip faces for continuous unfolded view"))
         self._auto_flip_btn.setVisible(False)
         self._auto_flip_btn.clicked.connect(self._on_auto_flip_toggled)
         self._bottom_bar.addWidget(self._auto_flip_btn)

@@ -16,10 +16,11 @@ from ui.tour import was_seen
 from utils import recent, unsaved
 from utils.export_metadata import load_result
 from utils.find_video import find_video
+from utils.language import counted, tr
 
 logger = logging.getLogger(__name__)
 
-_FILES = f"KinoVolume sessions (*{session_file.SUFFIX})"
+_FILES = tr("KinoVolume sessions (*{suffix})", suffix=session_file.SUFFIX)
 _LAB = ".kvlab"
 
 
@@ -44,14 +45,14 @@ class SessionDesk(QObject):
 
     def build_menu(self, menu):
         """Fill the File menu."""
-        self._add(menu, "Open Film…", self._window.video_panel.ask_open, QKeySequence.Open)
-        self._add(menu, "Open Result Folder…", self._window.video_panel.ask_result)
-        self._add(menu, "Open Session…", self.ask_open, QKeySequence("Ctrl+Shift+O"))
-        self.recent_menu = menu.addMenu("Open Recent")
+        self._add(menu, tr("Open Film…"), self._window.video_panel.ask_open, QKeySequence.Open)
+        self._add(menu, tr("Open Result Folder…"), self._window.video_panel.ask_result)
+        self._add(menu, tr("Open Session…"), self.ask_open, QKeySequence("Ctrl+Shift+O"))
+        self.recent_menu = menu.addMenu(tr("Open Recent"))
         self.recent_menu.aboutToShow.connect(self._fill_recent)
         menu.addSeparator()
-        self._add(menu, "Save Session", self.save, QKeySequence.Save)
-        self._add(menu, "Save Session As…", self.save_as, QKeySequence("Ctrl+Shift+S"))
+        self._add(menu, tr("Save Session"), self.save, QKeySequence.Save)
+        self._add(menu, tr("Save Session As…"), self.save_as, QKeySequence("Ctrl+Shift+S"))
 
     def _add(self, menu, text, action, key=None):
         made = QAction(text, self)
@@ -69,7 +70,7 @@ class SessionDesk(QObject):
     def _when_free(self, action):
         if self._window.is_generating():
             self._window.statusBar().showMessage(
-                "Wait until the result is finished, or cancel it.", 5000)
+                tr("Wait until the result is finished, or cancel it."), 5000)
         else:
             action()
 
@@ -89,9 +90,9 @@ class SessionDesk(QObject):
             action.setToolTip(path)
         if entries:
             self.recent_menu.addSeparator()
-            self.recent_menu.addAction("Clear the List", self._clear_recent)
+            self.recent_menu.addAction(tr("Clear the List"), self._clear_recent)
         else:
-            self.recent_menu.addAction("Nothing yet").setEnabled(False)
+            self.recent_menu.addAction(tr("Nothing yet")).setEnabled(False)
 
     def _clear_recent(self):
         recent.clear()
@@ -161,10 +162,10 @@ class SessionDesk(QObject):
 
     def save_as(self):
         film = self._window.state.video_source
-        name = os.path.splitext(os.path.basename(film.file_path))[0] if film else "Session"
+        name = os.path.splitext(os.path.basename(film.file_path))[0] if film else tr("Session")
         start = self.path or os.path.join(
             self._window.state.output_dir or os.path.expanduser("~"), name + session_file.SUFFIX)
-        path, _ = QFileDialog.getSaveFileName(self._window, "Save the session", start, _FILES)
+        path, _ = QFileDialog.getSaveFileName(self._window, tr("Save the session"), start, _FILES)
         if not path:
             return False
         return self._save_to(
@@ -183,24 +184,25 @@ class SessionDesk(QObject):
         try:
             session_file.write(path, document)
         except OSError as error:
-            QMessageBox.warning(window, "Not saved",
-                                f"The session couldn't be saved.\n\n{error}")
+            QMessageBox.warning(window, tr("Not saved"),
+                                tr("The session couldn't be saved.\n\n{error}", error=error))
             return False
         self.path, self._saved = path, document
         recent.add(recent.SESSION, path)
         self.refresh_title()
-        window.statusBar().showMessage(f"Saved {os.path.basename(path)}", 5000)
+        window.statusBar().showMessage(tr("Saved {basename}",
+                                          basename=os.path.basename(path)), 5000)
         return True
 
     def ask_for_results(self, waiting):
         """Which of the results that aren't saved belong to the session; None to stop."""
-        dialog = KeepDialog(waiting, "Which of these results belong to the session?",
-                            self._window, "Save the Session", trash=False)
+        dialog = KeepDialog(waiting, tr("Which of these results belong to the session?"),
+                            self._window, tr("Save the Session"), trash=False)
         return dialog.kept() if dialog.exec() else None
 
     def ask_open(self):
         path, _ = QFileDialog.getOpenFileName(
-            self._window, "Open a session",
+            self._window, tr("Open a session"),
             os.path.dirname(self.path) if self.path else self._window.state.output_dir, _FILES)
         if path:
             self.open(path)
@@ -212,7 +214,7 @@ class SessionDesk(QObject):
         try:
             document = session_file.read(path)
         except ValueError as error:
-            QMessageBox.warning(self._window, "Session not opened", str(error))
+            QMessageBox.warning(self._window, tr("Session not opened"), str(error))
             return False
         self.path = None
         self._restore(document, os.path.dirname(path))
@@ -258,8 +260,8 @@ class SessionDesk(QObject):
         for entry in document["results"]:
             missing += not self._bring_back(entry)
         if missing:
-            notes.append("1 result isn't in its place any more" if missing == 1 else
-                         f"{missing} results aren't in their place any more")
+            notes.append(tr("1 result isn't in its place any more") if missing == 1 else
+                         tr("{missing} results aren't in their place any more", missing=missing))
         self._open_lab_project((document["lab"] or {}).get("path"), notes)
         if window.state.video_source is not None:
             window.frame_scrubber.go_to(document["frame"])
@@ -280,9 +282,9 @@ class SessionDesk(QObject):
         box = QMessageBox(self._window)
         box.setIcon(QMessageBox.Question)
         box.setText(note + ".")
-        box.setInformativeText("The results can be opened without the film.")
-        locate = box.addButton("Locate…", QMessageBox.AcceptRole)
-        box.addButton("Open Without It", QMessageBox.RejectRole)
+        box.setInformativeText(tr("The results can be opened without the film."))
+        locate = box.addButton(tr("Locate…"), QMessageBox.AcceptRole)
+        box.addButton(tr("Open Without It"), QMessageBox.RejectRole)
         box.exec()
         return box.clickedButton() is locate
 
@@ -306,7 +308,8 @@ class SessionDesk(QObject):
         if not path:
             return
         if not os.path.isfile(path):
-            notes.append(f"The Lab project {os.path.basename(path)} wasn't found")
+            notes.append(tr("The Lab project {basename} wasn't found",
+                            basename=os.path.basename(path)))
             self.lab_path = None
         elif self._window._lab is not None:
             self._window._lab.open(path)
@@ -336,7 +339,8 @@ class SessionDesk(QObject):
         """``save``, ``discard`` or ``stay``."""
         name = os.path.splitext(os.path.basename(self.path))[0]
         answer = QMessageBox.question(
-            self._window, "Session changed", f"Save the changes in the session “{name}”?",
+            self._window, tr("Session changed"), tr("Save the changes in the session “{name}”?",
+                                                name=name),
             QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
         return {QMessageBox.Save: "save", QMessageBox.Discard: "discard"}.get(answer, "stay")
 
@@ -374,5 +378,5 @@ class SessionDesk(QObject):
             return ""
         mode = document["recipe"].get("mode") if isinstance(document["recipe"], dict) else None
         parts = [film.get("filename"), mode if isinstance(mode, str) else None,
-                 f"{count} result{'s' if count > 1 else ''}" if count else None]
+                 counted(count, "1 result", "{n} results") if count else None]
         return " · ".join(part for part in parts if part)

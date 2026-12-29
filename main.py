@@ -1,11 +1,14 @@
 import logging
+import os
 import sys
 
 from PIL import Image
+from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtWidgets import QApplication
 
-from utils import crash_log
+from utils import crash_log, language
+from utils.settings import load_setting
 
 # A whole film in one picture can have more pixels than Pillow takes for an attack, and the only
 # pictures that are opened here are results.
@@ -29,9 +32,25 @@ def _configure_opengl():
     QSurfaceFormat.setDefaultFormat(fmt)
 
 
+def _choose_language():
+    """Before any window is imported: many texts are made while their module loads."""
+    chosen = os.environ.get("KINOVOLUME_LANGUAGE") or load_setting(language.SETTING)
+    computer = (*QLocale.system().uiLanguages(), QLocale().name())
+    language.use(language.best(chosen, computer))
+
+
+def _translate_qt(app):
+    """The buttons that Qt writes itself, such as "Cancel"."""
+    translator = QTranslator(app)
+    if translator.load(f"qtbase_{language.language()}",
+                       QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(translator)
+
+
 def main():
     # First, so that a failure while the interface loads is recorded too.
     crash_log.install()
+    _choose_language()
     from ui.main_window import MainWindow
 
     logging.basicConfig(
@@ -40,6 +59,7 @@ def main():
     )
     _configure_opengl()
     app = QApplication(sys.argv)
+    _translate_qt(app)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

@@ -15,10 +15,11 @@ from lab.units import clock
 from ui.lab import actions, style
 from ui.lab.on_volume import WORD
 from ui.locate_video import confirm_other_film
+from utils.language import counted, tr
 
 _ID = Qt.UserRole
-FILMS = "Films (*.mp4 *.mov *.avi *.mkv *.m4v *.webm *.mpg *.mpeg *.wmv);;All files (*)"
-_CODEBOOKS = f"Codebooks (*{codebooks.SUFFIX})"
+FILMS = tr("Films (*.mp4 *.mov *.avi *.mkv *.m4v *.webm *.mpg *.mpeg *.wmv);;All files (*)")
+_CODEBOOKS = tr("Codebooks (*{suffix})", suffix=codebooks.SUFFIX)
 
 
 def swatch(color):
@@ -34,7 +35,7 @@ def ask_for_color(parent, color):
     """Another colour as ``#rrggbb``, or None.  The palette is offered first."""
     for index, entry in enumerate(coding.PALETTE):
         QColorDialog.setCustomColor(index, QColor(entry))
-    chosen = QColorDialog.getColor(QColor(color or style.NO_COLOR), parent, "Choose a colour")
+    chosen = QColorDialog.getColor(QColor(color or style.NO_COLOR), parent, tr("Choose a colour"))
     return chosen.name() if chosen.isValid() else None
 
 
@@ -72,7 +73,7 @@ class FilmList(QWidget):
         self.session = session
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
-        self.tree.setAccessibleName("Films")
+        self.tree.setAccessibleName(tr("Films"))
         self.tree.setMinimumHeight(70)
         self.tree.itemClicked.connect(self._on_click)
         self.tree.itemActivated.connect(self._on_click)
@@ -81,12 +82,12 @@ class FilmList(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(6, 6, 6, 0)
         column.setSpacing(4)
-        column.addWidget(heading("FILMS"))
+        column.addWidget(heading(tr("FILMS")))
         column.addWidget(self.tree, 1)
         column.addLayout(row_of_buttons(
-            ("Add…", "Add a film to the project", self.add),
-            ("Find…", "Say where the film is on this computer", self.locate),
-            ("Remove", "Take the film out of the project. The file stays", self.remove)))
+            (tr("Add…"), tr("Add a film to the project"), self.add),
+            (tr("Find…"), tr("Say where the film is on this computer"), self.locate),
+            (tr("Remove"), tr("Take the film out of the project. The file stays"), self.remove)))
         for signal in (session.replaced, session.films_changed, session.film_changed,
                        session.changed):
             signal.connect(self.renew)
@@ -105,10 +106,12 @@ class FilmList(QWidget):
         self.tree.clear()
         for source in project.sources.values():
             missing = self.session.file_of(source.id) is None
-            entry = QTreeWidgetItem([source.title + ("  (not found)" if missing else "")])
+            entry = QTreeWidgetItem([source.title + (tr("  (not found)") if missing else "")])
             entry.setData(0, _ID, source.id)
-            entry.setToolTip(0, f"{source.name}\n{clock(source.frame_count, source.fps)}, "
-                                f"{float(source.fps):.5g} frames/s")
+            entry.setToolTip(0, tr("{name}\n"
+                                   "{clock}, {float:.5g} frames/s", name=source.name,
+                                   clock=clock(source.frame_count, source.fps),
+                                   float=float(source.fps)))
             font = entry.font(0)
             font.setBold(source.id == self.session.source_id)
             entry.setFont(0, font)
@@ -119,9 +122,9 @@ class FilmList(QWidget):
                 if volume.source == source.id:
                     child = QTreeWidgetItem([f"{volume.title}  {volume.start}–{volume.end}"])
                     child.setData(0, _ID, volume.id)
-                    child.setToolTip(0, f"Shows its stretch of the film. Every {volume.skip}. "
-                                        "frame is a layer" if volume.skip > 1 else
-                                     "Shows its stretch of the film")
+                    child.setToolTip(0, tr("Shows its stretch of the film. Every {skip}. frame "
+                                           "is a layer", skip=volume.skip) if volume.skip > 1 else
+                                     tr("Shows its stretch of the film"))
                     entry.addChild(child)
             entry.setExpanded(True)
 
@@ -144,12 +147,12 @@ class FilmList(QWidget):
             return
         self.open(entry.data(0, _ID))
         menu = QMenu(self)
-        menu.addAction("Find on this computer…", self.locate)
-        menu.addAction("Remove from the project", self.remove)
+        menu.addAction(tr("Find on this computer…"), self.locate)
+        menu.addAction(tr("Remove from the project"), self.remove)
         menu.exec(self.tree.viewport().mapToGlobal(place))
 
     def add(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, "Add films", "", FILMS)
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Add films"), "", FILMS)
         for path in paths:
             self.session.add_film(path)
 
@@ -157,7 +160,7 @@ class FilmList(QWidget):
         source = self.session.source
         if source is None:
             return
-        path, _ = QFileDialog.getOpenFileName(self, f"Find {source.name}", "", FILMS)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Find {name}", name=source.name), "", FILMS)
         if path:
             self.use_file(source, path)
 
@@ -169,7 +172,7 @@ class FilmList(QWidget):
         if found.same_file:
             films.remember(source, path)
         elif confirm_other_film(self, path, found.serious + found.other or
-                                ("the content of the file is different",)):
+                                (tr("the content of the file is different"),)):
             def accept():
                 films.accept_other_file(self.session.history, source.id, path, found)
                 return True
@@ -186,14 +189,15 @@ class FilmList(QWidget):
         entry = self.tree.currentItem()
         volume = session.project.volumes.get(entry.data(0, _ID)) if entry else None
         if volume is not None:
-            session.attempt(session.history.delete, volume.id, text="Remove volume")
+            session.attempt(session.history.delete, volume.id, text=tr("Remove volume"))
             return
         lost = len(session.history.dependents(source.id)) - 1
         if lost and QMessageBox.question(
-                self, "Remove film", f"{source.title} has {lost} shots, sections and "
-                "measurements. They go with it. You can undo this.") != QMessageBox.Yes:
+                self, tr("Remove film"),
+                tr("{title} has {lost} shots, sections and measurements. They go with it. "
+                   "You can undo this.", title=source.title, lost=lost)) != QMessageBox.Yes:
             return
-        session.attempt(session.history.delete, source.id, text="Remove film")
+        session.attempt(session.history.delete, source.id, text=tr("Remove film"))
 
 
 class _WordTree(QTreeWidget):
@@ -222,11 +226,11 @@ class TrackList(QWidget):
         self.tree = _WordTree()
         self.tree.is_word = lambda item_id: item_id in session.project.categories
         self.tree.setDragEnabled(True)
-        self.tree.setToolTip("Drag a word to the timeline, or double click it to put it on what "
-                             "is named below")
+        self.tree.setToolTip(tr("Drag a word to the timeline, or double click it to put it on what "
+                                "is named below"))
         self.tree.setColumnCount(3)
-        self.tree.setHeaderLabels(["Track, word", "Key", "Used"])
-        self.tree.setAccessibleName("Tracks and words")
+        self.tree.setHeaderLabels([tr("Track, word"), tr("Key"), tr("Used")])
+        self.tree.setAccessibleName(tr("Tracks and words"))
         self.tree.setIndentation(12)
         self.tree.setStyleSheet(style.TICKS)
         self.tree.setEditTriggers(QAbstractItemView.EditKeyPressed |
@@ -236,41 +240,41 @@ class TrackList(QWidget):
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         for column, width in ((1, 32), (2, 40)):
             header.setSectionResizeMode(column, QHeaderView.Fixed)
-            header.resizeSection(column, width)
+            header.resizeSection(column, max(width, header.sectionSizeHint(column)))
         self.tree.itemChanged.connect(self._on_edit)
         self.tree.currentItemChanged.connect(lambda *_: self._on_current())
         self.tree.itemDoubleClicked.connect(self._on_double_click)
         menu = QMenu(self)
-        menu.addAction("New track with words", lambda: self.add_track("category"))
-        menu.addAction("New track for free text", lambda: self.add_track("text"))
+        menu.addAction(tr("New track with words"), lambda: self.add_track("category"))
+        menu.addAction(tr("New track for free text"), lambda: self.add_track("text"))
         menu.addSeparator()
-        menu.addAction("Use the starter: shot scale, camera movement", self.add_starter)
-        menu.addAction("Load a codebook…", self.load)
-        menu.addAction("Save as a codebook…", self.save)
+        menu.addAction(tr("Use the starter: shot scale, camera movement"), self.add_starter)
+        menu.addAction(tr("Load a codebook…"), self.load)
+        menu.addAction(tr("Save as a codebook…"), self.save)
         add = QToolButton()
-        add.setText("Tracks")
+        add.setText(tr("Tracks"))
         add.setStyleSheet("padding: 3px 18px 3px 7px")
         add.setPopupMode(QToolButton.InstantPopup)
         add.setMenu(menu)
-        add.setAccessibleName("Add tracks")
-        add.setToolTip("Tracks, and codebooks: tracks with words that can be used again")
+        add.setAccessibleName(tr("Add tracks"))
+        add.setToolTip(tr("Tracks, and codebooks: tracks with words that can be used again"))
         self.menu = menu
-        more = row_of_buttons(("+ Word", "Add a word to this track", self.add_word))
+        more = row_of_buttons((tr("+ Word"), tr("Add a word to this track"), self.add_word))
         more.insertWidget(0, add)
         row = row_of_buttons(
-            ("Colour", "Change the colour of this word", self.recolor),
-            ("Key", "Change the key of this word", self.change_key),
-            ("Delete", "Delete this track or word", self.delete))
+            (tr("Colour"), tr("Change the colour of this word"), self.recolor),
+            (tr("Key"), tr("Change the key of this word"), self.change_key),
+            (tr("Delete"), tr("Delete this track or word"), self.delete))
         column = QVBoxLayout(self)
         column.setContentsMargins(6, 4, 6, 6)
         column.setSpacing(4)
-        column.addWidget(heading("TRACKS AND WORDS"))
+        column.addWidget(heading(tr("TRACKS AND WORDS")))
         column.addWidget(self.tree, 1)
         self.goal = QLabel()
         self.goal.setWordWrap(True)
         self.goal.setStyleSheet("color: #bbbbbb")
-        self.goal.setToolTip("What gets the next word.  Of what you marked and what you chose, "
-                             "the newest counts")
+        self.goal.setToolTip(tr("What gets the next word.  Of what you marked and what you chose, "
+                                "the newest counts"))
         column.addWidget(self.goal)
         column.addLayout(more)
         column.addLayout(row)
@@ -320,8 +324,9 @@ class TrackList(QWidget):
                     if child.data(0, _ID + 1) != word.color:
                         child.setData(0, _ID + 1, word.color)
                         child.setIcon(0, swatch(word.color))
-                    child.setToolTip(0, word.note or f"Press {word.key} to use it on what is "
-                                     "chosen, marked, or the shot here" if word.key else word.note)
+                    child.setToolTip(0, word.note or tr("Press {key} to use it on what is "
+                                                        "chosen, marked, or the shot here",
+                                                        key=word.key) if word.key else word.note)
         finally:
             self._filling = False
 
@@ -335,8 +340,8 @@ class TrackList(QWidget):
             entry = QTreeWidgetItem([track.name])
             entry.setData(0, _ID, track.id)
             entry.setFlags(entry.flags() | Qt.ItemIsEditable | Qt.ItemIsUserCheckable)
-            entry.setToolTip(0, "Free text for each section" if track.kind == "text" else
-                             "Keys 0 to 9 write in the bold track. The box shows or hides it")
+            entry.setToolTip(0, tr("Free text for each section") if track.kind == "text" else
+                             tr("Keys 0 to 9 write in the bold track. The box shows or hides it"))
             self.tree.addTopLevelItem(entry)
             for category_id in track.categories:
                 child = QTreeWidgetItem([""])
@@ -368,7 +373,7 @@ class TrackList(QWidget):
     def _word(self):
         word = self.session.project.categories.get(self.current_id())
         if word is None:
-            self.session.message.emit("Choose a word in the list first")
+            self.session.message.emit(tr("Choose a word in the list first"))
         return word
 
     def _on_current(self):
@@ -378,7 +383,7 @@ class TrackList(QWidget):
             self.session.selection_changed.emit()
 
     def _show_goal(self):
-        text = "The next word goes on " + self.session.goal_text()
+        text = tr("The next word goes on ") + self.session.goal_text()
         if text != self.goal.text():
             self.goal.setText(text)
 
@@ -410,17 +415,17 @@ class TrackList(QWidget):
     def rename(self, item_id, name):
         item = self.session.project.find(item_id)
         if name and name != item.name:
-            self.session.attempt(self.session.history.change, item_id, "Rename", name=name)
+            self.session.attempt(self.session.history.change, item_id, tr("Rename"), name=name)
 
     def set_key(self, word, key):
         if key == word.key:
             return
         if key and (len(key) != 1 or not key.isdigit()):
-            self.session.message.emit("The key of a word is a digit, 0 to 9")
+            self.session.message.emit(tr("The key of a word is a digit, 0 to 9"))
             return
         track = self.session.project.track_of(word.id)
         other = coding.category_for_key(self.session.project, track.id, key) if key else None
-        with self.session.history.group("Change key"):
+        with self.session.history.group(tr("Change key")):
             if other is not None:           # the two swap; no two may have one at any time
                 self.session.attempt(self.session.history.change, word.id, key="")
                 self.session.attempt(self.session.history.change, other.id, key=word.key)
@@ -429,14 +434,15 @@ class TrackList(QWidget):
     def change_key(self):
         word = self._word()
         if word is not None:
-            key, ok = QInputDialog.getText(self, "Key", f"Digit for “{word.name}”:",
+            key, ok = QInputDialog.getText(self, tr("Key"),
+                                           tr("Digit for “{name}”:", name=word.name),
                                            text=word.key)
             if ok:
                 self.set_key(word, key.strip())
 
     def add_track(self, kind):
         track = self.session.attempt(coding.add_track, self.session.history,
-                                     "Notes" if kind == "text" else "New track", kind)
+                                     tr("Notes") if kind == "text" else tr("New track"), kind)
         if track is not None:
             self.session.track_id = track.id
             self.renew()
@@ -446,9 +452,10 @@ class TrackList(QWidget):
     def add_word(self):
         track = self._track()
         if track is None:
-            track = self.session.attempt(coding.add_track, self.session.history, "New track")
+            track = self.session.attempt(coding.add_track, self.session.history, tr("New track"))
         names = {self.session.project.categories[entry].name for entry in track.categories}
-        name = next(name for name in (f"Word {number}" for number in range(1, 10_000))
+        name = next(name for name in (tr("Word {number}",
+                                         number=number) for number in range(1, 10_000))
                     if name not in names)
         word = self.session.attempt(coding.add_category, self.session.history, track.id, name)
         if word is not None:
@@ -461,30 +468,32 @@ class TrackList(QWidget):
         if word is not None:
             color = ask_for_color(self, word.color)
             if color:
-                self.session.attempt(self.session.history.change, word.id, "Change colour",
+                self.session.attempt(self.session.history.change, word.id, tr("Change colour"),
                                      color=color)
 
     def delete(self):
         """A word or track that is in use isn't deleted without asking."""
         project, item = self.session.project, self.session.project.find(self.current_id())
         if item is None:
-            self.session.message.emit("Choose a track or a word in the list first")
+            self.session.message.emit(tr("Choose a track or a word in the list first"))
             return
         if isinstance(item, Track):
             used = sum(entry.track == item.id for entry in project.annotations.values())
-            lost = "They are deleted too."
+            lost = tr("They are deleted too.")
         else:
             used = coding.uses(project, item.id)
-            lost = "They stay, without a word."
+            lost = tr("They stay, without a word.")
         if used and not self.confirm(item.name, used, lost):
             return
-        self.session.attempt(self.session.history.delete, item.id, text=f"Delete “{item.name}”")
+        self.session.attempt(self.session.history.delete, item.id,
+                             text=tr("Delete “{name}”", name=item.name))
 
     def confirm(self, name, used, lost):
-        sections = f"{used} section{'s' * (used != 1)}"
         return QMessageBox.question(
-            self, "Delete", f"{sections} use{'s' * (used == 1)} “{name}”. {lost} "
-            "You can undo this.") == QMessageBox.Yes
+            self, tr("Delete"), counted(
+                used, "1 section uses “{name}”. {lost} You can undo this.",
+                "{n} sections use “{name}”. {lost} You can undo this.",
+                name=name, lost=lost)) == QMessageBox.Yes
 
     # -- codebooks --------------------------------------------------------------------
 
@@ -492,18 +501,18 @@ class TrackList(QWidget):
         self.session.attempt(codebooks.add, self.session.history, codebooks.starter())
 
     def load(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Load a codebook", "", _CODEBOOKS)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Load a codebook"), "", _CODEBOOKS)
         document = self.session.attempt(codebooks.load, path) if path else None
         if document is not None:
             self.session.attempt(codebooks.add, self.session.history, document)
 
     def save(self):
         if not self.session.project.tracks:
-            self.session.message.emit("There are no tracks to save yet")
+            self.session.message.emit(tr("There are no tracks to save yet"))
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Save as a codebook", "", _CODEBOOKS)
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save as a codebook"), "", _CODEBOOKS)
         if path:
             if not path.endswith(codebooks.SUFFIX):
                 path += codebooks.SUFFIX
             self.session.attempt(codebooks.save, self.session.project, path)
-            self.session.message.emit(f"Saved {os.path.basename(path)}")
+            self.session.message.emit(tr("Saved {basename}", basename=os.path.basename(path)))

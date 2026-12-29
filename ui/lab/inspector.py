@@ -15,11 +15,12 @@ from lab.units import clock, seconds, timecode
 from lab.wording import lines, number, with_unit
 from ui.lab import actions, style
 from ui.widgets.frame_spin_box import FrameSpinBox
+from utils.language import tr
 
-_SPEED = ("Speed in the picture. It isn't the speed in the real world, unless the camera is "
-          "still and the distance is known.")
-_POINT_NAMES = {"line": ("From", "To"), "angle": ("First", "Corner", "Last"),
-                "motion_slope": ("From", "To")}
+_SPEED = (tr("Speed in the picture. It isn't the speed in the real world, unless the camera is "
+             "still and the distance is known."))
+_POINT_NAMES = {"line": (tr("From"), tr("To")), "angle": (tr("First"), tr("Corner"), tr("Last")),
+                "motion_slope": (tr("From"), tr("To"))}
 
 
 class _Note(QPlainTextEdit):
@@ -45,7 +46,7 @@ class Inspector(QScrollArea):
         self.session = session
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setAccessibleName("Inspector")
+        self.setAccessibleName(tr("Inspector"))
         self._fresh = []                # what to do when the project changes
         self._shown = None
         self._loading = False
@@ -79,7 +80,7 @@ class Inspector(QScrollArea):
         elif self.session.source is not None:
             self._show_film()
         else:
-            self._words("Add a film, or open a project, to begin.")
+            self._words(tr("Add a film, or open a project, to begin."))
         self._column.addStretch(1)
         self.setWidget(page)
         self._refresh(True)
@@ -124,7 +125,7 @@ class Inspector(QScrollArea):
         label.setFont(style.digits(12))
         label.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         label.setToolTip(tip)
-        label.setAccessibleName("Values")
+        label.setAccessibleName(tr("Values"))
         label.setWordWrap(True)
         self._column.addWidget(label)
         self._fresh.append(lambda: label.setText("\n".join(
@@ -148,7 +149,7 @@ class Inspector(QScrollArea):
         self._fresh.append(renew)
         return field
 
-    def _note(self, get, put, title="Note"):
+    def _note(self, get, put, title=tr("Note")):
         field = _Note()
         field.setAccessibleName(title)
         field.setPlaceholderText(title)
@@ -185,8 +186,8 @@ class Inspector(QScrollArea):
         field = FrameSpinBox()
         field.set_limits(limits[1], float(fps))
         field.setMinimum(limits[0])
-        field.setAccessibleName(f"{title}, frame")
-        field.setToolTip("A frame, or a time as H:MM:SS or H:MM:SS:FF")
+        field.setAccessibleName(tr("{title}, frame", title=title))
+        field.setToolTip(tr("A frame, or a time as H:MM:SS or H:MM:SS:FF"))
         when = QLabel()
         when.setFont(style.digits(11))
         when.setStyleSheet("color: #999999")
@@ -219,7 +220,8 @@ class Inspector(QScrollArea):
 
     def _change(self, item_id, **values):
         name = next(iter(values))
-        self.session.attempt(self.session.history.change, item_id, f"Change {name}", None, **values)
+        self.session.attempt(self.session.history.change, item_id,
+                             tr("Change {name}", name=tr(name, sense="field")), None, **values)
 
     def _show_item(self, item):
         session, item_id = self.session, item.id
@@ -227,7 +229,7 @@ class Inspector(QScrollArea):
         if isinstance(item, Shot):
             row = session.project.in_source("shots", item.source)
             place = next(index for index, shot in enumerate(row, 1) if shot.id == item_id)
-            self._heading(f"Shot {place}")
+            self._heading(tr("Shot {place}", place=place))
         elif isinstance(item, Annotation):
             self._heading(session.project.tracks[item.track].name)
         else:
@@ -236,7 +238,7 @@ class Inspector(QScrollArea):
             self._words(source.title)
 
         form = self._form()
-        self._text(form, "Label", lambda: self._find(item_id, "label", ""),
+        self._text(form, tr("Label"), lambda: self._find(item_id, "label", ""),
                    lambda text: self._change(item_id, label=text))
         if isinstance(item, Annotation):
             self._word_box(form, item)
@@ -246,17 +248,17 @@ class Inspector(QScrollArea):
             self._geometry_fields(form, item, source)
         self._show_values(item, source)
         row = QHBoxLayout()
-        self._button(row, "What it means", "How this is calculated, and when it misleads",
+        self._button(row, tr("What it means"), tr("How this is calculated, and when it misleads"),
                      lambda: self.method_wanted.emit(getattr(item, "kind", "duration_s")))
         row.addStretch(1)
         self._column.addLayout(row)
         self._note(lambda: self._find(item_id, "note", ""),
                    lambda text: self._change(item_id, note=text))
         form = self._form()
-        self._text(form, "Tags", lambda: "; ".join(self._find(item_id, "tags", ())),
+        self._text(form, tr("Tags"), lambda: "; ".join(self._find(item_id, "tags", ())),
                    lambda text: self._change(item_id, tags=tuple(
                        tag.strip() for tag in text.split(";") if tag.strip()))
-                   ).setPlaceholderText("tag; tag")
+                   ).setPlaceholderText(tr("tag; tag"))
         self._themes()
         self._actions([item])
 
@@ -265,12 +267,12 @@ class Inspector(QScrollArea):
         if track.kind != "category":
             return
         box = QComboBox()
-        box.setAccessibleName("Word")
+        box.setAccessibleName(tr("Word"))
         box.addItem("—", "")
         for category_id in track.categories:
             word = self.session.project.categories[category_id]
             box.addItem(f"{word.name}  ({word.key})" if word.key else word.name, category_id)
-        form.addRow("Word", box)
+        form.addRow(tr("Word"), box)
         item_id = item.id
         self._fresh.append(lambda: box.setCurrentIndex(max(0, box.findData(
             self._find(item_id, "category", "")))))
@@ -278,10 +280,10 @@ class Inspector(QScrollArea):
 
     def _span_fields(self, form, item, source):
         item_id, session = item.id, self.session
-        self._frame(form, "Start", lambda: self._find(item_id, "start"),
+        self._frame(form, tr("Start"), lambda: self._find(item_id, "start"),
                     lambda frame: session.move_span(item_id, frame, self._find(item_id, "end")),
                     (0, source.frame_count - 1), source.fps)
-        self._frame(form, "End", lambda: self._find(item_id, "end"),
+        self._frame(form, tr("End"), lambda: self._find(item_id, "end"),
                     lambda frame: session.move_span(item_id, self._find(item_id, "start"), frame),
                     (1, source.frame_count), source.fps)
 
@@ -294,14 +296,15 @@ class Inspector(QScrollArea):
         def put(name):
             return lambda new: self._reshape(item_id, name, new)
         width, height, count = source.width, source.height, source.frame_count
-        for name, title, limits in (("start", "Start", (0, count - 1)), ("end", "End", (1, count)),
-                                    ("frame", "Frame", (0, count - 1))):
+        for name, title, limits in (("start", tr("Start"), (0, count - 1)),
+                                    ("end", tr("End"), (1, count)),
+                                    ("frame", tr("Frame"), (0, count - 1))):
             if name in shape:
                 self._frame(form, title, value(name), put(name), limits, source.fps)
         if "width" in shape:
-            self._pair(form, "Left, top", (value("x"), value("y")), (put("x"), put("y")),
+            self._pair(form, tr("Left, top"), (value("x"), value("y")), (put("x"), put("y")),
                        ((0, width - 1), (0, height - 1)))
-            self._pair(form, "Size", (value("width"), value("height")),
+            self._pair(form, tr("Size"), (value("width"), value("height")),
                        (put("width"), put("height")), ((1, width), (1, height)))
         elif item.kind == "point":
             self._pair(form, "x, y", (value("x"), value("y")), (put("x"), put("y")),
@@ -311,7 +314,8 @@ class Inspector(QScrollArea):
             limits = (((0, count - 1), (0, (width if shape["axis"] == "x" else height) - 1))
                       if over_time else ((0, width - 1), (0, height - 1)))
             for index, name in enumerate(_POINT_NAMES[item.kind]):
-                title = f"{name} (frame, {shape['axis']})" if over_time else f"{name} (x, y)"
+                title = tr("{name} (frame, {shape})", name=name,
+                           shape=shape['axis']) if over_time else f"{name} (x, y)"
 
                 def get(which, index=index):
                     return lambda: (self._find(item_id, "geometry") or shape)["points"][index][
@@ -322,8 +326,8 @@ class Inspector(QScrollArea):
                 self._pair(form, title, (get(0), get(1)), (move(0), move(1)), limits)
             if over_time:
                 other = "y" if shape["axis"] == "x" else "x"
-                form.addRow(f"At {other}", self._spin(
-                    f"At {other}", value("at"), put("at"),
+                form.addRow(tr("At {other}", other=other), self._spin(
+                    tr("At {other}", other=other), value("at"), put("at"),
                     (0, (height if other == "y" else width) - 1)))
 
     def _pair(self, form, title, getters, putters, limits):
@@ -369,19 +373,20 @@ class Inspector(QScrollArea):
                 return []
             if isinstance(now, (Annotation, Shot)):
                 length = now.end - now.start
-                found = [("Duration", with_unit(seconds(length, fps), "s")),
-                         ("Length", f"{number(length)} frames"),
-                         ("From", clock(now.start, fps)), ("To", clock(now.end, fps))]
+                found = [(tr("Duration"), with_unit(seconds(length, fps), "s")),
+                         (tr("Length"), tr("{number} frames", number=number(length))),
+                         (tr("From"), clock(now.start, fps)), (tr("To"), clock(now.end, fps))]
                 if isinstance(now, Shot):
-                    found += [("Begins with", now.transition),
-                              ("Found", "by you" if now.origin == "manual" else
-                               f"automatically, {number(100 * now.confidence, 2)} % sure")]
+                    found += [(tr("Begins with"), now.transition),
+                              (tr("Found"), tr("by you") if now.origin == "manual" else
+                               tr("automatically, {number} % sure",
+                                  number=number(100 * now.confidence, 2)))]
                     if shots.is_partial(self.session.project, now):
-                        found.append(("Length", "not known: a part wasn't analysed"))
+                        found.append((tr("Length"), tr("not known: a part wasn't analysed")))
                 return found
             found = lines(now.kind, now)
             if now.kind == "motion_slope" or now.method:
-                found.append(("Method", now.method or "—"))
+                found.append((tr("Method"), now.method or "—"))
             return found
         self._values(known, _SPEED if getattr(item, "kind", "") == "motion_slope" else "")
         if getattr(item, "kind", "") == "motion_slope":
@@ -395,15 +400,15 @@ class Inspector(QScrollArea):
         if item is None or item.value is not None:
             return ""
         if self.session.file_of(item.source) is None:
-            return "The film isn't on this computer, so it can't be measured."
+            return tr("The film isn't on this computer, so it can't be measured.")
         if self.session.could_not_measure(item):
-            return "This region couldn't be measured."
-        return "Measuring every frame…"
+            return tr("This region couldn't be measured.")
+        return tr("Measuring every frame…")
 
     # -- several items, themes, actions -------------------------------------------------
 
     def _show_several(self, items):
-        self._heading(f"{len(items)} items chosen")
+        self._heading(tr("{items} items chosen", items=len(items)))
 
         def known():
             present = [item for item in self.session.selected() if hasattr(item, "source")]
@@ -411,8 +416,8 @@ class Inspector(QScrollArea):
             return [(row.name, with_unit(row.first, row.unit)) for row in compare.rows(
                 compare.numbers(self.session.project, spans, self.session.series()))
                 if row.first is not None]
-        self._values(known, "SD is that of all of these, not an estimate for others "
-                            "(population SD)")
+        self._values(known, tr("SD is that of all of these, not an estimate for others "
+                               "(population SD)"))
         self._themes()
         self._actions(items)
 
@@ -420,7 +425,7 @@ class Inspector(QScrollArea):
         project = self.session.project
         if not project.groups:
             return
-        self._words("In groups")
+        self._words(tr("In groups"))
         members = self.session.selected_members()
         for group in project.groups.values():
             box = QCheckBox(f"{group.code}  {group.name}")
@@ -445,27 +450,28 @@ class Inspector(QScrollArea):
         self._column.addLayout(row)
         first = items[0]
         if len(items) == 1:
-            self._button(row, "Go to", "Show where it begins",
+            self._button(row, tr("Go to"), tr("Show where it begins"),
                          lambda: self.session.select(first.id, go=True))
             if getattr(first, "kind", "") and first.geometry.get("step"):
-                self._button(row, "Refine", "I checked the first and last frame on the film "
-                             "itself: the times are exact to one frame",
+                self._button(row, tr("Refine"), tr("I checked the first and last frame on the film "
+                                                   "itself: the times are exact to one frame"),
                              lambda: self.session.refine(first.id))
             if getattr(first, "kind", "") == "region":
-                self._button(row, "Through time", "Measure the same region in every frame of "
-                             "the marked time, or of the shot",
+                self._button(row, tr("Through time"),
+                             tr("Measure the same region in every frame of the marked time, or of "
+                                "the shot"),
                              lambda: actions.through_time(self.session, first.id))
             if isinstance(first, Shot) and first.origin == "auto":
-                self._button(row, "Confirm cut", "The cut at its beginning is right. A new "
-                             "search leaves it as it is",
+                self._button(row, tr("Confirm cut"), tr("The cut at its beginning is right. A new "
+                                                        "search leaves it as it is"),
                              lambda: self.session.attempt(shots.confirm, self.session.history,
                                                           first.id))
         elif all(isinstance(item, Shot) for item in items):
-            self._button(row, "Join", "Make one shot of these",
+            self._button(row, tr("Join"), tr("Make one shot of these"),
                          lambda: self.session.attempt(shots.merge, self.session.history,
                                                       self.session.selection))
-        text, tip = (("Delete cut", "Join this shot to the one before it") if isinstance(
-            first, Shot) and len(items) == 1 else ("Delete", "Delete what is chosen"))
+        text, tip = ((tr("Delete cut"), tr("Join this shot to the one before it")) if isinstance(
+            first, Shot) and len(items) == 1 else (tr("Delete"), tr("Delete what is chosen")))
         self._button(row, text, tip, lambda: actions.delete_chosen(self.session))
 
     # -- the film ---------------------------------------------------------------------
@@ -475,12 +481,12 @@ class Inspector(QScrollArea):
         source = self.session.source
         self._heading(source.title)
         form = self._form()
-        for title, name in (("Title", "label"), ("Director", "director")):
+        for title, name in ((tr("Title"), "label"), (tr("Director"), "director")):
             self._text(form, title, lambda name=name: self._find(source_id, name, ""),
                        lambda text, name=name: self._change(source_id, **{name: text}))
-        self._text(form, "Year", lambda: str(self._find(source_id, "year") or ""),
+        self._text(form, tr("Year"), lambda: str(self._find(source_id, "year") or ""),
                    lambda text: self._set_year(source_id, text))
-        self._text(form, "Archive", lambda: self._find(source_id, "archive", ""),
+        self._text(form, tr("Archive"), lambda: self._find(source_id, "archive", ""),
                    lambda text: self._change(source_id, archive=text))
 
         def facts():
@@ -488,20 +494,22 @@ class Inspector(QScrollArea):
             if now is None:
                 return []
             rate = float(now.fps)
-            found = [("File", now.name), ("Length", clock(now.frame_count, now.fps)),
-                     ("Frames", number(now.frame_count)), ("Speed", f"{rate:.6g} frames/s"),
-                     ("Picture", f"{now.width} × {now.height} px")]
+            found = [(tr("File"), now.name), (tr("Length"), clock(now.frame_count, now.fps)),
+                     (tr("Frames"), number(now.frame_count)), 
+                     (tr("Speed"), tr("{rate:.6g} frames/s", rate=rate)),
+                     (tr("Picture"),
+                      tr("{width} × {height} px", width=now.width, height=now.height))]
             if now.pixel_aspect != 1:
-                found.append(("Pixel shape", f"{float(now.pixel_aspect):.4g} : 1"))
+                found.append((tr("Pixel shape"), f"{float(now.pixel_aspect):.4g} : 1"))
             if now.variable_rate:
-                found.append(("Times", "approximate, the frame rate varies"))
+                found.append((tr("Times"), tr("approximate, the frame rate varies")))
             if self.session.file_of(source_id) is None:
-                found.append(("File", "not found on this computer"))
+                found.append((tr("File"), tr("not found on this computer")))
             return found
         self._values(facts)
-        self._words("Shots")
+        self._words(tr("Shots"))
         self._values(lambda: self._rhythm(source_id),
-                     "SD is that of all these shots (population SD)")
+                     tr("SD is that of all these shots (population SD)"))
         self._note(lambda: self._find(source_id, "note", ""),
                    lambda text: self._change(source_id, note=text))
 
@@ -511,26 +519,29 @@ class Inspector(QScrollArea):
         elif text.isdigit():
             self._change(source_id, year=int(text))
         else:
-            self.session.message.emit("A year is a number")
+            self.session.message.emit(tr("A year is a number"))
             self._refresh()
 
     def _rhythm(self, source_id):
         project = self.session.project
         if source_id not in project.sources or not project.in_source("shots", source_id):
-            return [("Shots", "none yet")]
+            return [(tr("Shots"), tr("none yet"))]
         chosen = stats.select(project, source_id)
         now = stats.describe(stats.lengths(project, chosen.shots))
-        found = [("Shots", number(now.count)), ("ASL (mean)", with_unit(now.asl, "s")),
-                 ("MSL (median)", with_unit(now.msl, "s")), ("SD", with_unit(now.sd, "s")),
-                 ("Shortest", with_unit(now.shortest, "s")),
-                 ("Longest", with_unit(now.longest, "s")),
-                 ("Per minute", number(now.per_minute))]
+        found = [(tr("Shots"), number(now.count)), (tr("ASL (mean)"), with_unit(now.asl, "s")),
+                 (tr("MSL (median)"), with_unit(now.msl, "s")), (tr("SD"), with_unit(now.sd, "s")),
+                 (tr("Shortest"), with_unit(now.shortest, "s")),
+                 (tr("Longest"), with_unit(now.longest, "s")),
+                 (tr("Per minute"), number(now.per_minute))]
         if chosen.left_out:
-            found.append(("Left out", f"{len(chosen.left_out)} whose length isn't known"))
+            found.append((tr("Left out"), tr("{left_out} whose length isn't known",
+                                         left_out=len(chosen.left_out))))
         checked = shots.agreement(project, source_id)
         if checked is not None:
-            found.append(("Search", f"{checked.found} found, {checked.kept} kept, {checked.moved} "
-                          f"moved, {checked.removed} removed, {checked.added} added"))
+            found.append((tr("Search"), tr("{found} found, {kept} kept, {moved} moved, {removed} "
+                                           "removed, {added} added", found=checked.found,
+                                       kept=checked.kept, moved=checked.moved,
+                                       removed=checked.removed, added=checked.added)))
             if checked.unchecked:
-                found.append(("Not checked", number(checked.unchecked)))
+                found.append((tr("Not checked"), number(checked.unchecked)))
         return found

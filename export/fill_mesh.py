@@ -21,6 +21,7 @@ from PIL import Image
 
 from export.glb_file import GlbFile
 from processing.visible_parts import Strengths, cut_out
+from utils.language import tr
 
 SMOOTH_EDGES = "Smooth edges"
 HARD_EDGES = "Hard edges"
@@ -44,7 +45,7 @@ def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
     Returns the path written.  An existing file is replaced only on success.
     """
     if not layout.frame_indices:
-        raise ValueError("There are no frame images to export.")
+        raise ValueError(tr("There are no frame images to export."))
     strengths = Strengths(frame_paths) if show is not None and show.on else None
     planes = []
     for order, index in enumerate(layout.frame_indices):

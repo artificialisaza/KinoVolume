@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from models.job import CANCELLED, DONE, FAILED, RUNNING, WAITING
 from ui.results_list import POPUP_STYLE
+from utils.language import counted, tr
 
 _ROW = 44
 _MOST_ROWS = 9
@@ -20,23 +21,24 @@ def rough_time(seconds):
     """A time to wait, no more exact than it's known."""
     minutes = round(seconds / 60)
     if minutes < 1:
-        return "less than a minute left"
+        return tr("less than a minute left")
     if minutes < 60:
-        return f"about {minutes} min left"
-    return f"about {minutes // 60} h {5 * round(minutes % 60 / 5):02d} min left"
+        return tr("about {minutes} min left", minutes=minutes)
+    return tr("about {value} h {value2:02d} min left", value=minutes // 60,
+              value2=5 * round(minutes % 60 / 5))
 
 
 def describe(job):
     """The two lines about a job."""
     count = job.frames()
-    frames = f"{count:,} frame{'s' * (count != 1)}"
+    frames = counted(count, "1 frame", "{n:,} frames")
     marks = job.recipe["range"]
     stretch = f"{marks['start']}–{marks['end']}, {frames}"
     details = {
-        WAITING: f"waits · {stretch}",
+        WAITING: tr("waits · {stretch}", stretch=stretch),
         RUNNING: f"{job.percent()} % · {stretch}",
-        DONE: f"made · {frames}",
-        FAILED: "not made",
+        DONE: tr("made · {frames}", frames=frames),
+        FAILED: tr("not made"),
         CANCELLED: "stopped",
     }[job.state]
     if job.message:
@@ -53,7 +55,7 @@ class QueueButton(QToolButton):
     def __init__(self, queue, parent=None):
         super().__init__(parent)
         self._queue = queue
-        self.setToolTip("Volumes that are made one after another in the background")
+        self.setToolTip(tr("Volumes that are made one after another in the background"))
 
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
@@ -71,22 +73,22 @@ class QueueButton(QToolButton):
         layout.addWidget(self.hint)
         layout.addWidget(self.list)
 
-        self.up_btn = self._button("Earlier", lambda job: queue.move(job, -1))
-        self.down_btn = self._button("Later", lambda job: queue.move(job, 1))
-        self.again_btn = self._button("Try Again", queue.again)
-        self.remove_btn = self._button("Remove", queue.remove)
-        self.pause_btn = QPushButton("Pause")
+        self.up_btn = self._button(tr("Earlier"), lambda job: queue.move(job, -1))
+        self.down_btn = self._button(tr("Later"), lambda job: queue.move(job, 1))
+        self.again_btn = self._button(tr("Try Again"), queue.again)
+        self.remove_btn = self._button(tr("Remove"), queue.remove)
+        self.pause_btn = QPushButton(tr("Pause"))
         self.pause_btn.setCheckable(True)
-        self.pause_btn.setToolTip("Finish the one that is being made and start no other")
+        self.pause_btn.setToolTip(tr("Finish the one that is being made and start no other"))
         self.pause_btn.toggled.connect(queue.pause)
-        self.stop_btn = QPushButton("Stop All")
-        self.stop_btn.setToolTip("What is finished already stays")
+        self.stop_btn = QPushButton(tr("Stop All"))
+        self.stop_btn.setToolTip(tr("What is finished already stays"))
         self.stop_btn.clicked.connect(queue.stop_all)
-        self.clear_btn = QPushButton("Clear Finished")
-        self.clear_btn.setToolTip("Only the list gets shorter. The results stay under Results")
+        self.clear_btn = QPushButton(tr("Clear Finished"))
+        self.clear_btn.setToolTip(tr("Only the list gets shorter. The results stay under Results"))
         self.clear_btn.clicked.connect(queue.clear_ended)
-        self.compare_btn = QPushButton("Compare on a Sheet…")
-        self.compare_btn.setToolTip("Put the pictures of the finished ones on one page")
+        self.compare_btn = QPushButton(tr("Compare on a Sheet…"))
+        self.compare_btn.setToolTip(tr("Put the pictures of the finished ones on one page"))
         self.compare_btn.clicked.connect(self._compare)
         for buttons in ((self.up_btn, self.down_btn, self.again_btn, self.remove_btn),
                         (self.pause_btn, self.stop_btn, self.clear_btn, self.compare_btn)):
@@ -142,12 +144,13 @@ class QueueButton(QToolButton):
         self.setVisible(bool(jobs))
         made, failed = len(self._made()), sum(job.state == FAILED for job in jobs)
         if current is not None:
-            text = f"Queue: {made + failed + 1} of {made + failed + 1 + waiting}, " \
-                   f"{current.percent()} %"
+            text = tr("Queue: {value} of {value2}, {percent} %", value=made + failed + 1,
+                      value2=made + failed + 1 + waiting, percent=current.percent())
         elif waiting:
-            text = f"Queue: {waiting} waiting"
+            text = tr("Queue: {waiting} waiting", waiting=waiting)
         else:
-            text = f"Queue: {made} made" + (f", {failed} not" if failed else "")
+            text = tr("Queue: {made} made", made=made) + (
+                tr(", {failed} not", failed=failed) if failed else "")
         self.setText(f"{text} ▾")
         if self.popup.isVisible():
             self._refresh_list()
@@ -159,7 +162,7 @@ class QueueButton(QToolButton):
         self.pause_btn.blockSignals(True)
         self.pause_btn.setChecked(queue.paused)
         self.pause_btn.blockSignals(False)
-        self.pause_btn.setText("Go On" if queue.paused else "Pause")
+        self.pause_btn.setText(tr("Go On") if queue.paused else tr("Pause"))
         self.pause_btn.setEnabled(queue.paused or not queue.is_empty())
         self.stop_btn.setEnabled(not queue.is_empty())
         self.clear_btn.setEnabled(bool(queue.ended()))
@@ -171,14 +174,14 @@ class QueueButton(QToolButton):
         left = queue.seconds_left()
         parts = []
         if queue.paused:
-            parts.append("Paused. The one that is being made is finished." if queue.is_busy()
-                         else "Paused.")
+            parts.append(tr("Paused. The one that is being made is finished.") if queue.is_busy()
+                         else tr("Paused."))
         elif queue.is_empty():
-            parts.append("All done. Click one to see it.")
+            parts.append(tr("All done. Click one to see it."))
         elif left is not None:
             parts.append(f"{rough_time(left).capitalize()}.")
         else:
-            parts.append("Made one after another. You can go on working.")
+            parts.append(tr("Made one after another. You can go on working."))
         return " ".join(parts)
 
     def _fill(self, jobs):
@@ -215,4 +218,4 @@ class QueueButton(QToolButton):
         self.again_btn.setEnabled(job is not None and job.state in (FAILED, CANCELLED))
         self.remove_btn.setEnabled(job is not None)
         self.remove_btn.setText(
-            "Stop" if job is not None and job.state == RUNNING else "Remove")
+            tr("Stop") if job is not None and job.state == RUNNING else tr("Remove"))

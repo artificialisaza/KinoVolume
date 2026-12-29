@@ -24,11 +24,12 @@ from ui.results_list import fill_results
 from ui.sheet_views import OWN, common_box
 from ui.small_reader import SmallReader
 from utils.captures import capture_path
+from utils.language import tr
 
 _MAIN, _SIDES, _VIEW = "", "sides", "3d view"
 _PREVIEW = 1400, 420            # of a picture in the preview, in pixels
 _VIEW_PREVIEW = 1000, 1000      # of a volume
-_VIEW_PICTURE = Picture(_VIEW, "3D view", "")
+_VIEW_PICTURE = Picture(_VIEW, tr("3D view"), "")
 _WIDTHS = (2000, 3000, 4000, 6000, 8000, 12000, 16000)
 
 
@@ -41,7 +42,7 @@ class SheetDialog(QDialog):
 
     def __init__(self, items, ticked, folder, parent=None, views=None):
         super().__init__(parent)
-        self.setWindowTitle("Comparison sheet")
+        self.setWindowTitle(tr("Comparison sheet"))
         self.setMinimumSize(1040, 660)
         self._folder, self._path, self._views = folder, "", views
         self._facts = {}
@@ -71,8 +72,8 @@ class SheetDialog(QDialog):
         holder.setFixedWidth(370)
         side = QVBoxLayout(holder)
         side.setContentsMargins(0, 0, 0, 0)
-        head = QLabel("Tick what goes on the page. Drag to change the order, double-click to "
-                      "write another name.")
+        head = QLabel(tr("Tick what goes on the page. Drag to change the order, double-click to "
+                         "write another name."))
         head.setWordWrap(True)
         side.addWidget(head)
         self.list = QListWidget()
@@ -95,52 +96,54 @@ class SheetDialog(QDialog):
         self.list.model().rowsMoved.connect(self._refresh)
         side.addWidget(self.list, 1)
         row = QHBoxLayout()
-        for text, state in (("Tick All", Qt.Checked), ("Tick None", Qt.Unchecked)):
+        for text, state in ((tr("Tick All"), Qt.Checked), (tr("Tick None"), Qt.Unchecked)):
             button = QPushButton(text)
             button.clicked.connect(lambda _, state=state: self._tick(state))
             row.addWidget(button)
         side.addLayout(row)
 
         self.picture_combo = QComboBox()
-        self.picture_combo.setToolTip("Results that don't have this picture show their main one")
+        self.picture_combo.setToolTip(tr("Results that don't have this picture show their main "
+                                         "one"))
         self.look_combo = QComboBox()
-        self.look_combo.setToolTip("How the volumes are shown. The looks are those of the 3D view")
+        self.look_combo.setToolTip(tr("How the volumes are shown. The looks are those of the 3D "
+                                      "view"))
         self.layout_combo = QComboBox()
-        self.layout_combo.addItem("One under the other", ROWS)
-        self.layout_combo.addItem("In a grid", GRID)
+        self.layout_combo.addItem(tr("One under the other"), ROWS)
+        self.layout_combo.addItem(tr("In a grid"), GRID)
         self.scale_combo = QComboBox()
-        self.scale_combo.addItem("One scale for all", TRUE_TIME)
-        self.scale_combo.addItem("All equally long", SAME_LENGTH)
+        self.scale_combo.addItem(tr("One scale for all"), TRUE_TIME)
+        self.scale_combo.addItem(tr("All equally long"), SAME_LENGTH)
         self.scale_combo.setToolTip(
-            "One scale: a second is as long in every film.\n"
-            "Equally long: the middle of one film stands under the middle of the other")
+            tr("One scale: a second is as long in every film.\n"
+               "Equally long: the middle of one film stands under the middle of the other"))
         self.height_slider = QSlider(Qt.Horizontal)
         self.height_slider.setRange(15, 250)
         self.height_slider.setValue(90)
         self.columns_spin = QSpinBox()
         self.columns_spin.setRange(0, 12)
-        self.columns_spin.setSpecialValueText("As it fits")
+        self.columns_spin.setSpecialValueText(tr("As it fits"))
         self.title_edit, self.note_edit = QLineEdit(), QLineEdit()
-        self.title_edit.setPlaceholderText("Title")
-        self.note_edit.setPlaceholderText("A line under the title")
-        self.details_check = QCheckBox("Say which part, and how sampled")
+        self.title_edit.setPlaceholderText(tr("Title"))
+        self.note_edit.setPlaceholderText(tr("A line under the title"))
+        self.details_check = QCheckBox(tr("Say which part, and how sampled"))
         self.details_check.setChecked(True)
         self.dark_combo = QComboBox()
-        self.dark_combo.addItem("White, to print", False)
-        self.dark_combo.addItem("Dark, for screens", True)
+        self.dark_combo.addItem(tr("White, to print"), False)
+        self.dark_combo.addItem(tr("Dark, for screens"), True)
         self.width_combo = QComboBox()
         for width in _WIDTHS:
-            self.width_combo.addItem(f"{width:,} px wide", width)
+            self.width_combo.addItem(tr("{width:,} px wide", width=width), width)
         self.width_combo.setCurrentIndex(_WIDTHS.index(4000))
         self._form = form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         for name, widget in (
-                ("Picture:", self.picture_combo), ("Look:", self.look_combo),
-                ("Arrange:", self.layout_combo),
-                ("Time:", self.scale_combo), ("Row height:", self.height_slider),
-                ("Columns:", self.columns_spin), ("Title:", self.title_edit),
-                ("Note:", self.note_edit), ("", self.details_check),
-                ("Background:", self.dark_combo), ("Size:", self.width_combo)):
+                (tr("Picture:"), self.picture_combo), (tr("Look:"), self.look_combo),
+                (tr("Arrange:"), self.layout_combo),
+                (tr("Time:"), self.scale_combo), (tr("Row height:"), self.height_slider),
+                (tr("Columns:"), self.columns_spin), (tr("Title:"), self.title_edit),
+                (tr("Note:"), self.note_edit), ("", self.details_check),
+                (tr("Background:"), self.dark_combo), (tr("Size:"), self.width_combo)):
             form.addRow(name, widget)
         side.addLayout(form)
         self.size_label = QLabel()
@@ -148,7 +151,7 @@ class SheetDialog(QDialog):
         self.size_label.setStyleSheet("color: #b0b0b0;")
         side.addWidget(self.size_label)
         buttons = QDialogButtonBox()
-        self.save_btn = buttons.addButton("Save…", QDialogButtonBox.AcceptRole)
+        self.save_btn = buttons.addButton(tr("Save…"), QDialogButtonBox.AcceptRole)
         buttons.addButton(QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
@@ -178,18 +181,18 @@ class SheetDialog(QDialog):
             sides = max(sides, sum(picture.time is not None for picture in pictures))
             for picture in pictures:
                 found.setdefault(picture.key, picture.name)
-        self.picture_combo.addItem("The main one", _MAIN)
+        self.picture_combo.addItem(tr("The main one"), _MAIN)
         if sides > 1:
-            self.picture_combo.addItem("Every side with time", _SIDES)
+            self.picture_combo.addItem(tr("Every side with time"), _SIDES)
         if len(found) > 1:
             for key, name in found.items():
                 self.picture_combo.addItem(name, key)
         if self._views is not None and any(has_3d(item.result) for item in self._facts):
-            self.picture_combo.addItem("3D view", _VIEW)
+            self.picture_combo.addItem(tr("3D view"), _VIEW)
             if not self._views.is_free():
                 row = self.picture_combo.model().item(self.picture_combo.count() - 1)
                 row.setEnabled(False)
-                row.setText("3D view (not while it is recorded)")
+                row.setText(tr("3D view (not while it is recorded)"))
             for text, name in self._views.choices():
                 self.look_combo.addItem(text, name)
         self._form.setRowVisible(self.picture_combo, self.picture_combo.count() > 1)
@@ -296,29 +299,33 @@ class SheetDialog(QDialog):
         width = self.width_combo.currentData()
         self.save_btn.setEnabled(False)
         if not shapes:
-            self.size_label.setText("Tick at least one result.")
+            self.size_label.setText(tr("Tick at least one result."))
             return
         height = arrange(sheet, width, shapes)[2]
         if width * height > MOST_PIXELS:
-            self.size_label.setText(f"{width:,} × {height:,} pixels are too many. Choose a "
-                                    "smaller size, or fewer results.")
+            self.size_label.setText(tr("{width:,} × {height:,} pixels are too many. Choose a "
+                                       "smaller size, or fewer results.", width=width,
+                                       height=height))
             return
         volumes = self._volumes(self._rows())
         left = self._views.left() if volumes else 0
         if left:
             self.size_label.setText(
-                f"Taking picture {len(volumes) - left + 1} of {len(volumes)}…")
+                tr("Taking picture {value} of {volumes}…", value=len(volumes) - left + 1,
+                   volumes=len(volumes)))
             return
         failed = [entry.title for entry in sheet.entries if not entry.path]
         if failed:
-            self.size_label.setText("These volumes can't be drawn: " + ", ".join(failed)
-                                    + ". Untick them, or choose another picture.")
+            self.size_label.setText(tr("These volumes can't be drawn: ") + ", ".join(failed)
+                                    + tr(". Untick them, or choose another picture."))
             return
         self.save_btn.setEnabled(True)
-        text = f"{width:,} × {height:,} pixels as a picture. In a PDF the words stay words."
+        text = tr("{width:,} × {height:,} pixels as a picture. In a PDF the words stay words.",
+                  width=width, height=height)
         most = max(shape[0] for shape in shapes)
         if sheet.has_scale and most > width:
-            text += f" The longest picture has {most:,} moments; a wider page shows more of them."
+            text += tr(" The longest picture has {most:,} moments; a wider page shows more of "
+                       "them.", most=most)
         if volumes and (note := self._views.note(volumes, self.look_combo.currentData())):
             text += " " + note
         self.size_label.setText(text)
@@ -368,8 +375,8 @@ class SheetDialog(QDialog):
         except OSError:
             suggested = os.path.join(os.path.expanduser("~"), "comparison.png")
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the sheet", suggested,
-            "PNG (*.png);;TIFF (*.tiff);;PDF, words stay words (*.pdf)")
+            self, tr("Save the sheet"), suggested,
+            tr("PNG (*.png);;TIFF (*.tiff);;PDF, words stay words (*.pdf)"))
         if not path:
             return
         if os.path.splitext(path)[1].lower() not in (".png", ".tif", ".tiff", ".pdf"):
@@ -377,8 +384,9 @@ class SheetDialog(QDialog):
         missing = [entry.title for entry in self.sheet().entries
                    if not os.path.isfile(entry.path)]
         if missing:
-            QMessageBox.warning(self, "Not saved", "These pictures aren't in their place any "
-                                "more:\n\n" + "\n".join(missing))
+            QMessageBox.warning(
+                self, tr("Not saved"),
+                tr("These pictures aren't in their place any more:\n\n") + "\n".join(missing))
             return
         self._path = path
         self.accept()
@@ -414,7 +422,7 @@ class _Page(QScrollArea):
     def show_page(self, page):
         if page is None:
             self._label.setPixmap(QPixmap())
-            self._label.setText("Nothing is ticked.")
+            self._label.setText(tr("Nothing is ticked."))
         else:
             self._label.setPixmap(page)
         self._label.adjustSize()

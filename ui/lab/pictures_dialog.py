@@ -13,14 +13,15 @@ from export.comparison_sheet import GRID, MOST_PIXELS, Entry, Sheet, arrange, gr
 from lab import pictures
 from lab.package import file_name
 from ui.lab import picture_files, style
+from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
 SHEET, EACH = range(2)
 ALL, CHOSEN = "all", "chosen"
 _FOLDER = "lab_export_folder"
 _WIDTHS = 2000, 3000, 4000, 6000, 8000, 12000
-_ENDINGS = (("PNG, a picture", "png"), ("PDF, for printers", "pdf"),
-            ("TIFF, without loss", "tif"))
+_ENDINGS = ((tr("PNG, a picture"), "png"), (tr("PDF, for printers"), "pdf"),
+            (tr("TIFF, without loss"), "tif"))
 
 
 class PicturesDialog(QDialog):
@@ -29,7 +30,7 @@ class PicturesDialog(QDialog):
     def __init__(self, session, parts, chosen, title, note, own_scale=False, columns=0,
                  parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Save pictures")
+        self.setWindowTitle(tr("Save pictures"))
         self.setMinimumWidth(460)
         self.setStyleSheet(style.DOTS)
         self.session, self._parts, self._chosen = session, parts, chosen
@@ -39,29 +40,29 @@ class PicturesDialog(QDialog):
 
         self.how = QButtonGroup(self)
         column = QVBoxLayout(self)
-        for number, text in ((SHEET, "All on one sheet, with their names"),
-                             (EACH, "Each as a picture of its own, as large as the film, "
-                                    "and a table")):
+        for number, text in ((SHEET, tr("All on one sheet, with their names")),
+                             (EACH, tr("Each as a picture of its own, as large as the film, "
+                                       "and a table"))):
             button = QRadioButton(text)
             self.how.addButton(button, number)
             column.addWidget(button)
         self.which = QComboBox()
-        self.which.setAccessibleName("Which pictures")
-        self.which.addItem(f"All {len(parts)}", ALL)
+        self.which.setAccessibleName(tr("Which pictures"))
+        self.which.addItem(counted(len(parts), "The one that is shown", "All {n}"), ALL)
         if chosen:
-            self.which.addItem(f"The {len(chosen)} chosen" if len(chosen) > 1
-                               else "The chosen one", CHOSEN)
+            self.which.addItem(tr("The {chosen} chosen", chosen=len(chosen)) if len(chosen) > 1
+                               else tr("The chosen one"), CHOSEN)
         self.heading, self.note = QLineEdit(title), QLineEdit(note)
         self.columns = QSpinBox()
         self.columns.setRange(0, 40)
-        self.columns.setSpecialValueText("As it fits")
+        self.columns.setSpecialValueText(tr("As it fits"))
         self.columns.setValue(columns)
         self.paper = QComboBox()
-        self.paper.addItem("White, to print", False)
-        self.paper.addItem("Dark, for screens", True)
+        self.paper.addItem(tr("White, to print"), False)
+        self.paper.addItem(tr("Dark, for screens"), True)
         self.width_ = QComboBox()
         for width in _WIDTHS:
-            self.width_.addItem(f"{width} pixels wide", width)
+            self.width_.addItem(tr("{width} pixels wide", width=width), width)
         self.width_.setCurrentIndex(_WIDTHS.index(4000))
         self.ending = QComboBox()
         for text, ending in _ENDINGS:
@@ -69,11 +70,12 @@ class PicturesDialog(QDialog):
         self.form = QFormLayout()
         self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.form.setLabelAlignment(Qt.AlignLeft)
-        self.form.addRow("Pictures", self.which)
+        self.form.addRow(tr("Pictures"), self.which)
         self._only_sheet = (self.heading, self.note, self.columns, self.paper, self.width_,
                             self.ending)
-        for name, widget in zip(("Title", "Under the title", "In a row", "Paper", "Size", "File"),
-                                self._only_sheet, strict=True):
+        names = (tr("Title"), tr("Under the title"), tr("In a row"), tr("Paper"), tr("Size"),
+                 tr("File"))
+        for name, widget in zip(names, self._only_sheet, strict=True):
             self.form.addRow(name, widget)
         column.addLayout(self.form)
         self.words = QLabel()
@@ -81,7 +83,7 @@ class PicturesDialog(QDialog):
         self.words.setStyleSheet("color: #999999")
         column.addWidget(self.words)
         self.buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        self.buttons.button(QDialogButtonBox.Save).setText("Save…")
+        self.buttons.button(QDialogButtonBox.Save).setText(tr("Save…"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         column.addWidget(self.buttons)
@@ -118,15 +120,17 @@ class PicturesDialog(QDialog):
             height, width = self._height(), self.width_.currentData()
             works = height * width <= MOST_PIXELS
             across = grid_columns(replace(self.sheet(), entries=tuple(parts)))
-            text = (f"{width} × {height} pixels, {across} in a row." if works else
-                    "That would be too large. Choose a smaller size, or more in a row.")
+            text = (tr("{width} × {height} pixels, {across} in a row.", width=width, height=height,
+                       across=across) if works else
+                    tr("That would be too large. Choose a smaller size, or more in a row."))
             if works and max(height, width) > 30000:
-                text += " Many programs can't open pictures longer than 30 000 pixels."
+                text += tr(" Many programs can't open pictures longer than 30 000 pixels.")
         else:
-            text = (f"A folder with {len(parts)} pictures and “pictures.csv”: the film, time, "
-                    "words and measures of each.")
+            text = (tr("A folder with {parts} pictures and “pictures.csv”: the film, time, words "
+                       "and measures of each.", parts=len(parts)))
         if works and any(part.wanted.kind not in pictures.STILLS for part in parts):
-            text += " For the files many more frames are read than on screen, which takes a while."
+            text += tr(" For the files many more frames are read than on screen, which takes a "
+                       "while.")
         self.words.setText(text)
         self.buttons.button(QDialogButtonBox.Save).setEnabled(works)
         self.adjustSize()
@@ -135,11 +139,11 @@ class PicturesDialog(QDialog):
         """Where to save, or an empty text."""
         before = load_setting(_FOLDER, "") or os.path.dirname(self.session.path or "")
         if self.how.checkedId() == EACH:
-            return QFileDialog.getExistingDirectory(self, "Where to save the pictures", before)
+            return QFileDialog.getExistingDirectory(self, tr("Where to save the pictures"), before)
         ending = self.ending.currentData()
-        name = file_name(self.heading.text().strip() or "Pictures")
+        name = file_name(self.heading.text().strip() or tr("Pictures"))
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the sheet", os.path.join(before, f"{name}.{ending}"), f"*.{ending}")
+            self, tr("Save the sheet"), os.path.join(before, f"{name}.{ending}"), f"*.{ending}")
         return path if not path or path.lower().endswith(f".{ending}") else f"{path}.{ending}"
 
     def accept(self):
@@ -152,14 +156,14 @@ class PicturesDialog(QDialog):
 
     def save(self, path):
         if self.how.checkedId() == EACH:
-            title = "Pictures"
+            title = tr("Pictures")
             work = partial(picture_files.save_each, self.parts(), path, file_name(self._name),
                            self._own_scale)
         else:
-            title = "Sheet"
+            title = tr("Sheet")
             work = partial(picture_files.save_sheet, self.parts(), path, self.sheet(),
                            self.width_.currentData(), self._own_scale)
         saved, failed = self.saved, self.failed
-        self.session.exports.add(f"Saving the {title.lower()}", work,
+        self.session.exports.add(tr("Saving the {lower}", lower=title.lower()), work,
                                  saved=lambda path: saved(title, [path]),
                                  failed=lambda error: failed(title, error))

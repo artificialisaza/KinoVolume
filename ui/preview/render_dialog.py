@@ -14,14 +14,16 @@ from ui.preview.render_video import RATES, SIZES, SpinAndScan, VideoJob, VideoSe
 from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent,
 )
+from ui.widgets.choice import Choice
+from utils.language import counted, tr
 from utils.reveal import BUTTON_TEXT, reveal
 
 _KINDS = {
-    MP4: "H.264. Plays everywhere and is small",
-    FRAMES: "One picture for each moment, without any loss, for editing programs",
-    CLEAR_FRAMES: "Only the volume, to be put over something else",
-    PRORES: "Only the volume, as one large file for editing programs",
-    BLENDER: "The volume with its camera move, to go on working in Blender, a free 3D program",
+    MP4: tr("H.264. Plays everywhere and is small"),
+    FRAMES: tr("One picture for each moment, without any loss, for editing programs"),
+    CLEAR_FRAMES: tr("Only the volume, to be put over something else"),
+    PRORES: tr("Only the volume, as one large file for editing programs"),
+    BLENDER: tr("The volume with its camera move, to go on working in Blender, a free 3D program"),
 }
 _BACKGROUNDS = {"As in the view": None, "Black": "#000000", "White": "#ffffff",
                 "Grey": "#808080"}
@@ -33,8 +35,8 @@ def _duration(seconds):
     if seconds < 60:
         return f"{seconds} s"
     if seconds < 3600:
-        return f"{seconds // 60} min {seconds % 60:02d} s"
-    return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+        return tr("{value} min {value2:02d} s", value=seconds // 60, value2=seconds % 60)
+    return tr("{value} h {value2:02d} min", value=seconds // 3600, value2=seconds % 3600 // 60)
 
 
 def _pixmap(picture, size):
@@ -49,17 +51,17 @@ def _pixmap(picture, size):
 def _saved_scenes(job):
     count = len(job.saved)
     if job.by_hand:
-        folders = "a folder" if count == 1 else f"{count} folders"
-        return (f"Saved {folders} in Captures. {job.by_hand}. “Read me.txt” says how to open "
-                "the scene in Blender.")
-    scenes = "the scene" if count == 1 else f"{count} scenes"
-    return f"Saved {scenes} in Captures. A double click opens it in Blender."
+        folders = tr("a folder") if count == 1 else tr("{count} folders", count=count)
+        return (tr("Saved {folders} in Captures. {by_hand}. “Read me.txt” says how to open the "
+                   "scene in Blender.", folders=folders, by_hand=job.by_hand))
+    scenes = tr("the scene") if count == 1 else tr("{count} scenes", count=count)
+    return tr("Saved {scenes} in Captures. A double click opens it in Blender.", scenes=scenes)
 
 
 class RenderDialog(QDialog):
     def __init__(self, view, director, panel, spinning, scanning, kind=None):
         super().__init__(panel.window())
-        self.setWindowTitle("Render video")
+        self.setWindowTitle(tr("Render video"))
         self._view, self._director, self._panel = view, director, panel
         self._before = view.camera.goal()
         self.job = None
@@ -77,98 +79,98 @@ class RenderDialog(QDialog):
 
         self.what = QComboBox()
         self._fill_what()
-        form.addRow("Film:", self.what)
+        form.addRow(tr("Film:"), self.what)
         moving = QHBoxLayout()
-        self.spin = QCheckBox("Spin")
+        self.spin = QCheckBox(tr("Spin"))
         self.spin.setChecked(spinning)
-        self.scan = QCheckBox("Scan")
+        self.scan = QCheckBox(tr("Scan"))
         self.scan.setChecked(scanning)
         self.scan.setEnabled(view.scan.on)
-        self.scan.setToolTip("Let the frame travel, from the start of its way")
+        self.scan.setToolTip(tr("Let the frame travel, from the start of its way"))
         moving.addWidget(self.spin)
         moving.addWidget(self.scan)
         moving.addStretch()
         self._moving = QWidget()
         moving.setContentsMargins(0, 0, 0, 0)
         self._moving.setLayout(moving)
-        form.addRow("Moving:", self._moving)
+        form.addRow(tr("Moving:"), self._moving)
         self.length = QDoubleSpinBox()
         self.length.setRange(0.1, 3600)
         self.length.setDecimals(1)
         self.length.setSuffix(" s")
-        form.addRow("Length:", self.length)
+        form.addRow(tr("Length:"), self.length)
 
         self.size_box = QComboBox()
         largest = director.largest_side()
         for name, size in SIZES.items():
-            self.size_box.addItem(name, size)
+            self.size_box.addItem(tr(name), size)
             if max(size) > largest:
                 item = self.size_box.model().item(self.size_box.count() - 1)
                 item.setEnabled(False)
-                item.setToolTip("Too large for this graphics card")
+                item.setToolTip(tr("Too large for this graphics card"))
         self._choose_size(settings.size)
-        form.addRow("Size:", self.size_box)
+        form.addRow(tr("Size:"), self.size_box)
         self.fps = QComboBox()
         for rate in RATES:
-            self.fps.addItem(f"{rate} pictures per second", rate)
+            self.fps.addItem(tr("{rate} pictures per second", rate=rate), rate)
         self.fps.setCurrentIndex(RATES.index(settings.fps))
-        form.addRow("Speed:", self.fps)
-        self.kind = QComboBox()
+        form.addRow(tr("Speed:"), self.fps)
+        self.kind = Choice()
         for name, tip in _KINDS.items():
             if name != PRORES or find_ffmpeg():
                 self.kind.addItem(name)
                 self.kind.setItemData(self.kind.count() - 1, tip, Qt.ToolTipRole)
         self.kind.setCurrentText(kind or settings.kind)
-        form.addRow("File:", self.kind)
+        form.addRow(tr("File:"), self.kind)
         self.background = QComboBox()
         for name, color in _BACKGROUNDS.items():
-            self.background.addItem(name, color)
+            self.background.addItem(tr(name), color)
         self.background.setCurrentIndex(self.background.findData(settings.background))
-        form.addRow("Background:", self.background)
+        form.addRow(tr("Background:"), self.background)
 
         captions = settings.captions
         self.title = QLineEdit(captions.title)
-        self.title.setPlaceholderText("None")
-        form.addRow("Title:", self.title)
+        self.title.setPlaceholderText(tr("None"))
+        form.addRow(tr("Title:"), self.title)
         self.credit = QLineEdit(captions.credit)
-        self.credit.setPlaceholderText("None")
-        form.addRow("Credit:", self.credit)
+        self.credit.setPlaceholderText(tr("None"))
+        form.addRow(tr("Credit:"), self.credit)
         shown = QHBoxLayout()
         shown.setContentsMargins(0, 0, 0, 0)
-        self.number = QCheckBox("Frame")
+        self.number = QCheckBox(tr("Frame"))
         self.number.setChecked(captions.number)
-        self.timecode = QCheckBox("Timecode")
+        self.timecode = QCheckBox(tr("Timecode"))
         self.timecode.setChecked(captions.timecode)
-        self.ruler = QCheckBox("Time ruler")
+        self.ruler = QCheckBox(tr("Time ruler"))
         self.ruler.setChecked(captions.ruler)
         for box in (self.number, self.timecode, self.ruler):
             shown.addWidget(box)
         shown.addStretch()
         self._place = QWidget()
         self._place.setLayout(shown)
-        form.addRow("Show:", self._place)
+        form.addRow(tr("Show:"), self._place)
         fades = QHBoxLayout()
         self.fade_in, self.fade_out = QDoubleSpinBox(), QDoubleSpinBox()
-        for text, box, value in (("in", self.fade_in, captions.fade_in),
-                                 ("out", self.fade_out, captions.fade_out)):
+        for text, box, value in ((tr("in"), self.fade_in, captions.fade_in),
+                                 (tr("out"), self.fade_out, captions.fade_out)):
             box.setRange(0, 10)
             box.setDecimals(1)
             box.setSingleStep(0.5)
             box.setSuffix(" s")
-            box.setSpecialValueText("None")
+            box.setSpecialValueText(tr("None"))
             box.setValue(value)
-            box.setAccessibleName(f"Fade {text}")
+            box.setAccessibleName(tr("Fade {words}", words=text))
             fades.addWidget(QLabel(text))
             fades.addWidget(box)
         fades.addStretch()
         self._fades = QWidget()
         fades.setContentsMargins(0, 0, 0, 0)
         self._fades.setLayout(fades)
-        form.addRow("Fade:", self._fades)
+        form.addRow(tr("Fade:"), self._fades)
 
         side = QVBoxLayout()
         columns.addLayout(side, 1)
-        self.picture = QLabel("Test it to see a few pictures")
+        self.picture = QLabel(tr("Test it to see a few pictures"))
         self.picture.setObjectName("infoLabel")
         self.picture.setAlignment(Qt.AlignCenter)
         self.picture.setMinimumSize(_PICTURE)
@@ -187,7 +189,7 @@ class RenderDialog(QDialog):
 
         buttons = QHBoxLayout()
         layout.addLayout(buttons)
-        self.test_button = QPushButton("Test 5 pictures")
+        self.test_button = QPushButton(tr("Test 5 pictures"))
         self.test_button.clicked.connect(lambda: self.start(test=True))
         buttons.addWidget(self.test_button)
         self.reveal_button = QPushButton(BUTTON_TEXT)
@@ -195,10 +197,10 @@ class RenderDialog(QDialog):
         self.reveal_button.setVisible(False)
         buttons.addWidget(self.reveal_button)
         buttons.addStretch()
-        self.close_button = QPushButton("Close")
+        self.close_button = QPushButton(tr("Close"))
         self.close_button.clicked.connect(self.reject)
         buttons.addWidget(self.close_button)
-        self.render_button = QPushButton("Render")
+        self.render_button = QPushButton(tr("Render"))
         self.render_button.setDefault(True)
         self.render_button.clicked.connect(lambda: self.start())
         buttons.addWidget(self.render_button)
@@ -212,7 +214,7 @@ class RenderDialog(QDialog):
             box.toggled.connect(self._show_estimate)
         self.length.valueChanged.connect(self._show_estimate)
         self.size_box.currentIndexChanged.connect(self._on_size)
-        self.kind.currentTextChanged.connect(self._on_kind)
+        self.kind.name_changed.connect(self._on_kind)
         if (spinning or scanning) and not director.active:
             self.what.setCurrentIndex(self.what.findData("set"))
         self._usual_length()
@@ -224,13 +226,14 @@ class RenderDialog(QDialog):
     def _fill_what(self):
         move = self._panel.move_now
         if move.keyframes:
-            self.what.addItem(f"This move: {move.name}", "move")
-        self.what.addItem("Spin and scan as they are set", "set")
+            self.what.addItem(tr("This move: {name}", name=move.name), "move")
+        self.what.addItem(tr("Spin and scan as they are set"), "set")
         names = self._panel.shelf().names()
         for name in names:
-            self.what.addItem(f"Saved: {name}", ("saved", name))
+            self.what.addItem(tr("Saved: {name}", name=name), ("saved", name))
         if len(names) > 1:
-            self.what.addItem(f"All {len(names)} saved moves, one after the other", "all")
+            self.what.addItem(tr("All {names} saved moves, one after the other",
+                                 names=len(names)), "all")
 
     def _choose_size(self, size):
         """The last size if it has the shape of the frame in the view."""
@@ -275,8 +278,8 @@ class RenderDialog(QDialog):
         travels = self._view.scan.on or any(film.uses("scan") for film in films)
         self._place.setEnabled(travels and not self._for_blender())
         self._place.setToolTip(
-            "Not part of a Blender scene" if self._for_blender()
-            else "" if travels else "Needs a scan: these belong to the travelling frame")
+            tr("Not part of a Blender scene") if self._for_blender()
+            else "" if travels else tr("Needs a scan: these belong to the travelling frame"))
         self._show_estimate()
 
     def _for_blender(self):
@@ -287,10 +290,10 @@ class RenderDialog(QDialog):
         self.background.setEnabled(not is_transparent(self.kind.currentText()))
         for box in (self.title, self.credit, self._fades):
             box.setEnabled(not blender)
-            box.setToolTip("Not part of a Blender scene" if blender else "")
+            box.setToolTip(tr("Not part of a Blender scene") if blender else "")
         self._on_what()
-        self.render_button.setText("Save scene" if blender else "Render")
-        self.setWindowTitle("Save for Blender" if blender else "Render video")
+        self.render_button.setText(tr("Save scene") if blender else tr("Render"))
+        self.setWindowTitle(tr("Save for Blender") if blender else tr("Render video"))
 
     def _usual_length(self, *_):
         if self.what.currentData() == "set":
@@ -314,13 +317,15 @@ class RenderDialog(QDialog):
     def _show_estimate(self, *_):
         if self.job is not None and self.job.running:
             return
-        text = f"{self._count()} pictures."
+        text = tr("{count} pictures.", count=self._count())
         if self._for_blender():
-            text += (" The scene is as detailed as “Quality” in the 3D view."
-                     if blender_scene.find_blender() else " Blender wasn't found on this computer, so you get a "
-                     "folder and a note on how to open it in Blender.")
+            text += (tr(" The scene is as detailed as “Quality” in the 3D view.")
+                     if blender_scene.find_blender() else
+                     tr(" Blender wasn't found on this computer, so you get a folder and a note "
+                        "on how to open it in Blender."))
         elif self._last_each is not None:
-            text += f" Will take about {_duration(self._count() * self._last_each)}."
+            text += tr(" Will take about {duration}.",
+                       duration=_duration(self._count() * self._last_each))
         self.status.setText(text)
 
     # --- rendering ------------------------------------------------------------------------
@@ -349,25 +354,27 @@ class RenderDialog(QDialog):
         self.progress.setVisible(running)
         self.test_button.setEnabled(not running)
         self.render_button.setEnabled(not running)
-        self.close_button.setText("Cancel" if running else "Close")
+        self.close_button.setText(tr("Cancel") if running else tr("Close"))
 
     def _on_progress(self):
         job = self.job
         self.progress.setMaximum(job.total)
         self.progress.setValue(job.done)
         blender = isinstance(job, BlenderJob)
-        text = job.stage if blender else f"Picture {job.done} of {job.total}"
+        text = job.stage if blender else tr("Picture {done} of {total}", done=job.done,
+                                            total=job.total)
         number, count = job.film_number()
         if count > 1:
-            text += f", film {number} of {count}: {job.film_name()}"
+            text += tr(", film {number} of {count}: {film_name}", number=number, count=count,
+                       film_name=job.film_name())
         if blender:
             self.status.setText(f"{text}…")
             return
         left = job.seconds_left()
         if job.done == job.total:
-            text += ". Saving…"
+            text += tr(". Saving…")
         elif left is not None:
-            text += f". About {_duration(left)} left"
+            text += tr(". About {duration} left", duration=_duration(left))
         self.status.setText(text)
         self.picture.setPixmap(_pixmap(job.last, self.picture.size()))
 
@@ -381,21 +388,21 @@ class RenderDialog(QDialog):
         if job.error:
             self.status.setText(job.error)
         elif job.cancelled:
-            text = "Cancelled."
+            text = tr("Cancelled.")
             if job.saved:
-                text += f" {len(job.saved)} finished before that and were kept."
+                text += tr(" {saved} finished before that and were kept.", saved=len(job.saved))
             self.status.setText(text)
         elif job.pictures:
             self._show_estimate()
         elif isinstance(job, BlenderJob):
             self.status.setText(_saved_scenes(job))
         else:
-            films = "1 video" if len(job.saved) == 1 else f"{len(job.saved)} videos"
-            self.status.setText(f"Saved {films} in Captures.")
+            films = counted(len(job.saved), "1 video", "{n} videos")
+            self.status.setText(tr("Saved {films} in Captures.", films=films))
         if job.missing:
             self.status.setText(
-                f"{self.status.text()} In {job.missing} pictures the travelling frame couldn't "
-                "be read, so they show the nearest one.")
+                tr("{words} In {missing} pictures the travelling frame couldn't be read, so they "
+                   "show the nearest one.", words=self.status.text(), missing=job.missing))
         self.reveal_button.setVisible(bool(job.saved))
 
     def _show_strip(self, pictures):

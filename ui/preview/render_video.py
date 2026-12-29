@@ -20,6 +20,7 @@ from ui.preview.motion_timeline import State
 from ui.preview.video_recorder import (
     MP4, PRORES, RecorderError, VideoRecorder, is_transparent,
 )
+from utils.language import tr
 
 #: name -> size in pixels
 SIZES = {
@@ -49,7 +50,7 @@ class VideoSettings:
 class SpinAndScan:
     """The spinning volume with the travelling frame, just as they are set."""
 
-    name = "Spin and scan"
+    name = tr("Spin and scan")
     look = {}
     dims = None
 
@@ -185,11 +186,11 @@ class VideoJob(QObject):
             self.error = str(error)
             self._end()
         except MemoryError:
-            self.error = "There isn't enough memory for pictures of this size"
+            self.error = tr("There isn't enough memory for pictures of this size")
             self._end()
         except Exception as error:  # it would come back with every picture
             logging.getLogger(__name__).exception("Rendering a video failed")
-            self.error = f"The picture can't be drawn: {error}"
+            self.error = tr("The picture can't be drawn: {error}", error=error)
             self._end()
 
     def _advance(self):

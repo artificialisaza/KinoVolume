@@ -9,8 +9,9 @@ from PySide6.QtCore import QObject, Signal
 from models.result import result_kind, result_mode
 from utils import unsaved
 from utils.captures import clean_name
+from utils.language import tr
 
-_KINDS = {"cuboid_void": "Cuboid", "cuboid_fill": "Cuboid, filled", "orthogonal": "Slices, crossed"}
+_KINDS = {"cuboid_fill": tr("Cuboid, filled"), "orthogonal": tr("Slices, crossed")}
 
 
 @dataclass(eq=False)
@@ -29,8 +30,8 @@ class ShelvedResult:
     def title(self):
         """What it is: the film and the kind of volume."""
         if self.result is None:
-            return f"{os.path.basename(self.folder)} (unfinished)"
-        kind = _KINDS.get(result_kind(self.result)) or result_mode(self.result) or "Picture"
+            return tr("{basename} (unfinished)", basename=os.path.basename(self.folder))
+        kind = _KINDS.get(result_kind(self.result)) or tr(result_mode(self.result) or "Picture")
         film = self.result.get("video_name")
         return f"{film} · {kind}" if film else kind
 
@@ -124,17 +125,19 @@ class ResultShelf(QObject):
         """
         name = clean_name(name)[:120].strip()
         if not name:
-            raise ValueError("Type a name with at least one letter.")
+            raise ValueError(tr("Type a name with at least one letter."))
         target = os.path.join(os.path.dirname(item.folder), name)
         if target == item.folder:
             return
         # The same folder under another case isn't in the way on most Macs.
         if os.path.exists(target) and not os.path.samefile(target, item.folder):
-            raise ValueError(f"There is already something called “{name}” in that place.")
+            raise ValueError(tr("There is already something called “{name}” in that place.",
+                                name=name))
         try:
             os.rename(item.folder, target)
         except OSError as error:
-            raise ValueError(f"The folder couldn't be renamed: {error.strerror}.") from error
+            raise ValueError(tr("The folder couldn't be renamed: {strerror}.",
+                                strerror=error.strerror)) from error
         if item.result is not None:  # the same object: the views know it by that
             item.result.update(moved(item.result, item.folder, target))
         item.folder = target

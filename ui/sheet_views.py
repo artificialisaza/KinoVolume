@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from models.result import result_kind
 from ui.preview import camera_math as cm
 from ui.preview import look as looks
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -66,18 +67,19 @@ class SheetViews(QObject):
 
     def choices(self):
         """``(text, name)`` of every look to choose from."""
-        found = [("Each as it was left", OWN)]
+        found = [(tr("Each as it was left"), OWN)]
         if OPEN in self._looks:
-            found.append(("All like the open one", OPEN))
-        return found + [(name[5:], name) for name in self._looks if name != OPEN]
+            found.append((tr("All like the open one"), OPEN))
+        return found + [(tr(name[5:]) if name[5:] in looks.BUILT_IN else name[5:], name)
+                        for name in self._looks if name != OPEN]
 
     @staticmethod
     def note(items, name):
         """What the reader of the dialog should know about this look, or ""."""
         hollow = [item for item in items if result_kind(item.result) != "cuboid_fill"]
         if name[5:] in looks.NEED_FILL and hollow:
-            return ("Only filled Cuboids have all of this look; of the others it changes the "
-                    "camera and the colours.")
+            return (tr("Only filled Cuboids have all of this look; of the others it changes the "
+                       "camera and the colours."))
         return ""
 
     def is_free(self):

@@ -1,0 +1,206 @@
+# KinoVolume, paso a paso
+
+Una película es una pila de imágenes. Ponlas una detrás de otra y obtienes un bloque: ancho, alto
+y tiempo. KinoVolume corta ese bloque, lo abre y te deja darle la vuelta. Tus películas nunca se
+modifican.
+
+Esta guía es sobre hacer volúmenes e imágenes. Para encontrar planos, poner palabras en las
+películas y compararlas, está la [guía del Laboratorio](lab.md).
+
+## En cinco minutos
+
+1. Elige “Abrir película…”, o suelta una película en la ventana.
+2. Elige una parte corta con las dos marcas rojas debajo de la imagen. Para empezar va bien un
+   plano de 5 a 20 segundos.
+3. Elige un “Modo” a la izquierda. “Cuboide” es el bloque mismo.
+4. Pulsa “Generar”. El resultado se abre solo.
+5. Gíralo con el ratón. Si te gusta, pulsa “Guardar resultado”.
+
+[Llévame por los primeros pasos con una película de ejemplo](#show-first-steps)
+
+## La ventana
+
+![La ventana principal](../pictures/es/window.png)
+
+1. Tu película, y cuánto dura y qué tamaño tiene.
+2. El modo: qué se hace con la película. Debajo están sus ajustes.
+3. “Generar” lo hace. “Añadir a la cola” lo hace después, en segundo plano.
+4. Las cuatro vistas: “Selección de máscara” muestra la película y por dónde se corta, “Vista 2D”
+   y “Vista 3D” el resultado, y “Laboratorio” es para estudiar.
+5. La película. Los marcos y puntos que hay sobre ella se pueden arrastrar.
+6. La parte que se usa, de Entrada a Salida.
+7. Reproducir, ir al siguiente corte, poner Entrada y Salida.
+
+### Elegir una parte de la película
+
+Todo empieza con una buena parte. Reproduce con la barra espaciadora, avanza fotograma a fotograma
+con las flechas, y pon el comienzo con `I` y el final con `O`. Los botones con una línea y una
+flecha van al corte anterior o al siguiente. Un doble clic entre dos cortes toma el plano entero.
+
+“Paso” toma solo un fotograma de cada dos, tres o diez. Así las partes largas quedan más pequeñas y
+más rápidas.
+
+## Los seis modos
+
+![El mismo baile en seis modos](../pictures/es/modes.png)
+
+| Modo | Qué obtienes | Bueno para |
+| --- | --- | --- |
+| “Cuboide” | El bloque: solo su exterior, o relleno con todas las imágenes | Rodear una escena y entrar en ella |
+| “Cilindro” | Un tubo: un círculo de la imagen a través del tiempo | Una forma sencilla para imprimir y doblar |
+| “Anillos” | Un disco, como los anillos de un árbol: el comienzo está en el centro | Una película entera en una imagen |
+| “Rebanada” | Una línea de la imagen a través del tiempo | Ritmo, movimientos de cámara, gente que pasa |
+| “Slit-scan” | Un corte inclinado: cada lugar muestra otro momento | Cuerpos y lugares que se curvan |
+| “Slit-tear” | Las líneas que tú dibujas, a través del tiempo | Un detalle, o un recorrido |
+
+### Cuboide: vacío o relleno
+
+“Vacío (solo bordes)” lleva el borde de la imagen a través del tiempo: seis caras, ligero y rápido,
+y bueno para modelos de papel. “Relleno (todos los píxeles)” conserva cada imagen, así que puedes
+mirar adentro. Necesita mucho más espacio en el disco; la línea encima de “Generar” dice cuánto.
+
+Para usar solo una parte de la imagen, arrastra su marco rojo hacia adentro.
+
+### Recortar algo
+
+Con “Relleno (todos los píxeles)” puedes quitar el fondo antes de hacer el volumen:
+
+- “Color clave”: desaparece todo lo que tenga un color.
+- “Contornos”: rápido, encuentra bordes claros.
+- “Segmentación con IA”: encuentra sola la figura principal. La primera vez descarga un modelo
+  pequeño de internet.
+
+Mira primero un fotograma con “Probar la máscara”. Si solo quieres que se vean partes de una
+figura, muchas veces no necesitas nada de esto: mira [Solo lo que se mueve](#solo-lo-que-se-mueve).
+
+### Rebanadas que se cruzan
+
+En “Rebanada”, marca “Ortogonal” para cortar dos veces, de pie y acostada. En 3D las dos imágenes se
+cruzan, y la tira de abajo pone fotogramas enteros de la película en el lugar que les corresponde.
+Un clic en la tira añade uno.
+
+## Mirar un volumen
+
+![La vista 3D](../pictures/es/volume.png)
+
+| Para | Haz esto |
+| --- | --- |
+| Girarlo | Arrastra, o desplaza con dos dedos |
+| Acercarte | Rueda del ratón, o pellizca |
+| Moverlo a un lado | Mantén Shift y arrastra |
+| Inclinarlo | Mantén ⌘ y arrastra |
+| Mirar un punto | Haz doble clic ahí |
+| Verlo de frente, por detrás, izquierda, derecha, arriba, abajo | `1` `2` `3` `4` `5` `6` |
+| Verlo todo | `F` |
+
+En el panel de abajo a la derecha:
+
+- “Fotogramas” es cuántas imágenes del volumen se muestran. Más lo hacen más denso y más lento.
+- “Separación” las aleja unas de otras.
+- “Opacidad” las hace transparentes, y “Mezcla” es cómo se combinan.
+
+### Solo lo que se mueve
+
+“Mostrar” elige qué partes de las imágenes ves. El resto es transparente, así que las personas se
+vuelven cintas y las paredes desaparecen. No hay que generar nada de nuevo.
+
+- “Lo que se mueve”: partes que unos fotogramas después están en otro lugar.
+- “Lo que está quieto”: lo contrario, la habitación sin las personas.
+- “Lo que destaca”: partes que son distintas del fondo.
+- “Partes claras”, “Partes oscuras”, “Colores intensos”: por luz y color.
+
+“Desde” dice qué tan fuerte tiene que ser. El botón con tres puntos tiene más, como “Ignorar el
+movimiento de la cámara”.
+
+### Recorrer el tiempo
+
+El recorrido manda un fotograma a través del volumen, un poco como en un hospital. Su botón está en
+la barra de arriba a la derecha. Arrastra el fotograma, o pulsa la barra espaciadora. “Foco de luz”
+hace tenues los demás fotogramas, “Construir” deja crecer el volumen, “Estela” deja una cola detrás
+del fotograma.
+
+### Aspectos
+
+El botón con tres círculos de color cambia cómo se muestra un volumen, todo de una vez: cámara,
+fondo, opacidad y lo que queda visible. “Guardar este aspecto…” conserva el tuyo, para cualquier
+otra película. “El mismo aspecto para todos los volúmenes” sirve para comparar.
+
+Cada resultado vuelve como lo dejaste.
+
+## Llévatelo
+
+Todo lo que sacas de una vista va a la carpeta “Captures”, al lado de tus resultados.
+
+### Una imagen
+
+La cámara en la barra de arriba a la derecha guarda lo que ves. Los círculos de color o el botón
+del fondo cambian lo que hay detrás.
+
+### Un video
+
+- El botón rojo graba lo que haces, hasta que lo vuelves a pulsar.
+- El botón con la curva roja prepara un video: elige un movimiento ya hecho, como “Plato giratorio”
+  o “Volar por el tiempo”, o pon tus propios fotogramas clave. “Crear video…” lo dibuja después
+  imagen por imagen, hasta 4K. Los fotogramas PNG pueden tener fondo transparente.
+
+### Otros programas 3D
+
+Al lado de cada resultado con caras hay un archivo 3D, GLB u OBJ. “Exportar esta vista…” guarda un
+volumen relleno tal como se muestra. “Guardar para Blender…”, en el menú “Archivo”, se lleva también
+el movimiento de cámara.
+
+### Un objeto
+
+- En papel: “Exportar PDF” hace una hoja para recortar y doblar, con “Vacío (solo bordes)” y
+  “Cilindro”.
+- Con una impresora 3D: “Guardar para impresión 3D…”, en el menú “Archivo”, convierte lo que se
+  mueve en un volumen relleno en un solo cuerpo sólido, sobre un piso que lo sostiene.
+
+## Conservar, deshacer, seguir
+
+### Tú decides qué resultados se quedan
+
+Haces diez volúmenes para encontrar uno bueno. Por eso un resultado nuevo no se guarda hasta que
+pulsas “Guardar resultado”. Al cerrar la app, te pregunta por los demás; los que no quieres van a
+la Papelera, y de ahí se pueden recuperar.
+
+“Resultados”, arriba a la derecha, lista todos los de esta sesión. Haz clic en uno para volver a él.
+Así puede haber varios abiertos al mismo tiempo, y “Usar sus ajustes” trae de vuelta cómo se hizo.
+
+Si prefieres guardarlo todo, o que te pregunte antes de cada resultado nuevo, elígelo en
+“Resultados sin guardar”.
+
+### Deshacer y preajustes
+
+⌘Z deshace los cambios de ajustes, uno tras otro. Los “Preajustes” son ajustes con un nombre.
+“Guardar estos ajustes…” añade los tuyos.
+
+### Sesiones
+
+“Guardar sesión”, en el menú “Archivo”, mantiene juntos la película, los ajustes, los resultados y
+el proyecto del Laboratorio. Es una lista pequeña, no una copia. Sin ella, la primera página
+también te ofrece seguir donde estabas.
+
+## Muchas películas a la vez
+
+- “Añadir a la cola” pone en fila lo que está ajustado ahora. Puedes seguir trabajando, también con
+  otra película.
+- “Muchas películas…” hace el mismo volumen de cada película de una lista: de la película entera, del
+  mismo tiempo, de la misma parte, o de cada tramo que tiene cierta palabra en el Laboratorio.
+- “Hoja de comparación…”, en la lista de resultados, los pone en una página. “Una escala para todos”
+  muestra un segundo igual de largo en cada película; “Todos igual de largos” pone el medio de uno
+  debajo del medio del otro.
+
+## Si algo no funciona
+
+| Qué ves | Qué hacer |
+| --- | --- |
+| Tarda mucho, o se llena el disco | Toma una parte más corta, un “Paso” mayor, un marco más pequeño, o “Vacío (solo bordes)” |
+| El volumen gira despacio | Menos “Fotogramas”, o menos “Calidad” |
+| Es solo un bloque negro | Baja la “Opacidad”, o elige “Lo que se mueve” o “Partes claras” en “Mostrar” |
+| La imagen está al revés | Visto de frente, un volumen relleno es como un espejo. Pulsa `2` para verlo por detrás |
+| Se movió una película | La app la busca al lado de los resultados y después te pregunta |
+| La app se detuvo | No se pierde nada: ábrela de nuevo, y los resultados sin guardar están en la lista |
+
+“Abrir la carpeta de registros”, en el menú “Ayuda”, muestra las notas que la app escribe sobre los
+errores. Le ayudan a quien tenga que averiguar qué pasó.

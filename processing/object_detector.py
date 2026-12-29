@@ -24,6 +24,7 @@ from config import (
     DETECTION_U2NET_FILENAME,
     DETECTION_INPUT_SIZE,
 )
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,8 @@ def download_model(model_name: str = "u2netp", progress_callback=None) -> Path:
         # Clean up partial download
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
-        raise RuntimeError(f"Failed to download {model_name}: {exc}") from exc
+        raise RuntimeError(tr("Failed to download {model_name}: {exc}", model_name=model_name,
+                              exc=exc)) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -252,9 +254,8 @@ def _get_onnx_session(model_name: str = "u2netp"):
         logger.info("ONNX session active providers (GPU-accelerated): %s", actual_providers)
     else:
         logger.warning(
-            "ONNX session is using CPUExecutionProvider only. "
-            "For GPU acceleration on Apple Silicon, install onnxruntime-silicon: "
-            "pip install onnxruntime-silicon"
+            "ONNX session is using CPUExecutionProvider only. For GPU acceleration on Apple "
+            "Silicon, install onnxruntime-silicon: pip install onnxruntime-silicon"
         )
 
     return _onnx_session

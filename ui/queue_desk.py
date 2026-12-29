@@ -17,6 +17,7 @@ from ui.results_list import THUMBNAIL
 from ui.small_reader import SmallReader
 from utils import unsaved
 from utils.captures import default_output
+from utils.language import counted, tr
 
 logger = logging.getLogger(__name__)
 
@@ -75,18 +76,18 @@ class QueueDesk(QObject):
         job = plan(self.current_recipe(), self.current_stretch(), show=show, **self.values())
         reason = reason_against(job)
         if reason:
-            QMessageBox.warning(window, "Not added", reason)
+            QMessageBox.warning(window, tr("Not added"), reason)
             return None
         if not panel.warn_disk_space(job.base):
             return None
         running = self.queue.current
         self.queue.add([job], first=show)
         if show and running is not None:
-            said = f"Next in line, after {running.title}. It opens when it's made."
+            said = tr("Next in line, after {title}. It opens when it's made.", title=running.title)
         elif self.queue.current is job:
-            said = f"{job.title} is made in the background. You can go on working."
+            said = tr("{title} is made in the background. You can go on working.", title=job.title)
         else:
-            said = f"{job.title} is in the queue."
+            said = tr("{title} is in the queue.", title=job.title)
         window.statusBar().showMessage(said, 8000)
         return job
 
@@ -107,8 +108,11 @@ class QueueDesk(QObject):
         self.queue.add(jobs)
         if jobs:
             self._window.statusBar().showMessage(
-                f"{len(jobs)} volume{'s are' if len(jobs) != 1 else ' is'} made in the "
-                "background. The button “Queue” shows how far they are.", 12000)
+                counted(len(jobs),
+                        "1 volume is made in the background. The button “Queue” shows how far "
+                        "it is.",
+                        "{n} volumes are made in the background. The button “Queue” shows how "
+                        "far they are."), 12000)
 
     # --- what comes out ---------------------------------------------------------------
 
@@ -129,12 +133,13 @@ class QueueDesk(QObject):
             window._open_result(
                 job.result, window._preferred_view(job.result, respect_opt_out=True))
         else:
-            window.statusBar().showMessage(f"Made {job.title}. It is under Results.", 6000)
+            window.statusBar().showMessage(tr("Made {title}. It is under Results.",
+                                              title=job.title), 6000)
 
     def _mesh_failed(self, job, error):
         """Nobody may be there to answer a question: the list says it."""
         logger.warning("The 3D file of a job wasn't saved")
-        job.message = f"its 3D file wasn't saved: {error}"
+        job.message = tr("its 3D file wasn't saved: {error}", error=error)
         self.queue.changed.emit()
 
     def _put_thumbnail(self, item, picture):
@@ -147,9 +152,9 @@ class QueueDesk(QObject):
         jobs = self.queue.jobs
         made = sum(job.state == DONE for job in jobs)
         if len(jobs) > 1:
-            text = f"The queue is done: {made} of {len(jobs)} made."
+            text = tr("The queue is done: {made} of {jobs} made.", made=made, jobs=len(jobs))
             if made < len(jobs):
-                text += " The list says why the others weren't."
+                text += tr(" The list says why the others weren't.")
             self._window.statusBar().showMessage(text, 15000)
         QApplication.alert(self._window)
         if self._closing:
@@ -162,7 +167,8 @@ class QueueDesk(QObject):
     def _on_changed(self):
         """Generate means something else while a job runs."""
         busy = self.queue.is_busy()
-        self._window.generate_panel.generate_btn.setText("Generate Next" if busy else "Generate")
+        self._window.generate_panel.generate_btn.setText(
+            tr("Generate Next") if busy else tr("Generate"))
 
     def _show_made(self, job):
         item = self._window.shelf.find(job.folder)
@@ -170,7 +176,7 @@ class QueueDesk(QObject):
             self._window._open_shelved(item)
         else:
             self._window.statusBar().showMessage(
-                f"{job.title} isn't among the results any more.", 6000)
+                tr("{title} isn't among the results any more.", title=job.title), 6000)
 
     def _compare(self, jobs):
         items = [self._window.shelf.find(job.folder) for job in jobs]
@@ -195,12 +201,13 @@ class QueueDesk(QObject):
         """``finish``, ``stop`` or ``stay``."""
         count = self.queue.is_busy() + len(self.queue.waiting())
         box = QMessageBox(self._window)
-        box.setText("A volume is still being made." if count == 1
-                    else f"{count} volumes are still in the queue.")
-        box.setInformativeText("Stopping leaves nothing half-made behind. "
-                               "What is finished stays under Results.")
-        finish = box.addButton("Finish, Then Close", QMessageBox.AcceptRole)
-        stop = box.addButton("Stop and Close", QMessageBox.DestructiveRole)
+        box.setText(tr("A volume is still being made.") if count == 1
+                    else tr("{count} volumes are still in the queue.", count=count))
+        box.setInformativeText(
+            tr("Stopping leaves nothing half-made behind. What is finished stays "
+               "under Results."))
+        finish = box.addButton(tr("Finish, Then Close"), QMessageBox.AcceptRole)
+        stop = box.addButton(tr("Stop and Close"), QMessageBox.DestructiveRole)
         box.addButton(QMessageBox.Cancel)
         box.exec()
         return {finish: "finish", stop: "stop"}.get(box.clickedButton(), "stay")

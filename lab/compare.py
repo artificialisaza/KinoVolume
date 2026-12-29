@@ -12,6 +12,7 @@ from lab.features import FEATURES
 from lab.measure import covered
 from lab.stats import describe
 from lab.units import percent, seconds
+from utils.language import tr
 
 _FEATURES = ("brightness", "contrast", "colorfulness", "green_red", "blue_yellow", "edges",
              "change_brightness", "motion")
@@ -94,10 +95,10 @@ class Row:
     ratio: float | None
 
 
-_SHOT_ROWS = (("ASL (mean length)", "s", "asl"), ("MSL (median length)", "s", "msl"),
-              ("SD of all these", "s", "sd"), ("Shortest", "s", "shortest"),
-              ("Longest", "s", "longest"), ("Variation (SD / ASL)", "", "variation"),
-              ("Sections per minute", "/min", "per_minute"))
+_SHOT_ROWS = ((tr("ASL (mean length)"), "s", "asl"), (tr("MSL (median length)"), "s", "msl"),
+              (tr("SD of all these"), "s", "sd"), (tr("Shortest"), "s", "shortest"),
+              (tr("Longest"), "s", "longest"), (tr("Variation (SD / ASL)"), "", "variation"),
+              (tr("Sections per minute"), "/min", "per_minute"))
 _NO_RATIO = ("green_red", "blue_yellow")        # their zero is grey, not nothing
 
 
@@ -106,13 +107,14 @@ def rows(first, second=None):
     def value(entry, get):
         return None if entry is None else get(entry)
 
-    result = [_row("Sections", "", value(first, lambda n: n.sections),
+    result = [_row(tr("Sections"), "", value(first, lambda n: n.sections),
                    value(second, lambda n: n.sections)),
-              _row("Films", "", value(first, lambda n: n.films), value(second, lambda n: n.films),
+              _row(tr("Films"), "", value(first, lambda n: n.films),
+                   value(second, lambda n: n.films),
                    False),
-              _row("Total time", "s", value(first, lambda n: n.time),
+              _row(tr("Total time"), "s", value(first, lambda n: n.time),
                    value(second, lambda n: n.time)),
-              _row("Share of these films", "%", value(first, lambda n: n.share),
+              _row(tr("Share of these films"), "%", value(first, lambda n: n.share),
                    value(second, lambda n: n.share))]
     for title, unit, name in _SHOT_ROWS:
         result.append(_row(title, unit, value(first, lambda n: getattr(n.stats, name)),
@@ -133,7 +135,8 @@ def _row(name, unit, first, second, with_ratio=True):
 
 # -- laying sections beside each other ------------------------------------------------
 
-ALIGNMENTS = {"time": "Real time in the film", "start": "Same start", "length": "Same length (%)"}
+ALIGNMENTS = {"time": tr("Real time in the film"), "start": tr("Same start"),
+              "length": tr("Same length (%)")}
 
 
 @dataclass(frozen=True)
@@ -153,7 +156,7 @@ def aligned(project, spans, alignment="start"):
     *length* is the number of seconds, or 100 %, between 0 and 1.
     """
     if alignment not in ALIGNMENTS:
-        raise LabError(f"“{alignment}” isn't a way to align")
+        raise LabError(tr("“{alignment}” isn't a way to align", alignment=alignment))
     if not spans:
         return [], 0.0, "s"
     times = [(seconds(start, project.sources[source].fps), seconds(end, project.sources[source].fps))

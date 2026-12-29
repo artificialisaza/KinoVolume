@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 from processing.base_processor import BaseProcessor
+from utils.language import tr
 
 
 def _bilinear_sample_strip(frame, xs, ys):
@@ -53,7 +54,7 @@ class SlitscanProcessor(BaseProcessor):
             elif mask_type in ("Vertical", "Horizontal"):
                 self._run_slit_scan(s)
             else:
-                self.error.emit(f"Unknown mask type: {mask_type}")
+                self.error.emit(tr("Unknown mask type: {mask_type}", mask_type=mask_type))
         except Exception as e:
             self.error.emit(str(e))
         finally:
@@ -359,7 +360,7 @@ class SlitscanProcessor(BaseProcessor):
                 count += 1
                 self.progress.emit(count, len(frame_indices))
         if count == 0:
-            self.error.emit("No frames were processed.")
+            self.error.emit(tr("No frames were processed."))
             return None
         return count
 
@@ -378,8 +379,8 @@ class SlitscanProcessor(BaseProcessor):
         points = s.slitscan_oblique_points
         if len(points) < 4:
             self.error.emit(
-                "Oblique mode requires 4 control points. "
-                "Define them using the 3D mask selector."
+                tr("Oblique mode requires 4 control points. Define them using the 3D mask "
+                   "selector.")
             )
             return
 

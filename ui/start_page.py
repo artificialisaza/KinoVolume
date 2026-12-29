@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from utils import recent
+from utils.language import tr
 
 _STYLE = """
 QLabel#startTitle { color: #e8e8e8; font-size: 26px; font-weight: 600; }
@@ -44,41 +45,41 @@ class StartPage(QWidget):
         outer.addStretch(1)
 
         self._box.addStretch(2)
-        title = QLabel("Open a film to begin")
+        title = QLabel(tr("Open a film to begin"))
         title.setObjectName("startTitle")
         title.setAlignment(Qt.AlignCenter)
         self._box.addWidget(title)
-        self._box.addWidget(self._hint("Or drop a film, a session or a result folder here."))
+        self._box.addWidget(self._hint(tr("Or drop a film, a session or a result folder here.")))
         self._box.addSpacing(8)
 
         row = QHBoxLayout()
-        self.film_button = QPushButton("Open Film…")
+        self.film_button = QPushButton(tr("Open Film…"))
         self.film_button.setObjectName("generateButton")
         self.film_button.clicked.connect(self.film_wanted)
-        self.session_button = QPushButton("Open Session…")
+        self.session_button = QPushButton(tr("Open Session…"))
         self.session_button.setToolTip(
-            "A session brings back the film, the settings and the results together")
+            tr("A session brings back the film, the settings and the results together"))
         self.session_button.clicked.connect(self.session_wanted)
         row.addWidget(self.film_button, 3)
         row.addWidget(self.session_button, 2)
         self._box.addLayout(row)
 
         self.go_on_button = QPushButton()
-        self.go_on_button.setToolTip("The film, the settings and the results of the last time")
+        self.go_on_button.setToolTip(tr("The film, the settings and the results of the last time"))
         self.go_on_button.clicked.connect(self.go_on_wanted)
         self._box.addWidget(self.go_on_button)
 
         self._box.addSpacing(8)
         self.first_hint = self._hint(
-            "New here? In ten small steps you make a first volume, with a short film that comes "
-            "with KinoVolume.")
+            tr("New here? In ten small steps you make a first volume, with a short film that comes "
+               "with KinoVolume."))
         self._box.addWidget(self.first_hint)
-        self.first_button = QPushButton("First Steps with an Example Film")
+        self.first_button = QPushButton(tr("First Steps with an Example Film"))
         self.first_button.clicked.connect(self.first_steps_wanted)
         self._box.addWidget(self.first_button)
 
         self._box.addSpacing(8)
-        self.recent_head = QLabel("Recent")
+        self.recent_head = QLabel(tr("Recent"))
         self.recent_head.setObjectName("startHead")
         self._box.addWidget(self.recent_head)
         self.recent_list = QListWidget()
@@ -104,13 +105,13 @@ class StartPage(QWidget):
         *new*: nobody saw the first steps yet.
         """
         self.first_hint.setVisible(new)
-        self.go_on_button.setText(f"Go On: {last}")
+        self.go_on_button.setText(tr("Go On: {last}", last=last))
         self.go_on_button.setVisible(bool(last))
         self.recent_list.clear()
         for kind, path in recent.entries()[:7]:
             name = os.path.basename(path)
             if kind == recent.SESSION:
-                name = f"{os.path.splitext(name)[0]}  ·  session"
+                name = tr("{value}  ·  session", value=os.path.splitext(name)[0])
             row = QListWidgetItem(name)
             row.setData(Qt.UserRole, (kind, path))
             row.setToolTip(path)

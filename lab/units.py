@@ -9,6 +9,7 @@ import re
 from fractions import Fraction
 
 from lab import LabError
+from utils.language import tr
 
 _NTSC = (24, 30, 48, 60, 120)   # these times 1000/1001 are common speeds
 _DROP_FRAME = {30: 2, 60: 4}    # frame numbers left out per minute
@@ -18,21 +19,21 @@ def frame_rate(fps):
     """The exact speed behind a rounded one, such as 23.976."""
     if isinstance(fps, (tuple, list)):
         if len(fps) != 2:
-            raise LabError(f"{fps!r} isn't a frame rate")
+            raise LabError(tr("{fps!r} isn't a frame rate", fps=fps))
         fps = _fraction(*fps)
     if isinstance(fps, Fraction):
         exact = fps
     else:
         number = float(fps)
         if not 0 < number < 1e6:
-            raise LabError(f"{fps} isn't a frame rate")
+            raise LabError(tr("{fps} isn't a frame rate", fps=fps))
         for nominal in _NTSC:
             exact = Fraction(nominal * 1000, 1001)
             if abs(number - exact) < 0.005:
                 return exact
         exact = Fraction(number).limit_denominator(1001)
     if exact <= 0:
-        raise LabError(f"{fps} isn't a frame rate")
+        raise LabError(tr("{fps} isn't a frame rate", fps=fps))
     return exact
 
 
@@ -40,7 +41,7 @@ def _fraction(top, bottom):
     try:
         return Fraction(top, bottom)
     except (TypeError, ValueError, ZeroDivisionError):
-        raise LabError(f"{top}/{bottom} isn't a frame rate") from None
+        raise LabError(tr("{top}/{bottom} isn't a frame rate", top=top, bottom=bottom)) from None
 
 
 def seconds(frames, fps):
@@ -70,7 +71,7 @@ def timecode(frame, fps, drop=False):
     count = max(1, round(fps))
     if drop:
         if not can_drop_frames(fps):
-            raise LabError("Drop-frame timecode exists only at 29.97 and 59.94 fps")
+            raise LabError(tr("Drop-frame timecode exists only at 29.97 and 59.94 fps"))
         left_out = _DROP_FRAME[count]
         per_minute = 60 * count - left_out
         per_ten = 10 * per_minute + left_out  # every tenth minute is complete
@@ -87,20 +88,21 @@ def parse_timecode(text, fps):
     """The frame of a timecode; one with ``;`` or ``.`` before the frames drops some."""
     match = re.fullmatch(r"\s*(\d+):([0-5]?\d):([0-5]?\d)([:;.])(\d+)\s*", str(text))
     if not match:
-        raise LabError(f"“{text}” isn't a timecode such as 00:01:30:12")
+        raise LabError(tr("“{words}” isn't a timecode such as 00:01:30:12", words=text))
     hours, minutes, secs, part = (int(match[i]) for i in (1, 2, 3, 5))
     fps = frame_rate(fps)
     count = max(1, round(fps))
     if part >= count:
-        raise LabError(f"“{text}” has a frame number of {part}, but a second has {count}")
+        raise LabError(tr("“{words}” has a frame number of {part}, but a second has {count}",
+                          words=text, part=part, count=count))
     minutes += 60 * hours
     frame = (60 * minutes + secs) * count + part
     if match[4] != ":":
         if not can_drop_frames(fps):
-            raise LabError("Drop-frame timecode exists only at 29.97 and 59.94 fps")
+            raise LabError(tr("Drop-frame timecode exists only at 29.97 and 59.94 fps"))
         left_out = _DROP_FRAME[count]
         if secs == 0 and part < left_out and minutes % 10:
-            raise LabError(f"“{text}” is left out in drop-frame timecode")
+            raise LabError(tr("“{words}” is left out in drop-frame timecode", words=text))
         frame -= left_out * (minutes - minutes // 10)
     return frame
 
@@ -116,7 +118,7 @@ def parse_time(text, fps):
         return parse_timecode(text, fps)
     match = re.fullmatch(r"(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d*)?)\s*s?", text)
     if not match or (match[2] and float(match[3]) >= 60) or (match[1] and int(match[2]) >= 60):
-        raise LabError(f"“{text}” isn't a time such as 1:02, 0:01:02.5 or 62.5")
+        raise LabError(tr("“{words}” isn't a time such as 1:02, 0:01:02.5 or 62.5", words=text))
     whole = 3600 * int(match[1] or 0) + 60 * int(match[2] or 0) + Fraction(match[3].rstrip("."))
     return round(whole * frame_rate(fps))
 
@@ -131,7 +133,7 @@ def clock(frame, fps):
 def percent(part, whole):
     """*part* as a percentage of the film's frames or the picture's pixels."""
     if whole <= 0:
-        raise LabError("A share of nothing can't be calculated")
+        raise LabError(tr("A share of nothing can't be calculated"))
     return 100.0 * part / whole
 
 
@@ -143,5 +145,5 @@ def span_uncertainty(step_start=1, step_end=None):
     """
     step_end = step_start if step_end is None else step_end
     if min(step_start, step_end) < 1:
-        raise LabError("A step is at least one frame")
+        raise LabError(tr("A step is at least one frame"))
     return step_start + step_end

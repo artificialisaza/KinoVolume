@@ -9,6 +9,7 @@ from PIL import Image
 from export.mesh_exporter import MeshExporter
 from models.time_map import TimeMap
 from models.video_source import VideoSource
+from utils.language import tr
 
 FRAMES_FOLDER = "display_frames"
 
@@ -52,11 +53,12 @@ def save_frames(result, frames, video_path, progress=lambda done, total: None):
                 continue
             if video is None:
                 if video_path is None:
-                    raise ValueError(f"Frame {frame} isn't saved and the video wasn't found")
+                    raise ValueError(tr("Frame {frame} isn't saved and the video wasn't found",
+                                        frame=frame))
                 video = VideoSource(video_path)
             picture = video.get_frame(frame)
             if picture is None:
-                raise ValueError(f"Frame {frame} of the video can't be read")
+                raise ValueError(tr("Frame {frame} of the video can't be read", frame=frame))
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, f"frame_{frame:06d}{extension}")
             partial = os.path.join(folder, f".partial{extension}")

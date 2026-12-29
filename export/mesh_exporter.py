@@ -9,6 +9,7 @@ from PIL import Image
 
 from export.glb_file import GlbFile
 from models.time_map import TimeMap
+from utils.language import tr
 
 
 def _material(picture):
@@ -764,7 +765,7 @@ class MeshExporter:
 
         lines = self._build_slittear_lines(full_image, rasterized_lines, pixel_counts)
         if not lines:
-            raise ValueError("No valid slit-tear line geometry to export")
+            raise ValueError(tr("No valid slit-tear line geometry to export"))
 
         # Save per-line textures + MTL
         with open(os.path.join(out_dir, mtl_name), "w") as f:
@@ -833,7 +834,7 @@ class MeshExporter:
 
         lines = self._build_slittear_lines(full_image, rasterized_lines, pixel_counts)
         if not lines:
-            raise ValueError("No valid slit-tear line geometry to export")
+            raise ValueError(tr("No valid slit-tear line geometry to export"))
 
         meshes = []
         for _line_idx, line_tex, sampled, n in lines:
@@ -871,7 +872,7 @@ class MeshExporter:
             )
 
         if not meshes:
-            raise ValueError("No valid slit-tear meshes to export")
+            raise ValueError(tr("No valid slit-tear meshes to export"))
 
         scene = trimesh.Scene(meshes)
         scene.export(output_path, file_type="glb")

@@ -12,8 +12,9 @@ from PySide6.QtWidgets import (
 
 from lab import tables
 from lab.model import Annotation
-from lab.wording import number
+from lab.wording import number, unit_name
 from ui.lab import style
+from utils.language import tr
 
 _DELAY = 120                    # ms after a change, so that a drag isn't a table each time
 _WIDEST = 260
@@ -33,18 +34,27 @@ _FIRST = {
 _NO_HEAT = ("number", "start_s")
 _HEAT = (34, 34, 40), (150, 62, 62)                     # white can be read on both
 _NOT_FIRST = ("unit_id", "source_id")
-_TITLES = {"film_title": "Film", "start_timecode": "Start", "end_timecode": "End",
-           "duration_s": "Duration (s)", "start_s": "Start (s)", "end_s": "End (s)",
-           "share_of_film_percent": "Of film (%)", "value": "Value", "theme": "Group"}
+_FIXED = ("type", "origin", "transition", "member_type")   # their values are words of the program
+_TITLES = {"film_title": tr("Film"), "start_timecode": tr("Start"), "end_timecode": tr("End"),
+           "duration_s": tr("Duration (s)"), "start_s": tr("Start (s)"), "end_s": tr("End (s)"),
+           "share_of_film_percent": tr("Of film (%)"), "value": tr("Value"), "theme": tr("Group")}
 
-_COMBINE = (("Mean", "mean"), ("Median", "median"), ("Lowest", "lowest"), ("Highest", "highest"),
-            ("Variation", "variation"))
-_SCALES = (("Own units", "none"), ("0 to 1", "0-1"), ("z", "z"))
+_COMBINE = ((tr("Mean"), "mean"), (tr("Median"), "median"), (tr("Lowest"), "lowest"),
+            (tr("Highest"), "highest"), (tr("Variation"), "variation"))
+_SCALES = ((tr("Own units"), "none"), (tr("0 to 1"), "0-1"), ("z", "z"))
 
 
 def title_of(column):
-    return _TITLES.get(column, column[:1].upper() + column[1:].replace("_", " ")
-                       if "=" not in column else column.replace("theme=", "Group: "))
+    """The name of a column for people; the one of a word is *track=word*."""
+    if "=" in column:
+        return tr("Group: {name}", name=column[len("theme="):]) if column.startswith(
+            "theme=") else column
+    return _TITLES.get(column) or tr(heading(column))
+
+
+def heading(column):
+    """The name of a column as words: "Film title"."""
+    return column[:1].upper() + column[1:].replace("_", " ")
 
 
 def _order(value):
@@ -56,11 +66,15 @@ def _order(value):
     return 1, str(value).casefold()
 
 
-def _shown(value):
+def _shown(value, column=""):
     if value is None:
         return ""
     if isinstance(value, bool):
-        return "yes" if value else "no"
+        return tr("yes") if value else tr("no")
+    if column == "unit":
+        return unit_name(value)
+    if column in _FIXED and value:
+        return tr(value, sense="value")
     return number(value) if isinstance(value, (int, float)) else str(value)
 
 
@@ -109,8 +123,9 @@ class TableModel(QAbstractTableModel):
         if self._words:
             hidden = {index for index, name in enumerate(self._table.columns)
                       if name.endswith("_id") or name in ("created", "modified")}
-            texts = {place: " ".join(_shown(value) for index, value in enumerate(rows[place])
-                                     if index not in hidden).casefold() for place in found}
+            texts = {place: " ".join(
+                _shown(value, self._table.columns[index]) for index, value in enumerate(rows[place])
+                if index not in hidden).casefold() for place in found}
             found = [place for place in found if all(word in texts[place]
                                                      for word in self._words)]
         name, order = self._sorted
@@ -158,7 +173,7 @@ class TableModel(QAbstractTableModel):
             if role == Qt.DisplayRole:
                 return self.title(name)
             if role == Qt.ToolTipRole:
-                return f"“{self.names.get(name, name)}” in exported tables"
+                return tr("“{get}” in exported tables", get=self.names.get(name, name))
         elif orientation == Qt.Vertical and role == Qt.DisplayRole:
             return section + 1
         return None
@@ -172,7 +187,7 @@ class TableModel(QAbstractTableModel):
             return None
         value = self._table.rows[self._rows[index.row()]][index.column()]
         if role in (Qt.DisplayRole, Qt.ToolTipRole):
-            return _shown(value)
+            return _shown(value, self._table.columns[index.column()])
         if role == Qt.EditRole:
             return "" if value is None else value
         if role == Qt.TextAlignmentRole and isinstance(value, (int, float)):
@@ -235,7 +250,8 @@ class TableModel(QAbstractTableModel):
         elif name != "category":
             value = value.strip()
         history = self._session.history
-        return self._session.attempt(history.change, item_id, f"Change {name}",
+        return self._session.attempt(history.change, item_id,
+                                     tr("Change {name}", name=tr(name, sense="field")),
                                      **{name: value}) is not None
 
 
@@ -309,7 +325,7 @@ class DataTable(QWidget):
         # In the light look of a system the other rows would be white, with white words
         self.view.setStyleSheet("QTableView { alternate-background-color: #262626 }")
         self.view.setWordWrap(False)
-        self.view.setAccessibleName(f"Table of {name}")
+        self.view.setAccessibleName(tr("Table of {name}", name=tr(name, sense="table")))
         self.view.verticalHeader().setDefaultSectionSize(22)
         self.view.verticalHeader().setMinimumWidth(34)
         header = self.view.horizontalHeader()
@@ -326,22 +342,22 @@ class DataTable(QWidget):
         self.view.doubleClicked.connect(self._on_double_click)
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Filter: rows with all these words")
-        self.search.setAccessibleName(f"Filter {name}")
+        self.search.setPlaceholderText(tr("Filter: rows with all these words"))
+        self.search.setAccessibleName(tr("Filter {name}", name=tr(name, sense="table")))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._on_filter)
         self.count = QLabel()
         self.count.setFont(style.digits(11))
         columns = QToolButton()
-        columns.setText("Columns")
-        columns.setAccessibleName("Choose columns")
+        columns.setText(tr("Columns"))
+        columns.setAccessibleName(tr("Choose columns"))
         columns.setPopupMode(QToolButton.InstantPopup)
         self._menu = QMenu(self)
         self._menu.aboutToShow.connect(lambda: self._columns_menu(self._menu))
         columns.setMenu(self._menu)
         copy = QToolButton()
-        copy.setText("Copy")
-        copy.setToolTip("Copy the chosen rows, or all, to paste them into a spreadsheet")
+        copy.setText(tr("Copy"))
+        copy.setToolTip(tr("Copy the chosen rows, or all, to paste them into a spreadsheet"))
         copy.clicked.connect(lambda: self.copy())
         bar = QHBoxLayout()
         bar.setContentsMargins(4, 2, 4, 2)
@@ -441,7 +457,7 @@ class DataTable(QWidget):
             action.setChecked(not self.view.isColumnHidden(index))
             action.toggled.connect(lambda on, name=name: self.show_column(name, on))
         menu.addSeparator()
-        menu.addAction("As at first", self.reset_columns)
+        menu.addAction(tr("As at first"), self.reset_columns)
         return menu
 
     def show_column(self, name, on):
@@ -472,7 +488,8 @@ class DataTable(QWidget):
 
     def _tell_count(self):
         rows, total = self.model.rowCount(), self.model.total
-        self.count.setText(f"{total}" if rows == total else f"{rows} of {total}")
+        self.count.setText(f"{total}" if rows == total
+                           else tr("{count} of {total}", count=rows, total=total))
 
     # -- what is chosen -----------------------------------------------------------------
 
@@ -522,7 +539,7 @@ class DataTable(QWidget):
         if rows:
             table = tables.Table(table.name, table.columns, [table.rows[row] for row in rows])
         QApplication.clipboard().setText(tables.to_csv(table, "\t"))
-        self.session.message.emit(f"{len(table.rows)} rows copied")
+        self.session.message.emit(tr("{rows} rows copied", rows=len(table.rows)))
 
     def state(self):
         name, order = self.model._sorted
@@ -548,41 +565,41 @@ class TablesPanel(QTabWidget):
     def __init__(self, session, parent=None):
         super().__init__(parent)
         self.session = session
-        self.setAccessibleName("Tables")
+        self.setAccessibleName(tr("Tables"))
         self.setDocumentMode(True)
         self.tabBar().setDrawBase(False)
         export = QToolButton()
-        export.setText("Export…")
-        export.setToolTip("Save tables for a spreadsheet or a statistics program")
+        export.setText(tr("Export…"))
+        export.setToolTip(tr("Save tables for a spreadsheet or a statistics program"))
         export.clicked.connect(lambda: self.export_wanted.emit())
         self.setCornerWidget(export)
-        self.every_value = QCheckBox("All values")
-        self.every_value.setToolTip("Show each value of a measurement in a row of its own.\n"
-                                    "Off: one row for each item, with its main value")
-        self.of_theme = QCheckBox("Shown groups only")
-        self.of_theme.setToolTip("Only the groups that are ticked in the panel on the right")
+        self.every_value = QCheckBox(tr("All values"))
+        self.every_value.setToolTip(tr("Show each value of a measurement in a row of its own.\n"
+                                       "Off: one row for each item, with its main value"))
+        self.of_theme = QCheckBox(tr("Shown groups only"))
+        self.of_theme.setToolTip(tr("Only the groups that are ticked in the panel on the right"))
         self.unit = QComboBox()
-        self.unit.setAccessibleName("One row for each")
-        self.unit.setToolTip("What a row of the matrix is")
-        self.yes_no = QCheckBox("Yes / no")
-        self.yes_no.setToolTip("Whether a word occurs, instead of the share of the time")
+        self.unit.setAccessibleName(tr("One row for each"))
+        self.unit.setToolTip(tr("What a row of the matrix is"))
+        self.yes_no = QCheckBox(tr("Yes / no"))
+        self.yes_no.setToolTip(tr("Whether a word occurs, instead of the share of the time"))
         self.combine = QComboBox()
-        self.combine.setAccessibleName("Value of a row")
-        self.combine.setToolTip("What becomes of the values of the frames in a row, such as "
-                                "those of brightness")
+        self.combine.setAccessibleName(tr("Value of a row"))
+        self.combine.setToolTip(tr("What becomes of the values of the frames in a row, such as "
+                                   "those of brightness"))
         for title, key in _COMBINE:
             self.combine.addItem(title, key)
         self.scale = QComboBox()
-        self.scale.setAccessibleName("Scale of the columns")
+        self.scale.setAccessibleName(tr("Scale of the columns"))
         self.scale.setToolTip(
-            "To compare columns with different units.\n0 to 1: from the lowest to the highest "
-            "value of the column.\nz: standard deviations from the mean of the column.\n"
-            "Blank cells stay blank and don't count")
+            tr("To compare columns with different units.\n0 to 1: from the lowest to the highest "
+               "value of the column.\nz: standard deviations from the mean of the column.\n"
+               "Blank cells stay blank and don't count"))
         for title, key in _SCALES:
             self.scale.addItem(title, key)
-        self.heat = QCheckBox("Heat map")
-        self.heat.setToolTip("Lighter red for higher values, for each column by itself.\n"
-                             "A cell without colour has no value")
+        self.heat = QCheckBox(tr("Heat map"))
+        self.heat.setToolTip(tr("Lighter red for higher values, for each column by itself.\n"
+                                "A cell without colour has no value"))
         self.tables = {
             "observations": DataTable("observations", session, self._observations,
                                       extra=(self.every_value,)),
@@ -591,12 +608,12 @@ class TablesPanel(QTabWidget):
             "themes": DataTable("themes", session, self._themes, extra=(self.of_theme,)),
             "matrix": DataTable("matrix", session, self._matrix, extra=(
                 self.unit, self.combine, self.scale, self.yes_no, self.heat))}
-        for name, title in (("observations", "Observations"), ("shots", "Shots"),
-                            ("themes", "Groups"), ("matrix", "Matrix")):
+        for name, title in (("observations", tr("Observations")), ("shots", tr("Shots")),
+                            ("themes", tr("Groups")), ("matrix", tr("Matrix"))):
             self.addTab(self.tables[name], title)
             self.tables[name].activated.connect(self.activated)
-        self.setTabToolTip(3, "One row for each shot, section or stretch; one column for each "
-                              "feature, word and group. For statistics programs")
+        self.setTabToolTip(3, tr("One row for each shot, section or stretch; one column for each "
+                                 "feature, word and group. For statistics programs"))
         self.every_value.toggled.connect(lambda _: self.tables["observations"].renew())
         self.of_theme.toggled.connect(lambda _: self.tables["themes"].renew())
         self.yes_no.toggled.connect(lambda _: self.tables["matrix"].renew())
@@ -655,10 +672,10 @@ class TablesPanel(QTabWidget):
         table.view.viewport().update()
 
     def _fill_units(self):
-        entries = [("Shot", "shot"),
-                   *((f"Section of {track.name}", track.id)
+        entries = [(tr("Shot"), "shot"),
+                   *((tr("Section of {name}", name=track.name), track.id)
                      for track in self.session.project.tracks.values()),
-                   *((f"{length} s" if length < 60 else "Minute", length)
+                   *((f"{length} s" if length < 60 else tr("Minute"), length)
                      for length in (1, 5, 10, 60))]
         if entries == [(self.unit.itemText(index), self.unit.itemData(index))
                        for index in range(self.unit.count())]:

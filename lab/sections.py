@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from lab import LabError
+from utils.language import tr
 
 MAX_LAYERS = 1000           # about as many as a slice has pixels on screen
 WIDTH = 240                 # of the small pictures
@@ -151,7 +152,7 @@ def read_sides(get_frame, window, size, columns, rows, progress=lambda done, tot
             pixels[layer] = picture[:, at] if axis == "x" else picture[at]
     layers = _filled(done)
     if layers is None:
-        raise LabError("No frame of this stretch can be read")
+        raise LabError(tr("No frame of this stretch can be read"))
     return {key: (pixels if done.all() else pixels[layers]).transpose(1, 0, 2)
             for key, pixels in found.items()}
 

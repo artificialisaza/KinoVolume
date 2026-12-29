@@ -19,6 +19,7 @@ from lab.measure import merged
 from lab.shots import is_partial
 from lab.topics import NAMES, topics as topics_of
 from lab.units import percent, seconds, timecode
+from utils.language import tr
 
 # Words of the researcher: a spreadsheet must not run them as a formula
 _FREE_TEXT = ("label", "note", "tags", "track", "category", "theme", "topic", "code", "name",
@@ -214,7 +215,7 @@ def topics(project, key=NAMES, features=None):
 def timeseries(project, features, step=1):
     """One row per *step* frames of each film, one column per feature (its mean)."""
     if step < 1:
-        raise LabError("A time step is at least one frame")
+        raise LabError(tr("A time step is at least one frame"))
     names = _feature_names(features)
     records = []
     for source in project.sources.values():
@@ -302,7 +303,7 @@ def _units(project, source, unit):
             result.append((f"{source.id}:{number}", start, end))
             start, number = end, number + 1
         return result
-    raise LabError(f"“{unit}” can't be a row of the matrix")
+    raise LabError(tr("“{unit}” can't be a row of the matrix", unit=unit))
 
 
 def _category_spans(project):
@@ -366,7 +367,7 @@ def _feature_names(features):
 def means(features, names, source_id, start, end, combine="mean"):
     """``name -> value`` of a section, None for what isn't known of any of its frames."""
     if combine not in COMBINE:
-        raise LabError(f"“{combine}” isn't a way to combine values")
+        raise LabError(tr("“{combine}” isn't a way to combine values", combine=combine))
     series = (features or {}).get(source_id, {})
     return {name: _combined(series.get(name), start, end, COMBINE[combine]) for name in names}
 
@@ -389,7 +390,7 @@ def scaled(table, scale, rename=True):
     names of the columns, whose units don't hold any more.
     """
     if scale not in SCALES:
-        raise LabError(f"“{scale}” isn't a scale")
+        raise LabError(tr("“{scale}” isn't a scale", scale=scale))
     if scale == "none":
         return table
     columns, names = list(zip(*table.rows)), list(table.columns)
@@ -447,7 +448,7 @@ def write(table, path):
     elif ending in (".csv", ".tsv"):
         write_csv(table, path, "\t" if ending == ".tsv" else ",")
     else:
-        raise LabError("Tables are saved as CSV, TSV or JSON")
+        raise LabError(tr("Tables are saved as CSV, TSV or JSON"))
 
 
 def _write(path, text, encoding):
@@ -457,7 +458,8 @@ def _write(path, text, encoding):
             file.write(text)
         os.replace(partial, path)
     except OSError as error:
-        raise LabError(f"The table can't be saved: {error.strerror or error}") from None
+        raise LabError(tr("The table can't be saved: {value}",
+                          value=error.strerror or error)) from None
     finally:
         if os.path.exists(partial):
             os.remove(partial)
@@ -483,13 +485,14 @@ def read_csv(path, delimiter=None):
         with open(path, encoding="cp1252", errors="replace", newline="") as file:
             text = file.read()
     except OSError as error:
-        raise LabError(f"The table can't be opened: {error.strerror or error}") from None
+        raise LabError(tr("The table can't be opened: {value}",
+                          value=error.strerror or error)) from None
     if delimiter is None:
         first = text.split("\n", 1)[0]
         delimiter = max(",;\t", key=first.count)
     rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
     if not rows:
-        raise LabError("The table is empty")
+        raise LabError(tr("The table is empty"))
     columns = tuple(_untext(name, True) or "" for name in rows[0])
     free = [column in _FREE_TEXT for column in columns]
     result = []
@@ -512,12 +515,13 @@ def read_json(path):
         with open(path, encoding="utf-8-sig") as file:
             document = json.load(file)
     except OSError as error:
-        raise LabError(f"The table can't be opened: {error.strerror or error}") from None
+        raise LabError(tr("The table can't be opened: {value}",
+                          value=error.strerror or error)) from None
     except ValueError:
-        raise LabError("The table is damaged and can't be read") from None
+        raise LabError(tr("The table is damaged and can't be read")) from None
     rows = document.get("rows") if isinstance(document, dict) else document
     if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
-        raise LabError("The file has no table that can be read")
+        raise LabError(tr("The file has no table that can be read"))
     columns = tuple(dict.fromkeys(str(name) for row in rows for name in row))
     return Table(os.path.splitext(os.path.basename(path))[0], columns,
                  [[_text(row.get(name), False) or None for name in columns] for row in rows])

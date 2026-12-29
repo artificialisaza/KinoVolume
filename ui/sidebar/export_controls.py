@@ -16,7 +16,9 @@ from PySide6.QtWidgets import (
 )
 
 from ui.sidebar.quiet import quiet
+from ui.widgets.choice import Choice
 from utils.captures import default_output
+from utils.language import tr
 from utils.settings import (
     load_last_output_dir, load_setting, save_last_output_dir, save_setting,
 )
@@ -29,7 +31,7 @@ class ExportControls(QGroupBox):
     settings_changed = Signal()
 
     def __init__(self, project_state, parent=None):
-        super().__init__("Export", parent)
+        super().__init__(tr("Export"), parent)
         self._state = project_state
         # Load last output dir
         last_dir = load_last_output_dir()
@@ -43,12 +45,12 @@ class ExportControls(QGroupBox):
 
         # Image format
         fmt_row = QHBoxLayout()
-        fmt_row.addWidget(QLabel("Image Format:"))
+        fmt_row.addWidget(QLabel(tr("Image Format:")))
         self.format_combo = QComboBox()
         self.format_combo.addItems(["PNG", "TIFF"])
         self.format_combo.setToolTip(
-            "PNG: fast, compact, widely supported.\n"
-            "TIFF (LZW): archival quality, larger files."
+            tr("PNG: fast, compact, widely supported.\n"
+               "TIFF (LZW): archival quality, larger files.")
         )
         fmt_row.addWidget(self.format_combo)
         layout.addLayout(fmt_row)
@@ -57,35 +59,35 @@ class ExportControls(QGroupBox):
         self.mesh_row = QWidget()
         mesh_row = QHBoxLayout(self.mesh_row)
         mesh_row.setContentsMargins(0, 0, 0, 0)
-        mesh_row.addWidget(QLabel("3D Format:"))
+        mesh_row.addWidget(QLabel(tr("3D Format:")))
         self.mesh_combo = QComboBox()
         self.mesh_combo.addItems(["glTF/GLB", "OBJ (Wavefront)"])
         self.mesh_combo.setToolTip(
-            "glTF/GLB: modern, single-file with embedded textures.\n"
-            "OBJ: widely supported, separate texture files."
+            tr("glTF/GLB: modern, single-file with embedded textures.\n"
+               "OBJ: widely supported, separate texture files.")
         )
         mesh_row.addWidget(self.mesh_combo)
         layout.addWidget(self.mesh_row)
 
         # Output directory
-        layout.addWidget(QLabel("Output Directory:"))
+        layout.addWidget(QLabel(tr("Output Directory:")))
         dir_row = QHBoxLayout()
         self.dir_edit = QLineEdit()
         self.dir_edit.setReadOnly(True)
-        self.dir_edit.setPlaceholderText("Select a directory…")
-        self.dir_edit.setToolTip("Where generated files will be saved")
+        self.dir_edit.setPlaceholderText(tr("Select a directory…"))
+        self.dir_edit.setToolTip(tr("Where generated files will be saved"))
         dir_row.addWidget(self.dir_edit)
-        self.browse_btn = QPushButton("Browse…")
-        self.browse_btn.setToolTip("Choose output directory")
+        self.browse_btn = QPushButton(tr("Browse…"))
+        self.browse_btn.setToolTip(tr("Choose output directory"))
         dir_row.addWidget(self.browse_btn)
         layout.addLayout(dir_row)
 
         # Auto-name subfolder
-        self.auto_subfolder_check = QCheckBox("Auto-name subfolder")
+        self.auto_subfolder_check = QCheckBox(tr("Auto-name subfolder"))
         self.auto_subfolder_check.setChecked(True)
         self.auto_subfolder_check.setToolTip(
-            "Creates a subfolder named {video}_{mode}_{timestamp}\n"
-            "to keep each export run separate."
+            tr("Creates a subfolder named {video}_{mode}_{timestamp}\n"
+               "to keep each export run separate.")
         )
         layout.addWidget(self.auto_subfolder_check)
 
@@ -96,16 +98,17 @@ class ExportControls(QGroupBox):
 
         # What happens with results nobody saved
         row = QHBoxLayout()
-        row.addWidget(QLabel("Unsaved results:"))
+        row.addWidget(QLabel(tr("Unsaved results:")))
         self.keep_combo = QComboBox()
-        for text, value in (("Ask when I close", "close"), ("Ask before the next one", "next"),
-                            ("Save every one", "keep")):
+        for text, value in ((tr("Ask when I close"), "close"), (tr("Ask before the next one"),
+                                                                "next"),
+                            (tr("Save every one"), "keep")):
             self.keep_combo.addItem(text, value)
         self.keep_combo.setCurrentIndex(max(0, self.keep_combo.findData(
             load_setting("unsaved_results", "close"))))
         self.keep_combo.setToolTip(
-            "Results are kept until you decide. Those you don't want go to the Trash.\n"
-            "Without “Auto-name subfolder” every result is saved at once.")
+            tr("Results are kept until you decide. Those you don't want go to the Trash.\n"
+               "Without “Auto-name subfolder” every result is saved at once."))
         row.addWidget(self.keep_combo)
         layout.addLayout(row)
 
@@ -118,12 +121,11 @@ class ExportControls(QGroupBox):
         # Row 1: Label + Paper size
         row1 = QHBoxLayout()
         row1.setSpacing(6)
-        row1.addWidget(QLabel("Printable box unfold:"))
+        row1.addWidget(QLabel(tr("Printable box unfold:")))
         row1.addStretch()
-        row1.addWidget(QLabel("Paper:"))
-        self.paper_combo = QComboBox()
-        self.paper_combo.addItems(["A4", "A3", "Letter", "Legal", "Tabloid"])
-        self.paper_combo.setToolTip("Paper size for the printable unfold PDF")
+        row1.addWidget(QLabel(tr("Paper:")))
+        self.paper_combo = Choice(["A4", "A3", "Letter", "Legal", "Tabloid"])
+        self.paper_combo.setToolTip(tr("Paper size for the printable unfold PDF"))
         self.paper_combo.setMinimumWidth(70)
         row1.addWidget(self.paper_combo)
         pdf_layout.addLayout(row1)
@@ -131,18 +133,17 @@ class ExportControls(QGroupBox):
         # Row 2: Scale + Export button
         row2 = QHBoxLayout()
         row2.setSpacing(6)
-        row2.addWidget(QLabel("Scale:"))
-        self.scale_combo = QComboBox()
-        self.scale_combo.addItems(["Fit", "Stretch"])
+        row2.addWidget(QLabel(tr("Scale:")))
+        self.scale_combo = Choice(["Fit", "Stretch"])
         self.scale_combo.setToolTip(
-            "Fit: uniform scale, proportions preserved.\n"
-            "Stretch: temporal dimension fills the page."
+            tr("Fit: uniform scale, proportions preserved.\n"
+               "Stretch: temporal dimension fills the page.")
         )
         self.scale_combo.setMinimumWidth(65)
         row2.addWidget(self.scale_combo)
         row2.addStretch()
-        self.pdf_btn = QPushButton("Export PDF")
-        self.pdf_btn.setToolTip("Export a printable cut-and-fold paper model")
+        self.pdf_btn = QPushButton(tr("Export PDF"))
+        self.pdf_btn.setToolTip(tr("Export a printable cut-and-fold paper model"))
         self.pdf_btn.setEnabled(False)
         row2.addWidget(self.pdf_btn)
         pdf_layout.addLayout(row2)
@@ -150,11 +151,11 @@ class ExportControls(QGroupBox):
         self.pdf_row.setVisible(False)  # shown only for Cuboid / Cylinder
         layout.addWidget(self.pdf_row)
 
-        self.video_path_check = QCheckBox("Include video location in metadata")
+        self.video_path_check = QCheckBox(tr("Include video location in metadata"))
         self.video_path_check.setToolTip(
-            "Lets KinoVolume find the video when you open these results again.\n"
-            "The location can contain your user name; turn this off before\n"
-            "sharing the folder with others.")
+            tr("Lets KinoVolume find the video when you open these results again.\n"
+               "The location can contain your user name; turn this off before\n"
+               "sharing the folder with others."))
         self.video_path_check.setChecked(load_setting("include_video_path", True))
         self._state.include_video_path = self.video_path_check.isChecked()
         layout.addWidget(self.video_path_check)
@@ -189,7 +190,7 @@ class ExportControls(QGroupBox):
         self.settings_changed.emit()
 
     def _browse_dir(self):
-        chosen = QFileDialog.getExistingDirectory(self, "Select Output Directory")
+        chosen = QFileDialog.getExistingDirectory(self, tr("Select Output Directory"))
         if chosen:
             self._state.output_dir = chosen
             self.dir_edit.setText(chosen)

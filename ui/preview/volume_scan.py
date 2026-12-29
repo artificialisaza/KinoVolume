@@ -21,6 +21,7 @@ from ui.preview.scan_marks import ScanMarks
 from ui.preview.scan_model import ScanLook, nearest_plane, scan_opacities
 from ui.preview.scan_player import ScanPlayer
 from utils.find_video import find_video
+from utils.language import tr
 
 _HANDLE_REACH = 16   # pixels around the handle that still grab it
 _COVERS = 0.5        # planes more solid than this hide the frame behind them
@@ -200,7 +201,7 @@ class VolumeScan(QObject):
         self._unreadable.clear()
         self._film.open(self._part, path)
         if path is None:
-            note = f"{note}. The travelling frame needs it."
+            note = tr("{note}. The travelling frame needs it.", note=note)
         self.note_changed.emit(note, path is None)
         if self.on:
             self._on_moved()
@@ -389,12 +390,12 @@ class VolumeScan(QObject):
         frame = self.wanted_frame()
         if self._part is not None:
             if self._film_path is None:
-                return f"{frame}: no film"
+                return tr("{frame}: no film", frame=frame)
             if self._film_frame is None:
-                return f"{frame}: loading"
+                return tr("{frame}: loading", frame=frame)
             frame = self._film_frame
         if frame is None:
-            return f"Plane {nearest_plane(self.player.position) + 1}"
+            return tr("Plane {value}", value=nearest_plane(self.player.position) + 1)
         return f"{frame}  {timecode(frame, self._fps)}"
 
     def film_place(self):
@@ -459,7 +460,7 @@ class VolumeScan(QObject):
 
     def _on_film_failed(self, frame):
         self._unreadable.add(frame)
-        self.note_changed.emit(f"Frame {frame} can't be read", False)
+        self.note_changed.emit(tr("Frame {frame} can't be read", frame=frame), False)
 
     # --- dragging; called by Navigation ---------------------------------------------------------
 

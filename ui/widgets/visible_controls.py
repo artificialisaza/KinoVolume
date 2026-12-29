@@ -8,9 +8,10 @@ from PySide6.QtWidgets import (
 )
 
 from processing.visible_parts import CHOICES, MAX_REACH, Show
+from utils.language import tr
 
-_LEAST_TIP = ("How strong something must be to stay visible.\n"
-              "0 % shows everything, 100 % nothing. Double-click for the usual value.")
+_LEAST_TIP = (tr("How strong something must be to stay visible.\n"
+                 "0 % shows everything, 100 % nothing. Double-click for the usual value."))
 
 
 class VisibleControls(QWidget):
@@ -19,7 +20,7 @@ class VisibleControls(QWidget):
     #: The user changed something; carries a ``Show``.
     changed = Signal(object)
 
-    def __init__(self, parent=None, label="Show:"):
+    def __init__(self, parent=None, label=tr("Show:")):
         super().__init__(parent)
         self._show = Show()
         self._last = {}          # what -> the values it had last
@@ -32,49 +33,49 @@ class VisibleControls(QWidget):
         self.title = QLabel(label)
         grid.addWidget(self.title, 0, 0)
         self.what = QComboBox()
-        self.what.setAccessibleName("Visible parts of the frames")
-        self.what.setToolTip("Which parts of the frames are visible; the rest is see-through")
+        self.what.setAccessibleName(tr("Visible parts of the frames"))
+        self.what.setToolTip(tr("Which parts of the frames are visible; the rest is see-through"))
         for index, (name, choice) in enumerate(CHOICES.items()):
             self.what.addItem(choice.text, name)
             self.what.setItemData(index, choice.tip, Qt.ToolTipRole)
         grid.addWidget(self.what, 0, 1)
         self.more = QToolButton()
         self.more.setText("…")
-        self.more.setAccessibleName("Finer settings of what is visible")
-        self.more.setToolTip("Softness, distance between compared frames, camera movement")
+        self.more.setAccessibleName(tr("Finer settings of what is visible"))
+        self.more.setToolTip(tr("Softness, distance between compared frames, camera movement"))
         self.more.clicked.connect(self._open_details)
         grid.addWidget(self.more, 0, 2)
-        self.least = self._slider("Strength needed to be visible", _LEAST_TIP)
+        self.least = self._slider(tr("Strength needed to be visible"), _LEAST_TIP)
         self.least_note = QLabel()
         self.least_note.setFixedWidth(36)
-        self._rows = [QLabel("From:"), self.least, self.least_note]
+        self._rows = [QLabel(tr("From:")), self.least, self.least_note]
         for column, widget in enumerate(self._rows):
             grid.addWidget(widget, 1, column)
 
         self.details = QFrame(self, Qt.Popup)
         self.details.setFrameShape(QFrame.StyledPanel)
         form = QGridLayout(self.details)
-        self.soft = self._slider("Softness of the border",
-                                 "How gradually the visible parts end")
+        self.soft = self._slider(tr("Softness of the border"),
+                                 tr("How gradually the visible parts end"))
         self.soft.setMinimumWidth(120)
         self.soft_note = QLabel()
         self.soft_note.setFixedWidth(36)
-        for column, widget in enumerate((QLabel("Softness:"), self.soft, self.soft_note)):
+        for column, widget in enumerate((QLabel(tr("Softness:")), self.soft, self.soft_note)):
             form.addWidget(widget, 0, column)
         self.reach = QSpinBox()
         self.reach.setRange(1, MAX_REACH)
         self.reach.setPrefix("± ")
-        self.reach.setSuffix(" frames")
+        self.reach.setSuffix(tr(" frames"))
         self.reach.setKeyboardTracking(False)
-        self.reach.setAccessibleName("Frames to compare with")
-        self.reach.setToolTip("Each frame is compared with frames up to this far away.\n"
-                              "More finds slower movements.")
-        reach_label = QLabel("Compare with:")
+        self.reach.setAccessibleName(tr("Frames to compare with"))
+        self.reach.setToolTip(tr("Each frame is compared with frames up to this far away.\n"
+                                 "More finds slower movements."))
+        reach_label = QLabel(tr("Compare with:"))
         form.addWidget(reach_label, 1, 0)
         form.addWidget(self.reach, 1, 1, 1, 2)
-        self.steady = QCheckBox("Ignore the camera's movement")
-        self.steady.setToolTip("When the camera turns or shakes, only what moves by itself "
-                               "counts.\nOff: a moving camera makes everything move.")
+        self.steady = QCheckBox(tr("Ignore the camera's movement"))
+        self.steady.setToolTip(tr("When the camera turns or shakes, only what moves by itself "
+                                  "counts.\nOff: a moving camera makes everything move."))
         form.addWidget(self.steady, 2, 0, 1, 3)
         self._comparing = [reach_label, self.reach, self.steady]
 

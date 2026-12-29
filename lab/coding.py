@@ -6,6 +6,7 @@ the time it needs from those it covers.  Themes may overlap.
 
 from lab import LabError
 from lab.model import Annotation, Category, Group, Member, Shot, Track
+from utils.language import tr
 
 #: Safe for the usual kinds of colour blindness (Okabe and Ito), lightened for grey
 PALETTE = ("#e69f00", "#56b4e9", "#1fbf92", "#f0e442", "#4f8fd0", "#e8743b", "#cc79a7",
@@ -29,7 +30,7 @@ def add_track(history, name, kind="category"):
         number += 1
         unique = f"{name} {number}"
     track = Track(name=unique, kind=kind)
-    history.add(track, text="Add track")
+    history.add(track, text=tr("Add track"))
     return track
 
 
@@ -38,12 +39,12 @@ def add_category(history, track_id, name, color="", key=""):
     project = history.project
     track = project.tracks[track_id]
     if track.kind != "category":
-        raise LabError(f"{track.name} has free text, not a list of words")
+        raise LabError(tr("{name} has free text, not a list of words", name=track.name))
     if any(project.categories[other].name == name for other in track.categories):
-        raise LabError(f"{track.name} has “{name}” already")
+        raise LabError(tr("{name} has “{name2}” already", name=track.name, name2=name))
     category = Category(name=name, color=color or next_color(project),
                         key=key or free_key(project, track_id))
-    with history.group("Add category"):
+    with history.group(tr("Add category")):
         history.add(category)
         history.change(track_id, categories=(*track.categories, category.id))
     return category
@@ -80,10 +81,10 @@ def code_spans(history, track_id, spans, category="", label="", text=None):
     project = history.project
     track = project.tracks[track_id]
     if track.kind == "shots":
-        raise LabError("Shots have cuts, not words")
-    word = project.categories[category].name if category else label or "a section"
+        raise LabError(tr("Shots have cuts, not words"))
+    word = project.categories[category].name if category else label or tr("a section")
     result = []
-    with history.group(text or f"Label “{word}”"):
+    with history.group(text or tr("Label “{word}”", word=word)):
         for source, start, end in spans:
             same = next((item for item in _in_track(project, track_id, source)
                          if (item.start, item.end) == (start, end)), None)
@@ -158,9 +159,9 @@ def next_code(project):
 def add_theme(history, name="", members=()):
     project = history.project
     code = next_code(project)
-    group = Group(name=name or f"Group {code}", code=code, color=next_color(project),
+    group = Group(name=name or tr("Group {code}", code=code), code=code, color=next_color(project),
                   members=tuple(members))
-    history.add(group, text="Add group")
+    history.add(group, text=tr("Add group"))
     return group
 
 
@@ -181,7 +182,8 @@ def put_in(history, group_id, members):
     known = {_mark(member) for member in group.members}
     new = [member for member in dict.fromkeys(members) if _mark(member) not in known]
     if new:
-        history.change(group_id, text=f"Put in {group.name}", members=(*group.members, *new))
+        history.change(group_id, text=tr("Put in {name}",
+                                         name=group.name), members=(*group.members, *new))
     return len(new)
 
 
@@ -189,7 +191,7 @@ def take_out(history, group_id, members):
     group = history.project.groups[group_id]
     gone = {_mark(member) for member in members}
     left = tuple(member for member in group.members if _mark(member) not in gone)
-    history.change(group_id, text=f"Take out of {group.name}", members=left)
+    history.change(group_id, text=tr("Take out of {name}", name=group.name), members=left)
     return len(group.members) - len(left)
 
 

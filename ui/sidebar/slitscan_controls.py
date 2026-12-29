@@ -3,7 +3,7 @@
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
+    
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
 )
 
 from ui.sidebar.quiet import quiet
+from ui.widgets.choice import Choice
+from utils.language import tr
 
 
 class SlitscanControls(QGroupBox):
@@ -21,7 +23,7 @@ class SlitscanControls(QGroupBox):
     settings_changed = Signal()
 
     def __init__(self, project_state, parent=None):
-        super().__init__("Slit-scan Parameters", parent)
+        super().__init__(tr("Slit-scan Parameters"), parent)
         self._state = project_state
         self._updating = False
         self._build_ui()
@@ -33,38 +35,36 @@ class SlitscanControls(QGroupBox):
 
         # Mask type
         type_row = QHBoxLayout()
-        mask_type_label = QLabel("Mask Type:")
+        mask_type_label = QLabel(tr("Mask Type:"))
         mask_type_label.setToolTip(
-            "Vertical: scan lines travel left-to-right (or right-to-left) over time.\n"
-            "Horizontal: scan lines travel top-to-bottom (or bottom-to-top) over time."
+            tr("Vertical: scan lines travel left-to-right (or right-to-left) over time.\n"
+               "Horizontal: scan lines travel top-to-bottom (or bottom-to-top) over time.")
         )
         type_row.addWidget(mask_type_label)
-        self.mask_type_combo = QComboBox()
-        self.mask_type_combo.addItems(["Vertical", "Horizontal"])
+        self.mask_type_combo = Choice(["Vertical", "Horizontal"])
         self.mask_type_combo.setToolTip(
-            "Vertical: scan lines travel left-to-right (or right-to-left) over time.\n"
-            "Horizontal: scan lines travel top-to-bottom (or bottom-to-top) over time."
+            tr("Vertical: scan lines travel left-to-right (or right-to-left) over time.\n"
+               "Horizontal: scan lines travel top-to-bottom (or bottom-to-top) over time.")
         )
         type_row.addWidget(self.mask_type_combo)
         layout.addLayout(type_row)
 
         # Sampling mode (before scan direction so we can show/hide based on it)
         samp_row = QHBoxLayout()
-        sampling_label = QLabel("Sampling:")
+        sampling_label = QLabel(tr("Sampling:"))
         sampling_label.setToolTip(
-            "Planar cut (3D): diagonal plane cut through the video cube.\n"
-            "  The slit sweeps edge-to-edge — visualisable as a 3D plane.\n"
-            "All frames: slit sweeps across the mask — each frame = one output column/row.\n"
-            "Fit to frame size: like 'All frames' but caps output to available pixels."
+            tr("Planar cut (3D): diagonal plane cut through the video cube.\n"
+               "  The slit sweeps edge-to-edge — visualisable as a 3D plane.\n"
+               "All frames: slit sweeps across the mask — each frame = one output column/row.\n"
+               "Fit to frame size: like 'All frames' but caps output to available pixels.")
         )
         samp_row.addWidget(sampling_label)
-        self.sampling_combo = QComboBox()
-        self.sampling_combo.addItems(["Planar cut (3D)", "All frames", "Fit to frame size"])
+        self.sampling_combo = Choice(["Planar cut (3D)", "All frames", "Fit to frame size"])
         self.sampling_combo.setToolTip(
-            "Planar cut (3D): diagonal plane cut through the video cube.\n"
-            "  The slit sweeps edge-to-edge — visualisable as a 3D plane.\n"
-            "All frames: slit sweeps across the mask — each frame = one output column/row.\n"
-            "Fit to frame size: like 'All frames' but caps output to available pixels."
+            tr("Planar cut (3D): diagonal plane cut through the video cube.\n"
+               "  The slit sweeps edge-to-edge — visualisable as a 3D plane.\n"
+               "All frames: slit sweeps across the mask — each frame = one output column/row.\n"
+               "Fit to frame size: like 'All frames' but caps output to available pixels.")
         )
         samp_row.addWidget(self.sampling_combo)
         layout.addLayout(samp_row)
@@ -74,20 +74,20 @@ class SlitscanControls(QGroupBox):
         self._scan_dir_widget = QWidget()
         sd_layout = QHBoxLayout(self._scan_dir_widget)
         sd_layout.setContentsMargins(0, 0, 0, 0)
-        scan_dir_label = QLabel("Scan Direction:")
+        scan_dir_label = QLabel(tr("Scan Direction:"))
         scan_dir_label.setToolTip(
-            "L→R: scan starts at left edge, moves right over time.\n"
-            "R→L: scan starts at right edge, moves left over time.\n"
-            "T→B: scan starts at top edge, moves down over time.\n"
-            "B→T: scan starts at bottom edge, moves up over time."
+            tr("L→R: scan starts at left edge, moves right over time.\n"
+               "R→L: scan starts at right edge, moves left over time.\n"
+               "T→B: scan starts at top edge, moves down over time.\n"
+               "B→T: scan starts at bottom edge, moves up over time.")
         )
         sd_layout.addWidget(scan_dir_label)
-        self.scan_dir_combo = QComboBox()
+        self.scan_dir_combo = Choice()
         self.scan_dir_combo.setToolTip(
-            "L→R: scan starts at left edge, moves right over time.\n"
-            "R→L: scan starts at right edge, moves left over time.\n"
-            "T→B: scan starts at top edge, moves down over time.\n"
-            "B→T: scan starts at bottom edge, moves up over time."
+            tr("L→R: scan starts at left edge, moves right over time.\n"
+               "R→L: scan starts at right edge, moves left over time.\n"
+               "T→B: scan starts at top edge, moves down over time.\n"
+               "B→T: scan starts at bottom edge, moves up over time.")
         )
         sd_layout.addWidget(self.scan_dir_combo)
         layout.addWidget(self._scan_dir_widget)
@@ -96,11 +96,11 @@ class SlitscanControls(QGroupBox):
         self._width_widget = QWidget()
         width_row = QHBoxLayout(self._width_widget)
         width_row.setContentsMargins(0, 0, 0, 0)
-        slit_width_label = QLabel("Slit Width:")
+        slit_width_label = QLabel(tr("Slit Width:"))
         slit_width_label.setToolTip(
-            "Width of the strip extracted from each frame.\n"
-            "1 = single pixel column/row. Wider values capture more per frame.\n"
-            "Only used in 'All frames' or 'Fit to frame size' sampling modes."
+            tr("Width of the strip extracted from each frame.\n"
+               "1 = single pixel column/row. Wider values capture more per frame.\n"
+               "Only used in 'All frames' or 'Fit to frame size' sampling modes.")
         )
         width_row.addWidget(slit_width_label)
         self.width_spin = QSpinBox()
@@ -108,9 +108,9 @@ class SlitscanControls(QGroupBox):
         self.width_spin.setValue(1)
         self.width_spin.setSuffix(" px")
         self.width_spin.setToolTip(
-            "Width of the strip extracted from each frame.\n"
-            "1 = single pixel column/row. Wider values capture more per frame.\n"
-            "Only used in 'All frames' or 'Fit to frame size' sampling modes."
+            tr("Width of the strip extracted from each frame.\n"
+               "1 = single pixel column/row. Wider values capture more per frame.\n"
+               "Only used in 'All frames' or 'Fit to frame size' sampling modes.")
         )
         width_row.addWidget(self.width_spin)
         layout.addWidget(self._width_widget)
@@ -119,11 +119,11 @@ class SlitscanControls(QGroupBox):
         self._plane_pos_widget = QWidget()
         pos_row = QHBoxLayout(self._plane_pos_widget)
         pos_row.setContentsMargins(0, 0, 0, 0)
-        slit_pos_label = QLabel("Slit Position:")
+        slit_pos_label = QLabel(tr("Slit Position:"))
         slit_pos_label.setToolTip(
-            "Position of the fixed slit in the frame.\n"
-            "Vertical: X coordinate. Horizontal: Y coordinate.\n"
-            "The plane is extracted at this position across all frames."
+            tr("Position of the fixed slit in the frame.\n"
+               "Vertical: X coordinate. Horizontal: Y coordinate.\n"
+               "The plane is extracted at this position across all frames.")
         )
         pos_row.addWidget(slit_pos_label)
         self.plane_pos_spin = QSpinBox()
@@ -131,9 +131,9 @@ class SlitscanControls(QGroupBox):
         self.plane_pos_spin.setValue(0)
         self.plane_pos_spin.setSuffix(" px")
         self.plane_pos_spin.setToolTip(
-            "Position of the fixed slit in the frame.\n"
-            "Vertical: X coordinate. Horizontal: Y coordinate.\n"
-            "The plane is extracted at this position across all frames."
+            tr("Position of the fixed slit in the frame.\n"
+               "Vertical: X coordinate. Horizontal: Y coordinate.\n"
+               "The plane is extracted at this position across all frames.")
         )
         pos_row.addWidget(self.plane_pos_spin)
         layout.addWidget(self._plane_pos_widget)
@@ -142,10 +142,10 @@ class SlitscanControls(QGroupBox):
         self._mask_container = QWidget()
         mask_layout = QVBoxLayout(self._mask_container)
         mask_layout.setContentsMargins(0, 0, 0, 0)
-        mask_borders_label = QLabel("Mask Borders (px from edge):")
+        mask_borders_label = QLabel(tr("Mask Borders (px from edge):"))
         mask_borders_label.setToolTip(
-            "Crop pixels from each edge of the frame to define the active scan region.\n"
-            "Only pixels inside the borders are scanned."
+            tr("Crop pixels from each edge of the frame to define the active scan region.\n"
+               "Only pixels inside the borders are scanned.")
         )
         mask_layout.addWidget(mask_borders_label)
 
@@ -154,22 +154,22 @@ class SlitscanControls(QGroupBox):
         # Left / Right
         lr_col = QVBoxLayout()
         lr_row = QHBoxLayout()
-        lr_row.addWidget(QLabel("L:"))
+        lr_row.addWidget(QLabel(tr("L:")))
         self.left_spin = QSpinBox()
         self.left_spin.setRange(0, 1920)
         self.left_spin.setValue(0)
         self.left_spin.setSuffix(" px")
-        self.left_spin.setToolTip("Pixels to crop from the left edge")
+        self.left_spin.setToolTip(tr("Pixels to crop from the left edge"))
         lr_row.addWidget(self.left_spin)
         lr_col.addLayout(lr_row)
 
         r_row = QHBoxLayout()
-        r_row.addWidget(QLabel("R:"))
+        r_row.addWidget(QLabel(tr("R:")))
         self.right_spin = QSpinBox()
         self.right_spin.setRange(0, 1920)
         self.right_spin.setValue(0)
         self.right_spin.setSuffix(" px")
-        self.right_spin.setToolTip("Pixels to crop from the right edge")
+        self.right_spin.setToolTip(tr("Pixels to crop from the right edge"))
         r_row.addWidget(self.right_spin)
         lr_col.addLayout(r_row)
         borders_grid.addLayout(lr_col)
@@ -177,22 +177,22 @@ class SlitscanControls(QGroupBox):
         # Top / Bottom
         tb_col = QVBoxLayout()
         t_row = QHBoxLayout()
-        t_row.addWidget(QLabel("T:"))
+        t_row.addWidget(QLabel(tr("T:")))
         self.top_spin = QSpinBox()
         self.top_spin.setRange(0, 1080)
         self.top_spin.setValue(0)
         self.top_spin.setSuffix(" px")
-        self.top_spin.setToolTip("Pixels to crop from the top edge")
+        self.top_spin.setToolTip(tr("Pixels to crop from the top edge"))
         t_row.addWidget(self.top_spin)
         tb_col.addLayout(t_row)
 
         b_row = QHBoxLayout()
-        b_row.addWidget(QLabel("B:"))
+        b_row.addWidget(QLabel(tr("B:")))
         self.bottom_spin = QSpinBox()
         self.bottom_spin.setRange(0, 1080)
         self.bottom_spin.setValue(0)
         self.bottom_spin.setSuffix(" px")
-        self.bottom_spin.setToolTip("Pixels to crop from the bottom edge")
+        self.bottom_spin.setToolTip(tr("Pixels to crop from the bottom edge"))
         b_row.addWidget(self.bottom_spin)
         tb_col.addLayout(b_row)
         borders_grid.addLayout(tb_col)
@@ -201,14 +201,14 @@ class SlitscanControls(QGroupBox):
         layout.addWidget(self._mask_container)
 
         # Reverse time checkbox
-        self.reverse_check = QCheckBox("Reverse time")
+        self.reverse_check = QCheckBox(tr("Reverse time"))
         self.reverse_check.setToolTip(
-            "Sample frames in reverse chronological order."
+            tr("Sample frames in reverse chronological order.")
         )
         layout.addWidget(self.reverse_check)
 
         # Output info label
-        self.info_label = QLabel("Output: —")
+        self.info_label = QLabel(tr("Output: —"))
         self.info_label.setObjectName("infoLabel")
         self.info_label.setWordWrap(True)
         layout.addWidget(self.info_label)
@@ -216,9 +216,9 @@ class SlitscanControls(QGroupBox):
         layout.addStretch()
 
     def _connect_signals(self):
-        self.mask_type_combo.currentTextChanged.connect(self._on_mask_type_changed)
-        self.sampling_combo.currentTextChanged.connect(self._on_sampling_changed)
-        self.scan_dir_combo.currentTextChanged.connect(self._on_setting_changed)
+        self.mask_type_combo.name_changed.connect(self._on_mask_type_changed)
+        self.sampling_combo.name_changed.connect(self._on_sampling_changed)
+        self.scan_dir_combo.name_changed.connect(self._on_setting_changed)
         self.width_spin.valueChanged.connect(self._on_setting_changed)
         self.plane_pos_spin.valueChanged.connect(self._on_setting_changed)
         self.left_spin.valueChanged.connect(self._on_setting_changed)
@@ -356,7 +356,7 @@ class SlitscanControls(QGroupBox):
     def _update_info(self):
         vs = self._state.video_source
         if vs is None:
-            self.info_label.setText("Output: —")
+            self.info_label.setText(tr("Output: —"))
             return
 
         mask_type = self.mask_type_combo.currentText()
@@ -382,19 +382,21 @@ class SlitscanControls(QGroupBox):
                 out_w = num_frames * slit_w
                 out_h = mask_h
                 self.info_label.setText(
-                    f"Diagonal plane ({scan_dir})\n"
-                    f"Mask: {mask_w}×{mask_h} px\n"
-                    f"Frames: {num_frames}\n"
-                    f"Output: {out_w} × {out_h} px"
+                    tr("Diagonal plane ({scan_dir})\n"
+                       "Mask: {mask_w}×{mask_h} px\n"
+                       "Frames: {num_frames}\n"
+                       "Output: {out_w} × {out_h} px", scan_dir=tr(scan_dir), mask_w=mask_w,
+                       mask_h=mask_h, num_frames=num_frames, out_w=out_w, out_h=out_h)
                 )
             else:
                 out_w = mask_w
                 out_h = num_frames * slit_w
                 self.info_label.setText(
-                    f"Diagonal plane ({scan_dir})\n"
-                    f"Mask: {mask_w}×{mask_h} px\n"
-                    f"Frames: {num_frames}\n"
-                    f"Output: {out_w} × {out_h} px"
+                    tr("Diagonal plane ({scan_dir})\n"
+                       "Mask: {mask_w}×{mask_h} px\n"
+                       "Frames: {num_frames}\n"
+                       "Output: {out_w} × {out_h} px", scan_dir=tr(scan_dir), mask_w=mask_w,
+                       mask_h=mask_h, num_frames=num_frames, out_w=out_w, out_h=out_h)
                 )
             return
 
@@ -418,13 +420,14 @@ class SlitscanControls(QGroupBox):
             out_w = mask_w
             out_h = used * slit_w
 
-        frames_note = f"Video frames: {num_frames}"
+        frames_note = tr("Video frames: {num_frames}", num_frames=num_frames)
         if used < num_frames:
-            frames_note += f" (only {used} will be used)"
+            frames_note += tr(" (only {used} will be used)", used=used)
         self.info_label.setText(
-            f"Mask: {mask_w}×{mask_h} px\n"
-            f"{frames_note}\n"
-            f"Output: {out_w} × {out_h} px"
+            tr("Mask: {mask_w}×{mask_h} px\n"
+               "{frames_note}\n"
+               "Output: {out_w} × {out_h} px", mask_w=mask_w, mask_h=mask_h,
+               frames_note=frames_note, out_w=out_w, out_h=out_h)
         )
 
     def set_borders_from_drag(self, left, right, top, bottom):

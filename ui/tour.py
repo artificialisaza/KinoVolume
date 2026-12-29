@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushBu
 from models.result import result_kind
 from processing.visible_parts import Show
 from ui.preview import camera_math
+from utils.language import tr
 from utils.paths import resource_path
 from utils.settings import load_setting, save_setting
 
@@ -112,13 +113,14 @@ class TourStrip(QFrame):
         self.text.setMinimumHeight(54)              # three lines: the view below stays put
         self.text.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.done = self._label("tourDone")
-        self.back_button = self._button("Back", self.back)
-        self.do_button = self._button("Do It for Me", self.do)
-        self.do_button.setToolTip("You can also do it yourself, at the place with the frame")
-        self.guide_button = self._button("Open the Guide", self.guide)
-        self.next_button = self._button("Next", self.onward)
-        self.leave_button = self._button("Leave", self.leave)
-        self.leave_button.setToolTip("Come back at any time with “First Steps” in the menu “Help”")
+        self.back_button = self._button(tr("Back"), self.back)
+        self.do_button = self._button(tr("Do It for Me"), self.do)
+        self.do_button.setToolTip(tr("You can also do it yourself, at the place with the frame"))
+        self.guide_button = self._button(tr("Open the Guide"), self.guide)
+        self.next_button = self._button(tr("Next"), self.onward)
+        self.leave_button = self._button(tr("Leave"), self.leave)
+        self.leave_button.setToolTip(tr("Come back at any time with “First Steps” in the menu "
+                                        "“Help”"))
         head = QHBoxLayout()
         head.setSpacing(12)
         for label in (self.title, self.step, self.done):
@@ -205,10 +207,11 @@ class Tour(QObject):
         self._before = self._now()
         last = self.number == len(self.steps) - 1
         strip.title.setText(step.title)
-        strip.step.setText(f"{self.number + 1} of {len(self.steps)}")
+        strip.step.setText(tr("{number} of {steps}", number=self.number + 1,
+                              steps=len(self.steps)))
         strip.text.setText(step.text)
         strip.back_button.setEnabled(self.number > 0)
-        strip.next_button.setText("Finish" if last else "Next")
+        strip.next_button.setText(tr("Finish") if last else tr("Next"))
         strip.guide_button.setVisible(last)
         strip.do_button.setVisible(not last)
         self.look()
@@ -237,7 +240,7 @@ class Tour(QObject):
             self._done.add(self.number)
         done = self.number in self._done
         self.pointer.show(step.where() if step.where is not None and not done else None)
-        strip.done.setText("Done." if done else "Working…" if busy else "")
+        strip.done.setText(tr("Done.") if done else tr("Working…") if busy else "")
         strip.do_button.setEnabled(not done and not busy)
         strip.next_button.setEnabled(not busy and (done or not step.must))
         name = "tourNow" if done or step.do is None else ""
@@ -262,64 +265,65 @@ class Tour(QObject):
         window = self._window
         scrubber, cuboid = window.frame_scrubber, window.cuboid_controls
         return (
-            Step("A film is a stack of pictures",
-                 "This short film comes with KinoVolume: four moments, filmed between 1894 and "
-                 "1897. Put its 615 pictures one behind the other and you get a block: width, "
-                 "height and time. KinoVolume cuts that block and lets you look inside. First "
-                 "press the space bar to play it.",
+            Step(tr("A film is a stack of pictures"),
+                 tr("This short film comes with KinoVolume: four moments, filmed between 1894 and "
+                    "1897. Put its 615 pictures one behind the other and you get a block: width, "
+                    "height and time. KinoVolume cuts that block and lets you look inside. First "
+                    "press the space bar to play it."),
                  "frame", lambda: scrubber.transport.buttons["play"],
                  lambda: scrubber.playhead() > 0, lambda: window.playback.play(1)),
-            Step("Choose a part",
-                 "The first shot, a dancer with long veils, ends at frame 199. Drag the red mark "
-                 "at the right end of the line to that place. Or play until there and press O. "
-                 "Or write 199 at “End”.",
+            Step(tr("Choose a part"),
+                 tr("The first shot, a dancer with long veils, ends at frame 199. Drag the red "
+                    "mark at the right end of the line to that place. Or play until there and "
+                    "press O. Or write 199 at “End”."),
                  "frame", lambda: scrubber.slider, self._is_part, self._choose_part),
-            Step("Choose how to cut it",
-                 "“Mode” is what KinoVolume makes of the film. Take “Cuboid”, and as “Fill Mode” "
-                 "take “Fill (all pixels)”: all pictures of the part are put one behind the "
-                 "other. The other modes are for later.",
+            Step(tr("Choose how to cut it"),
+                 tr("“Mode” is what KinoVolume makes of the film. Take “Cuboid”, and as “Fill "
+                    "Mode” take “Fill (all pixels)”: all pictures of the part are put one behind "
+                    "the other. The other modes are for later."),
                  "frame", lambda: cuboid.fill_combo if self._mode() == "Cuboid"
                  else window.mode_selector.combo,
                  lambda: self._mode() == "Cuboid" and window.state.cuboid_fill_mode == "Fill",
                  self._choose_fill),
-            Step("Make the volume",
-                 "“Generate” does the work. It takes a moment. The film itself is never changed.",
+            Step(tr("Make the volume"),
+                 tr("“Generate” does the work. It takes a moment. The film itself is never "
+                    "changed."),
                  "frame", lambda: window.generate_panel.generate_btn, self._is_made,
                  window._on_generate, must=True),
-            Step("Go around it",
-                 "This is the dance as a body. Its depth is time. Drag with the mouse to turn it, "
-                 "use the wheel to come closer. The small buttons at the top right have fixed "
-                 "views, colours, scans through time and videos.",
+            Step(tr("Go around it"),
+                 tr("This is the dance as a body. Its depth is time. Drag with the mouse to turn "
+                    "it, use the wheel to come closer. The small buttons at the top right have "
+                    "fixed views, colours, scans through time and videos."),
                  "3d", None, self._is_turned, self._turn),
-            Step("Show only the light",
-                 "The black background hides the inside. Choose “Bright parts” under “Show”, and "
-                 "only the veils stay. With other films “What moves” often works best. More "
-                 "“Frames” make the body denser.",
+            Step(tr("Show only the light"),
+                 tr("The black background hides the inside. Choose “Bright parts” under “Show”, "
+                    "and only the veils stay. With other films “What moves” often works best. "
+                    "More “Frames” make the body denser."),
                  "3d", lambda: window._preview_3d._visible_controls.what,
                  lambda: window._preview_3d.visible_parts().on, self._show_light),
-            Step("Keep what you like",
-                 "Results don't pile up by themselves. “Save Result” keeps this one; about the "
-                 "others you are asked before they go. The camera at the top right makes a "
-                 "picture of the view, in the folder “Captures”.",
+            Step(tr("Keep what you like"),
+                 tr("Results don't pile up by themselves. “Save Result” keeps this one; about the "
+                    "others you are asked before they go. The camera at the top right makes a "
+                    "picture of the view, in the folder “Captures”."),
                  "3d", lambda: window._btn_save, self._is_kept,
                  lambda: window._save_results([window.shelf.current])),
-            Step("Look closer",
-                 "The “Lab” is for studying films. It finds the shots and measures light, colour "
-                 "and movement. You can put your own words on any stretch, compare films and "
-                 "draw charts.",
+            Step(tr("Look closer"),
+                 tr("The “Lab” is for studying films. It finds the shots and measures light, "
+                    "colour and movement. You can put your own words on any stretch, compare "
+                    "films and draw charts."),
                  None, lambda: window._btn_lab, lambda: window.current_view() == "lab",
                  lambda: window._btn_lab.click()),
-            Step("Find the shots",
-                 "Choose “Analyse”, then “Brightness, colour and cuts”. “Whole film”, above the "
-                 "line below the picture, then shows all four shots. The Lab has a guide of its "
-                 "own, under its “Help”.",
+            Step(tr("Find the shots"),
+                 tr("Choose “Analyse”, then “Brightness, colour and cuts”. “Whole film”, above the "
+                    "line below the picture, then shows all four shots. The Lab has a guide of its "
+                    "own, under its “Help”."),
                  "lab", lambda: window._lab.analyse_button if window._lab else None,
                  lambda: window._lab is not None and bool(window._lab.session.cut_frames()),
                  lambda: window._lab.analyse()),
-            Step("Now your own film",
-                 "Choose “Open Film…”, or drop a film on the window, and begin with a short part. "
-                 "“Presets” are good beginnings for each mode, and settings can be undone. The "
-                 "guide explains everything; it is in the menu “Help”.",
+            Step(tr("Now your own film"),
+                 tr("Choose “Open Film…”, or drop a film on the window, and begin with a short "
+                    "part. “Presets” are good beginnings for each mode, and settings can be "
+                    "undone. The guide explains everything; it is in the menu “Help”."),
                  None),
         )
 

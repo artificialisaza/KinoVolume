@@ -15,6 +15,7 @@ import numpy as np
 
 from lab import LabError
 from lab.units import frame_rate, percent, seconds, span_uncertainty
+from utils.language import tr
 
 LUMA = np.array([0.2126, 0.7152, 0.0722])     # ITU-R BT.709
 READING = 0.5                                  # pixels: a point lies within its pixel
@@ -47,7 +48,7 @@ def brightness_of(pictures):
 def time_span(start, end, fps, frame_count, steps=(1, 1)):
     """How long a section is.  *steps*: how far apart the layers were it was read from."""
     if end <= start:
-        raise LabError("A section ends after its start")
+        raise LabError(tr("A section ends after its start"))
     frames, off = end - start, span_uncertainty(*steps)
     return Result(seconds(frames, fps), "s", seconds(off, fps), "time_span/1", {
         "frames": [frames, "frames", off],
@@ -125,7 +126,7 @@ def line(first, second, size, pixel_aspect=1):
     up = first[1] - second[1]
     length = math.hypot(across, up)
     if length == 0:
-        raise LabError("A line needs two different points")
+        raise LabError(tr("A line needs two different points"))
     width = size[0] * float(pixel_aspect)
     off = 2 * READING * math.hypot(float(pixel_aspect), 1)
     return Result(length, "px", off, "line/1", {
@@ -146,7 +147,7 @@ def angle(first, corner, second, pixel_aspect=1):
         arm = (point[0] - corner[0]) * float(pixel_aspect), corner[1] - point[1]
         length = math.hypot(*arm)
         if length == 0:
-            raise LabError("An angle needs three different points")
+            raise LabError(tr("An angle needs three different points"))
         arms.append(arm)
         off += _turn(2 * READING * math.hypot(float(pixel_aspect), 1), length)
     (ax, ay), (bx, by) = arms
@@ -165,7 +166,7 @@ def motion_slope(first, second, axis, size, fps, step=1):
         first, second = second, first
     frames, distance = second[0] - first[0], second[1] - first[1]
     if frames == 0:
-        raise LabError("Speed needs two different moments")
+        raise LabError(tr("Speed needs two different moments"))
     extent = size[0] if axis == "x" else size[1]
     per_frame = distance / frames
     # Each point lies somewhere within its cell of the slice: a pixel by a layer.
@@ -186,10 +187,10 @@ def direction(slope):
     """In words, for the axis of a motion slope."""
     per_frame = slope.more["per_frame"][0]
     if per_frame == 0:
-        return "still"
+        return tr("still")
     if "share_of_width" in slope.more:
-        return "to the right" if per_frame > 0 else "to the left"
-    return "down" if per_frame > 0 else "up"
+        return tr("to the right") if per_frame > 0 else tr("to the left")
+    return tr("down") if per_frame > 0 else tr("up")
 
 
 # -- light and colour ---------------------------------------------------------------
@@ -200,7 +201,7 @@ def point(picture, x, y):
     height, width = picture.shape[:2]
     column, row = min(int(x), width - 1), min(int(y), height - 1)
     if not (0 <= column and 0 <= row):
-        raise LabError("The point is outside the picture")
+        raise LabError(tr("The point is outside the picture"))
     part = picture[max(0, row - 1):row + 2, max(0, column - 1):column + 2, :3]
     return _light("point/1", part)
 
@@ -214,9 +215,9 @@ def _cut(picture, x, y, width, height):
     left, top = round(x), round(y)
     right, bottom = round(x + width), round(y + height)
     if left < 0 or top < 0 or right > picture.shape[1] or bottom > picture.shape[0]:
-        raise LabError("The region goes beyond the picture")
+        raise LabError(tr("The region goes beyond the picture"))
     if right <= left or bottom <= top:
-        raise LabError("The region has no area")
+        raise LabError(tr("The region has no area"))
     return picture[top:bottom, left:right, :3]
 
 
@@ -252,7 +253,7 @@ def region_through_time(pictures, x, y, width, height):
                      *(float(v) for v in part.reshape(-1, 3).mean(axis=0)), change])
         before = light
     if not frames:
-        raise LabError("There are no pictures to measure")
+        raise LabError(tr("There are no pictures to measure"))
     return np.array(frames, dtype=np.int64), np.array(rows)
 
 

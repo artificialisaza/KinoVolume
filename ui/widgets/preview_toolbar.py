@@ -35,9 +35,10 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.floating_panel import FloatingPanel
+from utils.language import tr
 
 
-SCAN_TIP = "Scan: one frame travels through the volume"
+SCAN_TIP = tr("Scan: one frame travels through the volume")
 
 
 def _icon(name: str) -> QIcon:
@@ -78,10 +79,10 @@ class _BgColorPopover(QFrame):
 
     # Preset entries: (label, QColor | None)
     _PRESETS = [
-        ("Default", None),
-        ("Black", QColor("#000000")),
-        ("White", QColor("#ffffff")),
-        ("Transparent", QColor(0, 0, 0, 0)),
+        (tr("Default"), None),
+        (tr("Black"), QColor("#000000")),
+        (tr("White"), QColor("#ffffff")),
+        (tr("Transparent"), QColor(0, 0, 0, 0)),
     ]
 
     def __init__(self, parent=None):
@@ -135,7 +136,7 @@ class _BgColorPopover(QFrame):
         sep.setStyleSheet("color: #4a4a4a;")
         layout.addWidget(sep)
 
-        custom_btn = QPushButton("Custom colour…")
+        custom_btn = QPushButton(tr("Custom colour…"))
         custom_btn.setFixedHeight(26)
         custom_btn.clicked.connect(self._pick_custom)
         layout.addWidget(custom_btn)
@@ -227,7 +228,7 @@ class PreviewToolbar(FloatingPanel):
         self._collapsed = False
         self._toggle_btn = QPushButton("—")
         self._toggle_btn.setFixedSize(28, 12)
-        self._toggle_btn.setToolTip("Collapse / expand toolbar")
+        self._toggle_btn.setToolTip(tr("Collapse / expand toolbar"))
         self._toggle_btn.setObjectName("previewToolbarBtn")
         self._toggle_btn.setCursor(Qt.PointingHandCursor)
         self._toggle_btn.setFocusPolicy(Qt.NoFocus)
@@ -248,8 +249,8 @@ class PreviewToolbar(FloatingPanel):
         # --- Zoom row ---
         zoom_row = QHBoxLayout()
         zoom_row.setSpacing(2)
-        self._zoom_in = _IconBtn("zoom-in", "Zoom in  (+)")
-        self._zoom_out = _IconBtn("zoom-out", "Zoom out  (–)")
+        self._zoom_in = _IconBtn("zoom-in", tr("Zoom in  (+)"))
+        self._zoom_out = _IconBtn("zoom-out", tr("Zoom out  (–)"))
         zoom_row.addWidget(self._zoom_in)
         zoom_row.addWidget(self._zoom_out)
         body_layout.addLayout(zoom_row)
@@ -269,7 +270,7 @@ class PreviewToolbar(FloatingPanel):
 
         top_row = QHBoxLayout()
         top_row.setSpacing(2)
-        self._pan_up = _IconBtn("arrow-up", "Pan up")
+        self._pan_up = _IconBtn("arrow-up", tr("Pan up"))
         top_row.addWidget(_spacer())
         top_row.addWidget(self._pan_up)
         top_row.addWidget(_spacer())
@@ -277,8 +278,8 @@ class PreviewToolbar(FloatingPanel):
 
         mid_row = QHBoxLayout()
         mid_row.setSpacing(2)
-        self._pan_left = _IconBtn("arrow-left", "Pan left")
-        self._pan_right = _IconBtn("arrow-right", "Pan right")
+        self._pan_left = _IconBtn("arrow-left", tr("Pan left"))
+        self._pan_right = _IconBtn("arrow-right", tr("Pan right"))
         mid_row.addWidget(self._pan_left)
         mid_row.addWidget(_spacer())
         mid_row.addWidget(self._pan_right)
@@ -286,7 +287,7 @@ class PreviewToolbar(FloatingPanel):
 
         bot_row = QHBoxLayout()
         bot_row.setSpacing(2)
-        self._pan_down = _IconBtn("arrow-down", "Pan down")
+        self._pan_down = _IconBtn("arrow-down", tr("Pan down"))
         bot_row.addWidget(_spacer())
         bot_row.addWidget(self._pan_down)
         bot_row.addWidget(_spacer())
@@ -300,8 +301,8 @@ class PreviewToolbar(FloatingPanel):
         rot_row = QHBoxLayout(self._rotate_widget)
         rot_row.setContentsMargins(0, 0, 0, 0)
         rot_row.setSpacing(2)
-        self._rot_ccw = _IconBtn("rotate-ccw", "Rotate 90° counter-clockwise")
-        self._rot_cw = _IconBtn("rotate-cw", "Rotate 90° clockwise")
+        self._rot_ccw = _IconBtn("rotate-ccw", tr("Rotate 90° counter-clockwise"))
+        self._rot_cw = _IconBtn("rotate-cw", tr("Rotate 90° clockwise"))
         rot_row.addWidget(self._rot_ccw)
         rot_row.addWidget(self._rot_cw)
         self._rotate_widget.setVisible(False)
@@ -313,8 +314,10 @@ class PreviewToolbar(FloatingPanel):
         util_row = QHBoxLayout(self._util_widget)
         util_row.setContentsMargins(0, 0, 0, 0)
         util_row.setSpacing(2)
-        self._bg_btn = _IconBtn("bg-color", "Change preview background colour")
-        self._capture_btn = _IconBtn("camera", "Take a snapshot of the current view\n(saved in the Captures folder, beside the results)")
+        self._bg_btn = _IconBtn("bg-color", tr("Change preview background colour"))
+        self._capture_btn = _IconBtn("camera", tr("Take a snapshot of the current view\n"
+                                                  "(saved in the Captures folder, beside the "
+                                                  "results)"))
         util_row.addWidget(self._bg_btn)
         util_row.addWidget(self._capture_btn)
         body_layout.addWidget(self._util_widget)
@@ -325,10 +328,10 @@ class PreviewToolbar(FloatingPanel):
         info_row = QHBoxLayout(self._info_widget)
         info_row.setContentsMargins(0, 0, 0, 0)
         info_row.setSpacing(2)
-        self._views_btn = _IconBtn("views", "Views, projection and zoom speed")
-        self._info_btn = _IconBtn("info", "How to navigate the 3D view")
-        self._looks_btn = _IconBtn("looks", "Looks: keep how this volume is shown, "
-                                   "and use it for others")
+        self._views_btn = _IconBtn("views", tr("Views, projection and zoom speed"))
+        self._info_btn = _IconBtn("info", tr("How to navigate the 3D view"))
+        self._looks_btn = _IconBtn("looks", tr("Looks: keep how this volume is shown, and use it "
+                                               "for others"))
         info_row.addWidget(self._views_btn)
         info_row.addWidget(self._looks_btn)
         info_row.addWidget(self._info_btn)
@@ -341,9 +344,13 @@ class PreviewToolbar(FloatingPanel):
         view3d_row = QHBoxLayout(self._view3d_widget)
         view3d_row.setContentsMargins(0, 0, 0, 0)
         view3d_row.setSpacing(2)
-        self._straighten_btn = _IconBtn("straighten", "Straighten — align the object to its original orientation")
-        self._invert_time_btn = _IconBtn("flip-time", "Invert time — flip the volume so the last frame\nbecomes the readable front")
-        self._reset_view_btn = _IconBtn("reset-view", "Reset view — return to the default camera angle")
+        self._straighten_btn = _IconBtn("straighten", tr("Straighten — align the object to its "
+                                                         "original orientation"))
+        self._invert_time_btn = _IconBtn("flip-time", tr("Invert time — flip the volume so the "
+                                                         "last frame\n"
+                                                         "becomes the readable front"))
+        self._reset_view_btn = _IconBtn("reset-view", tr("Reset view — return to the default "
+                                                         "camera angle"))
         view3d_row.addWidget(self._straighten_btn)
         view3d_row.addWidget(self._invert_time_btn)
         view3d_row.addWidget(self._reset_view_btn)
@@ -356,9 +363,9 @@ class PreviewToolbar(FloatingPanel):
         extras_row = QHBoxLayout(self._view3d_extras)
         extras_row.setContentsMargins(0, 0, 0, 0)
         extras_row.setSpacing(2)
-        self._wireframe_btn = _IconBtn("wireframe", "Toggle wireframe / solid view")
-        self._auto_rotate_btn = _IconBtn("auto-rotate", "Spin the volume")
-        self._clip_plane_btn = _IconBtn("clip-plane", "Cut the volume open")
+        self._wireframe_btn = _IconBtn("wireframe", tr("Toggle wireframe / solid view"))
+        self._auto_rotate_btn = _IconBtn("auto-rotate", tr("Spin the volume"))
+        self._clip_plane_btn = _IconBtn("clip-plane", tr("Cut the volume open"))
         self._scan_btn = _IconBtn("scan", SCAN_TIP)
         extras_row.addWidget(self._wireframe_btn)
         extras_row.addWidget(self._auto_rotate_btn)
@@ -368,8 +375,8 @@ class PreviewToolbar(FloatingPanel):
         film_row = QHBoxLayout(self._film_widget)
         film_row.setContentsMargins(0, 0, 0, 0)
         film_row.setSpacing(2)
-        self._moves_btn = _IconBtn("moves", "Camera moves and rendering a video")
-        self._record_btn = _IconBtn("record", "Record this view as a video, while you use it")
+        self._moves_btn = _IconBtn("moves", tr("Camera moves and rendering a video"))
+        self._record_btn = _IconBtn("record", tr("Record this view as a video, while you use it"))
         film_row.addWidget(self._scan_btn)
         film_row.addWidget(self._moves_btn)
         film_row.addWidget(self._record_btn)
@@ -476,7 +483,7 @@ class PreviewToolbar(FloatingPanel):
     def set_scan_enabled(self, enabled):
         self._scan_btn.setEnabled(enabled)
         self._scan_btn.setToolTip(
-            SCAN_TIP if enabled else "This result has no frames to scan through")
+            SCAN_TIP if enabled else tr("This result has no frames to scan through"))
 
     def show_record(self, on):
         self._record_btn.setChecked(on)

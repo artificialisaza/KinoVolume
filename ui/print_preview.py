@@ -13,6 +13,7 @@ from export.fill_scene import FillLayout
 from export.print_picture import Picture
 from export.print_solid import NothingSolid, Outlines, Print, make
 from processing.visible_parts import Show
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ class BodyMaker(QObject):
                 answer = wanted, None, None, str(reason)
             except Exception as error:
                 logger.exception("The body can't be made")
-                answer = wanted, None, None, f"This can't be made: {error}"
+                answer = wanted, None, None, tr("This can't be made: {error}", error=error)
             done = wanted
             self._arrived.emit(answer)
 
@@ -119,8 +120,8 @@ class BodyView(QWidget):
         self.setMinimumSize(320, 300)
         self.setCursor(Qt.OpenHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setAccessibleName("Preview of the printed body")
-        self.setToolTip("Drag to turn it, scroll to come closer, double-click for the start")
+        self.setAccessibleName(tr("Preview of the printed body"))
+        self.setToolTip(tr("Drag to turn it, scroll to come closer, double-click for the start"))
         self.turn, self.tilt, self.zoom = self._start
         self.picture, self._note, self._busy = None, "", False
         self._drawn, self._from, self._fine = None, None, False
@@ -187,7 +188,7 @@ class BodyView(QWidget):
                              Qt.AlignCenter | Qt.TextWordWrap, self._note)
         elif self._busy:
             painter.drawText(self.rect().adjusted(12, 8, -12, -8), Qt.AlignTop | Qt.AlignLeft,
-                             "Working…")
+                             tr("Working…"))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

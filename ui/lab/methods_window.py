@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from lab import methods
+from utils.language import tr
 
 _NAME = Qt.UserRole
 _LINK = re.compile(r"https?://[^\s<]*[^\s<.,)]")
@@ -16,12 +17,12 @@ _LINK = re.compile(r"https?://[^\s<]*[^\s<.,)]")
 
 def _html(page):
     parts = [f"<h2>{escape(page.title)}</h2><p>{escape(page.meaning)}</p>",
-             f"<h4>How it is calculated</h4><p>{escape(page.formula)}</p>",
-             f"<h4>When it misleads</h4><p>{escape(page.misleads)}</p>"]
+             tr("<h4>How it is calculated</h4><p>{escape}</p>", escape=escape(page.formula)),
+             tr("<h4>When it misleads</h4><p>{escape}</p>", escape=escape(page.misleads))]
     if page.reference:
         source = _LINK.sub(lambda found: f'<a href="{found[0]}" style="color: #e08a8a">'
                                          f"{found[0]}</a>", escape(page.reference))
-        parts.append(f"<h4>Source</h4><p>{source}</p>")
+        parts.append(tr("<h4>Source</h4><p>{source}</p>", source=source))
     return "".join(parts)
 
 
@@ -30,19 +31,19 @@ class MethodsWindow(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("What the numbers mean")
+        self.setWindowTitle(tr("What the numbers mean"))
         self.resize(760, 520)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Find a word")
-        self.search.setAccessibleName("Find a page")
+        self.search.setPlaceholderText(tr("Find a word"))
+        self.search.setAccessibleName(tr("Find a page"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         self.list = QTreeWidget()
         self.list.setHeaderHidden(True)
         self.list.setRootIsDecorated(False)
-        self.list.setAccessibleName("Pages")
+        self.list.setAccessibleName(tr("Pages"))
         for heading, pages in methods.SECTIONS.items():
-            section = QTreeWidgetItem(self.list, [heading])
+            section = QTreeWidgetItem(self.list, [tr(heading)])
             section.setFlags(Qt.ItemIsEnabled)
             for name, page in pages.items():
                 QTreeWidgetItem(section, [page.title]).setData(0, _NAME, name)
@@ -50,7 +51,7 @@ class MethodsWindow(QDialog):
         self.list.currentItemChanged.connect(lambda entry, _: self._show(entry))
         self.words = QTextBrowser()
         self.words.setOpenExternalLinks(True)
-        self.words.setAccessibleName("Explanation")
+        self.words.setAccessibleName(tr("Explanation"))
 
         left = QWidget()
         column = QVBoxLayout(left)
@@ -63,11 +64,11 @@ class MethodsWindow(QDialog):
         across.addWidget(self.words)
         across.setStretchFactor(1, 1)
         across.setSizes([240, 520])
-        cite = QLabel(f"To cite: {methods.CITATION}")
+        cite = QLabel(tr("To cite: {citation}", citation=methods.CITATION))
         cite.setWordWrap(True)
         cite.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        copy = QPushButton("Copy")
-        copy.setAccessibleName("Copy the citation")
+        copy = QPushButton(tr("Copy"))
+        copy.setAccessibleName(tr("Copy the citation"))
         copy.clicked.connect(lambda: QApplication.clipboard().setText(methods.CITATION))
         foot = QHBoxLayout()
         foot.addWidget(cite, 1)

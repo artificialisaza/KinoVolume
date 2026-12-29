@@ -4,6 +4,8 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QToolButton, QWidget
 
+from utils.language import tr
+
 SPEEDS = (0.25, 0.5, 1.0, 2.0, 4.0)
 
 # Icons are drawn: the matching text symbols turn into coloured emoji on macOS.
@@ -22,6 +24,10 @@ _SHAPES = {
     "go_out": ([[(2, 4), (2, 12), (8, 8)]], [[(10, 2), (13, 2), (13, 14), (10, 14)]]),
     "previous_cut": ([[(8, 4), (8, 12), (2, 8)]], [[(12, 2), (12, 14)]]),
     "next_cut": ([[(8, 4), (8, 12), (14, 8)]], [[(4, 2), (4, 14)]]),
+    "undo": ([[(7, 1), (7, 9), (2, 5)]],
+             [[(7, 5), (11, 5), (13, 7), (13, 11), (11, 13), (5, 13)]]),
+    "redo": ([[(9, 1), (9, 9), (14, 5)]],
+             [[(9, 5), (5, 5), (3, 7), (3, 11), (5, 13), (11, 13)]]),
 }
 
 
@@ -55,6 +61,21 @@ def transport_icon(name):
     return icon
 
 
+class _Readout(QLabel):
+    """Keeps the room of the longest text so far: nothing is cut, and the buttons beside it
+    don't move with every digit."""
+
+    def __init__(self):
+        super().__init__("")
+        self._room = 0
+
+    def setText(self, text):
+        super().setText(text)
+        if self.sizeHint().width() > self._room:
+            self._room = self.sizeHint().width()
+            self.setMinimumWidth(self._room)
+
+
 class TransportBar(QWidget):
     """Only buttons and a readout; ``ui.preview.playback`` gives them meaning."""
 
@@ -64,17 +85,17 @@ class TransportBar(QWidget):
 
     # name, what it does, shortcut
     _BUTTONS = [
-        ("previous_cut", "Go to the previous cut", ""),
-        ("go_in", "Go to In", "Shift+I"),
-        ("previous", "Previous frame", "Left"),
-        ("reverse", "Play backwards", "J"),
-        ("play", "Play or pause", "Space"),
-        ("next", "Next frame", "Right"),
-        ("go_out", "Go to Out", "Shift+O"),
-        ("next_cut", "Go to the next cut", ""),
-        ("loop", "Repeat from In to Out", ""),
-        ("mark_in", "Mark In here", "I"),
-        ("mark_out", "Mark Out here", "O"),
+        ("previous_cut", tr("Go to the previous cut"), ""),
+        ("go_in", tr("Go to In"), "Shift+I"),
+        ("previous", tr("Previous frame"), "Left"),
+        ("reverse", tr("Play backwards"), "J"),
+        ("play", tr("Play or pause"), "Space"),
+        ("next", tr("Next frame"), "Right"),
+        ("go_out", tr("Go to Out"), "Shift+O"),
+        ("next_cut", tr("Go to the next cut"), ""),
+        ("loop", tr("Repeat from In to Out"), ""),
+        ("mark_in", tr("Mark In here"), "I"),
+        ("mark_out", tr("Mark Out here"), "O"),
     ]
 
     def __init__(self, parent=None, buttons=None, speeds=True):
@@ -84,10 +105,10 @@ class TransportBar(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(3)
 
-        self.readout = QLabel("")
-        self.readout.setMinimumWidth(210)
-        self.readout.setAccessibleName("Current frame")
+        self.readout = _Readout()
+        self.readout.setAccessibleName(tr("Current frame"))
         row.addWidget(self.readout, 1)
+        row.addSpacing(8)
 
         # The theme's padding would leave a few pixels for the icon
         self.setStyleSheet("QToolButton { padding: 0px; }")
@@ -119,8 +140,8 @@ class TransportBar(QWidget):
             self.speed_box.addItem(f"{speed:g}×", speed)
         self.speed_box.setCurrentIndex(SPEEDS.index(1.0))
         self.speed_box.setFocusPolicy(Qt.NoFocus)
-        self.speed_box.setToolTip("Playback speed (press J or L again for faster)")
-        self.speed_box.setAccessibleName("Playback speed")
+        self.speed_box.setToolTip(tr("Playback speed (press J or L again for faster)"))
+        self.speed_box.setAccessibleName(tr("Playback speed"))
         self.speed_box.currentIndexChanged.connect(
             lambda index: self.speed_changed.emit(SPEEDS[index]))
         row.addWidget(self.speed_box)

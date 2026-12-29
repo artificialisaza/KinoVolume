@@ -13,6 +13,7 @@ from lab.model import TRANSITIONS, Shot
 from lab.shots import forget_detection
 from lab.tables import read_csv
 from lab.units import frame_at, frame_rate, parse_timecode
+from utils.language import tr
 
 UNITS = ("frames", "seconds", "tenths", "timecode")
 
@@ -90,12 +91,12 @@ def read_table(path, source, columns=None):
 def shots_in(table, source, columns):
     """The shots in a table, for the film *source*."""
     if columns.unit not in UNITS:
-        raise LabError(f"“{columns.unit}” isn't a unit of time")
+        raise LabError(tr("“{unit}” isn't a unit of time", unit=columns.unit))
     for name in (columns.start, columns.end, columns.length):
         if name and name not in table.columns:
-            raise LabError(f"The table has no column “{name}”")
+            raise LabError(tr("The table has no column “{name}”", name=name))
     if not columns.start and not columns.length:
-        raise LabError("Choose the column with the start of each shot, or with its length")
+        raise LabError(tr("Choose the column with the start of each shot, or with its length"))
     records, problems = table.records(), []
     read = _by_start if columns.start else _by_length
     spans = read(records, columns, source, problems)
@@ -113,7 +114,7 @@ def _by_start(records, columns, source, problems):
                 end = (_frame(record[columns.end], columns.unit, source.fps) - first
                        + columns.end_included)
         except LabError as error:
-            problems.append(f"Row {number + 2}: {error}")
+            problems.append(tr("Row {value}: {error}", value=number + 2, error=error))
             continue
         spans.append([start, end, number])
     spans.sort(key=lambda span: span[0])
@@ -130,7 +131,7 @@ def _by_length(records, columns, source, problems):
         try:
             time += _amount(record[columns.length], columns.unit, source.fps)
         except LabError as error:
-            problems.append(f"Row {number + 2}: {error}")
+            problems.append(tr("Row {value}: {error}", value=number + 2, error=error))
             break                       # everything after it would be in the wrong place
         end = round(time)
         spans.append([frame, end, number])
@@ -157,7 +158,7 @@ def _amount(text, unit, fps):
     number = _number(text) if unit == "frames" else _time(text) * frame_rate(fps)
     amount = number / 10 if unit == "tenths" else number
     if amount <= 0:
-        raise LabError(f"“{text}” isn't the length of a shot")
+        raise LabError(tr("“{words}” isn't the length of a shot", words=text))
     return amount
 
 
@@ -167,7 +168,8 @@ def _number(text):
     try:
         return Fraction(text)
     except (ValueError, ZeroDivisionError):
-        raise LabError(f"“{text}” isn't a number" if text else "the time is missing") from None
+        raise LabError(tr("“{words}” isn't a number",
+                          words=text) if text else tr("the time is missing")) from None
 
 
 def _time(text):
@@ -178,23 +180,23 @@ def _time(text):
     return total
 
 
-def _shot_list(spans, records, source, problems, word="Row", first=2):
+def _shot_list(spans, records, source, problems, word=tr("Row"), first=2):
     shots, last = [], 0
     for start, end, number in spans:
         row = f"{word} {number + first}"
         if start < last:
-            problems.append(f"{row}: it begins before the shot before it has ended")
+            problems.append(tr("{row}: it begins before the shot before it has ended", row=row))
             start = last
         if start < 0 or start >= source.frame_count:
-            problems.append(f"{row}: it lies outside the film")
+            problems.append(tr("{row}: it lies outside the film", row=row))
             continue
         if end > source.frame_count:
             # Files are often a frame or two shorter than a list says
             if end - source.frame_count > 2:
-                problems.append(f"{row}: it goes on after the end of the film")
+                problems.append(tr("{row}: it goes on after the end of the film", row=row))
             end = source.frame_count
         if end <= start:
-            problems.append(f"{row}: it has no length")
+            problems.append(tr("{row}: it has no length", row=row))
             continue
         record = records[number]
         transition = record.get("transition") or "cut"
@@ -229,7 +231,8 @@ def read_edl(path, source, first=None):
         with open(path, encoding="utf-8-sig", errors="replace") as file:
             lines = file.read().splitlines()
     except OSError as error:
-        raise LabError(f"The list can't be opened: {error.strerror or error}") from None
+        raise LabError(tr("The list can't be opened: {value}",
+                          value=error.strerror or error)) from None
     events, problems = [], []
     for number, line in enumerate(lines, 1):
         event = _EVENT.match(line)
@@ -237,7 +240,7 @@ def read_edl(path, source, first=None):
             try:
                 start, end = (parse_timecode(event[place], source.fps) for place in (8, 9))
             except LabError as error:
-                problems.append(f"Line {number}: {error}")
+                problems.append(tr("Line {number}: {error}", number=number, error=error))
                 continue
             if end > start:             # the outgoing half of a dissolve has no length
                 events.append({"start": start, "end": end, "tags": _edl_tags(event[4]),
@@ -245,12 +248,13 @@ def read_edl(path, source, first=None):
         elif events and re.match(r"^\s*\*\s*FROM CLIP NAME:", line):
             events[-1]["label"] = line.split(":", 1)[1].strip()
     if not events:
-        raise LabError(f"{os.path.basename(path)} has no cuts that can be read")
+        raise LabError(tr("{basename} has no cuts that can be read",
+                          basename=os.path.basename(path)))
     events.sort(key=lambda event: event["start"])
     offset = events[0]["start"] if first is None else parse_timecode(first, source.fps)
     spans = [[event["start"] - offset, event["end"] - offset, number]
              for number, event in enumerate(events) if not event["black"]]
-    return _shot_list(spans, events, source, problems, "Shot", 1)
+    return _shot_list(spans, events, source, problems, tr("Shot"), 1)
 
 
 def _edl_tags(kind):
@@ -263,8 +267,8 @@ def _edl_tags(kind):
 def import_shots(history, source_id, shots):
     """Put a list in the place of all shots that a film has.  One step to undo."""
     if not shots:
-        raise LabError("The list has no shots")
-    with history.group("Import shots"):
+        raise LabError(tr("The list has no shots"))
+    with history.group(tr("Import shots")):
         history.delete(*(shot.id for shot in history.project.in_source("shots", source_id)))
         forget_detection(history, source_id)
         history.add(*shots)

@@ -17,6 +17,7 @@ from lab.units import frame_rate
 from models.video_source import VideoSource
 from utils import settings
 from utils.find_video import describe_video, differences
+from utils.language import tr
 
 _SAMPLE = 1 << 20               # bytes at the start, in the middle and at the end
 _SETTING = "lab_films"          # fingerprint -> path
@@ -46,7 +47,8 @@ def describe_film(path):
                 frame_count=video.frame_count, width=video.width, height=video.height,
                 pixel_aspect=_pixel_aspect(path), variable_rate=has_variable_rate(path))
     except (OSError, ValueError) as error:
-        raise LabError(f"{os.path.basename(path)} can't be used: {error}") from None
+        raise LabError(tr("{basename} can't be used: {error}", basename=os.path.basename(path),
+                          error=error)) from None
     remember(source, path)
     return source
 
@@ -100,8 +102,8 @@ class Comparison:
         return not self.same_file
 
     def text(self):
-        reasons = self.serious + self.other or ("the content of the file is different",)
-        return "This is another file: " + "; ".join(reasons) + "."
+        reasons = self.serious + self.other or (tr("the content of the file is different"),)
+        return tr("This is another file: ") + "; ".join(reasons) + "."
 
 
 def compare(source, path):
@@ -111,7 +113,8 @@ def compare(source, path):
             return Comparison(True)
         serious, other = differences(_as_info(source), path)
     except (OSError, ValueError) as error:
-        raise LabError(f"{os.path.basename(path)} can't be used: {error}") from None
+        raise LabError(tr("{basename} can't be used: {error}", basename=os.path.basename(path),
+                          error=error)) from None
     return Comparison(False, tuple(serious), tuple(other))
 
 
@@ -125,7 +128,7 @@ def accept_other_file(history, source_id, path, comparison):
     source = history.project.sources[source_id]
     found = describe_film(path)
     history.change(
-        source_id, text="Use another file",
+        source_id, text=tr("Use another file"),
         name=found.name, fingerprint=found.fingerprint, size_bytes=found.size_bytes,
         fps=found.fps, frame_count=found.frame_count, width=found.width, height=found.height,
         pixel_aspect=found.pixel_aspect, variable_rate=found.variable_rate,

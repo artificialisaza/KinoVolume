@@ -95,6 +95,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `lab/features.py`, `processing/analysis_job.py` | numbers for every frame, kept on disk; the pass over the film |
 | `lab/shots.py`, `lab/shot_lists.py`, `lab/stats.py` | finding and correcting cuts; importing lists; ASL and the like |
 | `ui/locate_video.py` | asks for a missing film |
+| `utils/language.py`, `resources/language/es.json`, `scripts/check_language.py` | the words of the interface in other languages; what lacks |
+| `ui/widgets/choice.py`, `ui/widgets/short_label.py` | a list that shows translations and speaks English; a line that ends in … |
 | `ui/preview/known_cuts.py` | cuts of an analysed film for the timeline and the 3D strip |
 | `ui/widgets/view_panels.py` | the Views, Spin and Cut open panels |
 | `ui/preview/frame_strip.py` | the strip that chooses whole frames for the orthogonal view |
@@ -343,6 +345,9 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
   `preview3d` or `fake_interactor` fixture.
 - The main window without 3D works off screen, including typed input.
 - Don't let tests write to `~/Desktop/KinoVolume` or `~/.kinovolume_settings.json`.
+- `KINOVOLUME_LANGUAGE=es` runs them in Spanish. Tests of English wording fail then; anything else
+  that fails uses a shown text as a name. The end of the run lists texts without a translation.
+- `tests/test_fits.py` measures every text of the main window and the Lab in 1280 × 860.
 - `audit_script.py` is out of date; `audit_exporter.py` can't see material faults.
 
 ## Measurements (Apple M1)
@@ -412,6 +417,16 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - Unused: `_show_slitscan_3d_preview`, `_show_slitscan_void_3d_preview`,
   `_show_slitscan_mask_selector`, `SLITSCAN_MAX_OUTPUT`. Confirm before deleting.
 - `testing_vid/` and the output folder may hold private material. Don't upload it.
+
+- A text is either shown (`tr("…")`, `counted(n, "1 shot", "{n} shots")`) or a name that the
+  program uses (English; shown with `tr(name)` or in a `Choice`, whose signal is `name_changed`).
+  Never compare or store what `tr` gives. Column names, file names and stored values stay English.
+- New texts use `tr` from the start and get a line in `es.json`; `scripts/check_language.py es` must
+  say 0, 0, 0. Names shown with `tr(name)` belong in `lists()` there, since no search finds them.
+- No fixed widths for what holds text: Spanish is a third longer. Lists may shrink
+  (`setMinimumWidth`), long names are a `ShortLabel`.
+- A stack that changes its height with its page must not say `hasHeightForWidth`: Qt then takes the
+  highest of all pages.
 
 ## Working rules
 

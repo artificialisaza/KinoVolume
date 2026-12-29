@@ -7,7 +7,7 @@ Sections are brackets under the block, regions with a time are tubes, points are
 from dataclasses import replace
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QSizePolicy, QSlider, QToolButton, QVBoxLayout,
@@ -21,6 +21,8 @@ from ui.lab.marks_list import MarksButton
 from ui.lab.on_volume import Marker, MarkingButton, WordTarget
 from ui.lab.volume_drawing import EVERYTHING, Scene, VolumeDrawing, measured
 from ui.preview.navigation import Navigation, NavigationSettings
+from ui.widgets.choice import Choice
+from utils.language import tr
 
 _REACH = 8
 _DRAG = 4
@@ -63,7 +65,7 @@ class VolumeCanvas(WordTarget, QWidget):
         self.setMinimumSize(120, 80)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.setAccessibleName("3D volume")
+        self.setAccessibleName(tr("3D volume"))
         self.hand = Hand(self, self.camera, NavigationSettings(), self)
         self.hand.clicked.connect(self._on_click)
         self.hand.picked.connect(self._on_double_click)
@@ -180,10 +182,10 @@ class VolumeCanvas(WordTarget, QWidget):
 
     def _draw_name(self, painter):
         source = self.session.source
-        title = "3D VOLUME"
+        title = tr("3D VOLUME")
         if source is not None:
             start, end = self.session.window
-            title += f"  {seconds(end - start, source.fps):.1f} s deep"
+            title += tr("  {seconds:.1f} s deep", seconds=seconds(end - start, source.fps))
         painter.setFont(style.small(11, True))
         width = painter.fontMetrics().horizontalAdvance(title) + 12
         painter.fillRect(QRectF(0, 0, width, 18), style.PANEL)
@@ -228,19 +230,18 @@ class VolumeView(QWidget):
     def __init__(self, session, tools, service, parent=None):
         super().__init__(parent)
         self.canvas = VolumeCanvas(session, tools, service)
-        self.view = QComboBox()
-        self.view.addItems(["View…", _FIT, *VIEWS])
-        self.view.setAccessibleName("Look from")
+        self.view = Choice(["View…", _FIT, *VIEWS])
+        self.view.setAccessibleName(tr("Look from"))
         self.view.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.view.setMinimumContentsLength(4)
-        self.view.setFixedWidth(82)
+        self.view.setFixedWidth(46 + self.view.fontMetrics().horizontalAdvance(tr("View…")))
         self.view.view().setMinimumWidth(130)       # the list is wider than the closed box
-        self.view.setToolTip("Look at the volume from a fixed side.\n"
-                             "Fit: as near as possible with everything in sight")
+        self.view.setToolTip(tr("Look at the volume from a fixed side.\n"
+                                "Fit: as near as possible with everything in sight"))
         self.view.activated.connect(self._on_view)
-        self.solid = QCheckBox("Solid")
-        self.solid.setToolTip("Show the film as a block that begins at the current frame.\n"
-                              "Off: three planes that cross at the crosshair")
+        self.solid = QCheckBox(tr("Solid"))
+        self.solid.setToolTip(tr("Show the film as a block that begins at the current frame.\n"
+                                 "Off: three planes that cross at the crosshair"))
         self.solid.toggled.connect(self.canvas.set_solid)
         self.marks = MarksButton(session, tools)
         self.marking = MarkingButton(tools)
@@ -249,11 +250,11 @@ class VolumeView(QWidget):
         self.depth.setValue(200)
         self.depth.setMinimumWidth(40)
         self.depth.setMaximumWidth(90)
-        self.depth.setAccessibleName("Depth")
-        self.depth.setToolTip("How deep the volume is drawn. This changes no measurement")
+        self.depth.setAccessibleName(tr("Depth"))
+        self.depth.setToolTip(tr("How deep the volume is drawn. This changes no measurement"))
         self.depth.valueChanged.connect(self.canvas.set_depth)
-        self.depth_name = QLabel("Depth")
-        bar = QHBoxLayout()
+        self.depth_name = QLabel(tr("Depth"))
+        self._bar = bar = QHBoxLayout()
         bar.setContentsMargins(6, 2, 6, 2)
         bar.setSpacing(6)
         for widget in (self.view, self.solid, self.marks, self.marking, self.depth_name,
@@ -261,8 +262,8 @@ class VolumeView(QWidget):
             bar.addWidget(widget)
         bar.addStretch(1)
         self.save = QToolButton()
-        self.save.setText("Save…")
-        self.save.setToolTip("Save this view as a picture or a video")
+        self.save.setText(tr("Save…"))
+        self.save.setToolTip(tr("Save this view as a picture or a video"))
         self.save.clicked.connect(lambda: self.figure_wanted.emit())
         bar.addWidget(self.save)
         for button in (self.marks, self.marking, self.save):
@@ -279,8 +280,18 @@ class VolumeView(QWidget):
         """In a narrow panel the slider does without its name, which its tooltip has too, and
         then goes: better than buttons that can't be read."""
         super().resizeEvent(event)
-        self.depth_name.setVisible(self.width() > 430)
-        self.depth.setVisible(self.width() > 390)
+        spare = self.width() - self.minimumSizeHint().width()
+        self.depth.setVisible(spare >= self.depth.minimumWidth() + self._bar.spacing())
+        self.depth_name.setVisible(spare >= self.depth.minimumWidth() + 2 * self._bar.spacing()
+                                   + self.depth_name.sizeHint().width())
+
+    def minimumSizeHint(self):
+        """With all buttons, without the slider."""
+        widgets = (self.view, self.solid, self.marks, self.marking, self.save)
+        edges = self._bar.contentsMargins()
+        return QSize(sum(max(widget.minimumWidth(), widget.minimumSizeHint().width())
+                         for widget in widgets) + len(widgets) * self._bar.spacing()
+                     + edges.left() + edges.right(), super().minimumSizeHint().height())
 
     def _on_view(self, index):
         name = self.view.itemText(index)

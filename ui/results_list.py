@@ -1,6 +1,5 @@
 """The results of this session: a button with their list, and the question what to keep."""
 
-import time
 
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
@@ -8,6 +7,8 @@ from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QPushButton, QToolButton, QVBoxLayout,
 )
+
+from utils.language import language, moment, tr
 
 THUMBNAIL = QSize(96, 60)
 _ROW = 68
@@ -33,13 +34,12 @@ def readable_size(size):
 
 def describe(item):
     """The two lines about a result in a list."""
-    details = [time.strftime("%H:%M" if time.localtime()[:3] == time.localtime(item.made)[:3]
-                             else "%d %B, %H:%M", time.localtime(item.made))]
+    details = [moment(item.made)]
     frames = (item.result or {}).get("frame_range")
     if frames:
-        details.append(f"frames {frames.replace('-', '–')}")
+        details.append(tr("frames {replace}", replace=frames.replace('-', '–')))
     details.append(readable_size(item.size))
-    details.append("saved" if item.saved else "not saved")
+    details.append(tr("saved") if item.saved else tr("not saved"))
     return f"{item.title}\n{' · '.join(details)}"
 
 
@@ -93,7 +93,7 @@ class ResultsButton(QToolButton):
     def __init__(self, shelf, parent=None):
         super().__init__(parent)
         self._shelf = shelf
-        self.setToolTip("All results of this session: go back to one, save it or delete it")
+        self.setToolTip(tr("All results of this session: go back to one, save it or delete it"))
         self.setVisible(False)
 
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
@@ -112,13 +112,13 @@ class ResultsButton(QToolButton):
         layout.addWidget(self.hint)
         layout.addWidget(self.list)
 
-        self.save_btn = self._button("Save", lambda item: self.save_wanted.emit([item]))
-        self.rename_btn = self._button("Rename…", self.rename_wanted.emit)
-        self.reveal_btn = self._button("Show in Folder", self.reveal_wanted.emit)
-        self.settings_btn = self._button("Use Its Settings", self.settings_wanted.emit)
-        self.settings_btn.setToolTip("Put the settings of this result into the sidebar")
+        self.save_btn = self._button(tr("Save"), lambda item: self.save_wanted.emit([item]))
+        self.rename_btn = self._button(tr("Rename…"), self.rename_wanted.emit)
+        self.reveal_btn = self._button(tr("Show in Folder"), self.reveal_wanted.emit)
+        self.settings_btn = self._button(tr("Use Its Settings"), self.settings_wanted.emit)
+        self.settings_btn.setToolTip(tr("Put the settings of this result into the sidebar"))
         self.discard_btn = self._button(
-            "Move to Trash", lambda item: self.discard_wanted.emit([item]))
+            tr("Move to Trash"), lambda item: self.discard_wanted.emit([item]))
         row = QHBoxLayout()
         for button in (self.save_btn, self.settings_btn, self.rename_btn, self.reveal_btn,
                        self.discard_btn):
@@ -131,8 +131,8 @@ class ResultsButton(QToolButton):
         self.discard_all_btn = QPushButton()
         self.discard_all_btn.clicked.connect(
             lambda: self._ask(self.discard_wanted, self._shelf.unsaved()))
-        self.compare_btn = QPushButton("Comparison Sheet…")
-        self.compare_btn.setToolTip("Put pictures of several results on one page")
+        self.compare_btn = QPushButton(tr("Comparison Sheet…"))
+        self.compare_btn.setToolTip(tr("Put pictures of several results on one page"))
         self.compare_btn.clicked.connect(lambda: self._ask(self.compare_wanted, []))
         row = QHBoxLayout()
         row.addWidget(self.compare_btn)
@@ -183,10 +183,10 @@ class ResultsButton(QToolButton):
         shelf = self._shelf
         waiting = len(shelf.unsaved())
         self.setVisible(bool(shelf.items))
-        self.setText(f"Results: {len(shelf.items)} ▾")
+        self.setText(tr("Results: {items} ▾", items=len(shelf.items)))
         self.hint.setText(
-            f"{waiting} not saved yet. Click a result to see it." if waiting
-            else "All are saved. Click a result to see it.")
+            tr("{waiting} not saved yet. Click a result to see it.", waiting=waiting) if waiting
+            else tr("All are saved. Click a result to see it."))
         chosen = shelf.current or self.selected()
         self.list.blockSignals(True)
         shown = shelf.items[::-1]  # the newest first
@@ -194,8 +194,8 @@ class ResultsButton(QToolButton):
         if chosen in shown:
             self.list.setCurrentRow(shown.index(chosen))
         self.list.blockSignals(False)
-        self.save_all_btn.setText(f"Save All ({waiting})")
-        self.discard_all_btn.setText(f"Move All Unsaved to Trash ({waiting})")
+        self.save_all_btn.setText(tr("Save All ({waiting})", waiting=waiting))
+        self.discard_all_btn.setText(tr("Move All Unsaved to Trash ({waiting})", waiting=waiting))
         self.save_all_btn.setVisible(waiting > 1)
         self.discard_all_btn.setVisible(waiting > 1)
         self._refresh_buttons()
@@ -211,9 +211,9 @@ class ResultsButton(QToolButton):
 class KeepDialog(QDialog):
     """Which unsaved results to keep.  The rest goes to the Trash, unless *trash* is off."""
 
-    def __init__(self, items, question, parent=None, go_on="Close", trash=True):
+    def __init__(self, items, question, parent=None, go_on=tr("Close"), trash=True):
         super().__init__(parent)
-        self.setWindowTitle("Unsaved results")
+        self.setWindowTitle(tr("Unsaved results"))
         self.setStyleSheet(POPUP_STYLE)
         self.setMinimumWidth(520)
         self._go_on, self._trash = go_on, trash
@@ -222,10 +222,11 @@ class KeepDialog(QDialog):
         title.setStyleSheet("color: #e0e0e0; font-size: 14px; font-weight: bold;")
         title.setWordWrap(True)
         layout.addWidget(title)
-        note = QLabel("Tick the ones to keep. The others go to the Trash, where you can still "
-                      "get them back. Pictures and videos in Captures always stay." if trash else
-                      "The ones you tick are saved and come back with the session. The others "
-                      "stay in the list of results, not saved.")
+        note = QLabel(tr("Tick the ones to keep. The others go to the Trash, where you can still "
+                         "get them back. Pictures and videos in Captures always "
+                         "stay.") if trash else
+                      tr("The ones you tick are saved and come back with the session. The others "
+                         "stay in the list of results, not saved."))
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -242,7 +243,7 @@ class KeepDialog(QDialog):
         layout.addWidget(self.list)
 
         row = QHBoxLayout()
-        self.all_btn, self.none_btn = QPushButton("Keep All"), QPushButton("Keep None")
+        self.all_btn, self.none_btn = QPushButton(tr("Keep All")), QPushButton(tr("Keep None"))
         self.all_btn.clicked.connect(lambda: self._tick(Qt.Checked))
         self.none_btn.clicked.connect(lambda: self._tick(Qt.Unchecked))
         row.addWidget(self.all_btn)
@@ -284,7 +285,11 @@ class KeepDialog(QDialog):
         if not self._before:
             self._remember()
         kept, count = len(self.kept()), self.list.count()
-        steps = [f"Save {kept}"] * bool(kept)
+        steps = [tr("Save {kept}", kept=kept)] * bool(kept)
         if self._trash and kept < count:
-            steps.append(f"Trash {count - kept}")
-        self.accept_btn.setText(f"{', '.join(steps)} and {self._go_on}" if steps else self._go_on)
+            steps.append(tr("Trash {value}", value=count - kept))
+        first, *more = [*steps, self._go_on]
+        if language() != "en":              # only English writes buttons Like This
+            more = [step[:1].lower() + step[1:] for step in more]
+        self.accept_btn.setText(tr("{join} and {go_on}", join=", ".join([first, *more[:-1]]),
+                                   go_on=more[-1]) if more else first)

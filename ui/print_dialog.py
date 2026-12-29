@@ -12,13 +12,14 @@ from export.print_solid import (
 )
 from ui.print_preview import BodyMaker, BodyView, Wanted
 from ui.widgets.visible_controls import VisibleControls
+from utils.language import tr
 
-_DETAILS = [("Coarse, 1 mm", 1.0), ("Medium, 0.6 mm", 0.6), ("Fine, 0.35 mm", 0.35)]
+_DETAILS = [(tr("Coarse, 1 mm"), 1.0), (tr("Medium, 0.6 mm"), 0.6), (tr("Fine, 0.35 mm"), 0.35)]
 _STANDS = [
-    ("Floor and supports", SUPPORTS), ("Floor only", FLOOR), ("Nothing", NOTHING)]
+    (tr("Floor and supports"), SUPPORTS), (tr("Floor only"), FLOOR), (tr("Nothing"), NOTHING)]
 _FILES = [
-    ("STL, for every printer", "stl", False), ("3MF", "3mf", False),
-    ("3MF with the colours of the film", "3mf", True)]
+    (tr("STL, for every printer"), "stl", False), ("3MF", "3mf", False),
+    (tr("3MF with the colours of the film"), "3mf", True)]
 _GRAMS = 1.24               # for a cubic centimetre of PLA, the usual plastic
 _REST = 250                 # ms after the last change, before the preview is made
 
@@ -31,50 +32,51 @@ class PrintDialog(QDialog):
 
     def __init__(self, paths, layout, show, parent=None, side=(30.0, 20.0)):
         super().__init__(parent)
-        self.setWindowTitle("Save for 3D printing")
+        self.setWindowTitle(tr("Save for 3D printing"))
         self._layout = layout
         self._wanted = self._body = None
 
-        self.solid = VisibleControls(label="Solid:")
+        self.solid = VisibleControls(label=tr("Solid:"))
         self.solid.title.setMinimumWidth(
-            self.fontMetrics().horizontalAdvance("Leave out under: "))
-        self.solid.what.setAccessibleName("What becomes solid")
-        self.solid.what.setToolTip("Which parts of the frames become solid")
+            self.fontMetrics().horizontalAdvance(tr("Leave out under: ")))
+        self.solid.what.setAccessibleName(tr("What becomes solid"))
+        self.solid.what.setToolTip(tr("Which parts of the frames become solid"))
         if has_outlines(paths):
-            self.solid.what.setItemText(0, "What was cut out")
+            self.solid.what.setItemText(0, tr("What was cut out"))
         self.solid.set_value(suggested(paths, show))
         normal = Print()
         self.size = self._length(20, 1000, normal.size, 10, 0,
-                                 "The longest side of the volume: width, height or time")
-        self.detail = self._list(_DETAILS, "How small the smallest features are.\n"
-                                 "Finer takes longer and makes larger files.")
+                                 tr("The longest side of the volume: width, height or time"))
+        self.detail = self._list(_DETAILS, tr("How small the smallest features are.\n"
+                                              "Finer takes longer and makes larger files."))
         self.detail.setCurrentIndex(1)
         self.smooth = self._length(0, 4, normal.smooth, 0.2, 1,
-                                   "Evens out steps between frames and rough outlines")
+                                   tr("Evens out steps between frames and rough outlines"))
         self.thicker = self._length(0, 5, normal.thicker, 0.2, 1,
-                                    "Added all around, so that thin parts don't break")
+                                    tr("Added all around, so that thin parts don't break"))
         self.smallest = self._length(0, 100, normal.smallest, 1, 0,
-                                     "Loose pieces shorter than this are left out")
-        self.stand = self._list(_STANDS, "The floor holds everything together. Supports are "
-                                "thin columns\nunder the pieces that would float in the air.")
+                                     tr("Loose pieces shorter than this are left out"))
+        self.stand = self._list(_STANDS, tr("The floor holds everything together. Supports are "
+                                            "thin columns\n"
+                                            "under the pieces that would float in the air."))
         self.file = self._list([(text, (kind, colors)) for text, kind, colors in _FILES],
-                               "3MF also says that the numbers are millimetres.\n"
-                               "Colours need a printer or a printing service that has them.")
+                               tr("3MF also says that the numbers are millimetres.\n"
+                                  "Colours need a printer or a printing service that has them."))
         self.view = BodyView(start=side)
         self.about = QLabel()
         self.about.setWordWrap(True)
         self.about.setMinimumHeight(4 * self.fontMetrics().lineSpacing() + 4)
 
         form = QFormLayout()
-        form.addRow("Longest side:", self.size)
-        form.addRow("Detail:", self.detail)
-        form.addRow("Smooth over:", self.smooth)
-        form.addRow("Thicken by:", self.thicker)
-        form.addRow("Leave out under:", self.smallest)
-        form.addRow("Stands on:", self.stand)
-        form.addRow("File:", self.file)
-        note = QLabel("The length in time follows the spacing of the planes on screen. All "
-                      "frames count, not only those shown.")
+        form.addRow(tr("Longest side:"), self.size)
+        form.addRow(tr("Detail:"), self.detail)
+        form.addRow(tr("Smooth over:"), self.smooth)
+        form.addRow(tr("Thicken by:"), self.thicker)
+        form.addRow(tr("Leave out under:"), self.smallest)
+        form.addRow(tr("Stands on:"), self.stand)
+        form.addRow(tr("File:"), self.file)
+        note = QLabel(tr("The length in time follows the spacing of the planes on screen. All "
+                         "frames count, not only those shown."))
         note.setWordWrap(True)
         note.setStyleSheet("color: #a0a0a0;")
         self.buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
@@ -178,19 +180,22 @@ class PrintDialog(QDialog):
     def _facts(self, body):
         how, coarse = self._wanted.how, self._wanted.coarse()
         wide, long, high = (f"{side:.0f}" for side in body.size)
-        yield f"{wide} mm wide, {high} mm high, {long} mm long in time"
-        yield (f"{body.volume:.0f} cm³, at most {body.volume * _GRAMS:.0f} g of plastic"
-               if body.volume >= 1 else "less than 1 cm³")
-        loose = f"{body.left_out} small pieces left out" if body.left_out > 1 else (
-            "1 small piece left out" if body.left_out else "")
-        parts = "in one piece" if body.pieces == 1 else (
-            f"{body.pieces} pieces that don't touch each other")
+        yield tr("{wide} mm wide, {high} mm high, {long} mm long in time", wide=wide, high=high,
+                 long=long)
+        yield (tr("{volume:.0f} cm³, at most {value:.0f} g of plastic", volume=body.volume,
+                  value=body.volume * _GRAMS)
+               if body.volume >= 1 else tr("less than 1 cm³"))
+        loose = tr("{left_out} small pieces left out",
+                   left_out=body.left_out) if body.left_out > 1 else (
+            tr("1 small piece left out") if body.left_out else "")
+        parts = tr("in one piece") if body.pieces == 1 else (
+            tr("{pieces} pieces that don't touch each other", pieces=body.pieces))
         yield f"{parts[0].upper()}{parts[1:]}{'; ' if loose else ''}{loose}"
         # The surface has four times as many triangles when the cells are half as wide.
         more = (coarse.detail / how.detail) ** 2
         size = bytes_of(len(body.triangles) * more, len(body.points) * more, self.extension())
-        yield f"File: about {max(size / 1e6, 0.1):.1f} MB" + (
-            f"; cells of {how.detail:.2f} mm, the finest that fit in memory"
+        yield tr("File: about {max:.1f} MB", max=max(size / 1e6, 0.1)) + (
+            tr("; cells of {detail:.2f} mm, the finest that fit in memory", detail=how.detail)
             if how.detail > self.detail.currentData() + 1e-9 else "")
 
     def _end(self, *_):

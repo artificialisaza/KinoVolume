@@ -7,25 +7,26 @@ from PySide6.QtCore import Qt
 from lab.tools import tool_for_key
 from ui.lab import actions
 from ui.lab.film_view import zoom_time
+from utils.language import tr
 
 _PAUSE = 1.0                    # seconds after which arrows begin a new step to undo
 _ARROWS = {Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0), Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1)}
 
-HELP = """V T P L A R S B   the tools (Escape puts them back)
-Space, J, K   play or pause, play backwards, stop
-, .   one frame back, on
-[ ]   previous, next cut
-I O   mark In and Out;  X  no marks;  Shift: go there
-C   new cut here
-1–9, 0   the words of the chosen track
-Shift + letter   put in a group, or take out
-G   new group from what is chosen
-Arrows   move what is chosen, else the crosshair;  Shift: ten times
-Return   look at what is chosen
-Delete   delete what is chosen
-+ −   zoom time;  W  the whole film, and back to the part
-F   the view with the keyboard fills the space
-Tab   next view"""
+HELP = tr("V T P L A R S B   the tools (Escape puts them back)\n"
+          "Space, J, K   play or pause, play backwards, stop\n"
+          ", .   one frame back, on\n"
+          "[ ]   previous, next cut\n"
+          "I O   mark In and Out;  X  no marks;  Shift: go there\n"
+          "C   new cut here\n"
+          "1–9, 0   the words of the chosen track\n"
+          "Shift + letter   put in a group, or take out\n"
+          "G   new group from what is chosen\n"
+          "Arrows   move what is chosen, else the crosshair;  Shift: ten times\n"
+          "Return   look at what is chosen\n"
+          "Delete   delete what is chosen\n"
+          "+ −   zoom time;  W  the whole film, and back to the part\n"
+          "F   the view with the keyboard fills the space\n"
+          "Tab   next view")
 
 
 class Keys:
@@ -66,7 +67,8 @@ class Keys:
         if Qt.Key_0 <= key <= Qt.Key_9 and not shift:
             digit = chr(key)
             if not actions.key_of_track(self.session, digit):
-                self.session.message.emit(f"No word of the chosen track has the key {digit}")
+                self.session.message.emit(tr("No word of the chosen track has the key {digit}",
+                                             digit=digit))
             return True
         if Qt.Key_A <= key <= Qt.Key_Z:
             if shift:
@@ -76,7 +78,7 @@ class Keys:
                     start, end = self.session.marks
                     self.session.go_to(start if key == Qt.Key_I else end - 1)
                 else:
-                    self.session.message.emit(f"No group has the letter {chr(key)}")
+                    self.session.message.emit(tr("No group has the letter {chr}", chr=chr(key)))
                 return True
             tool = tool_for_key(chr(key))
             if tool is not None:
@@ -101,7 +103,8 @@ class Keys:
             self._step += 1
         self._moved = now
         self.page.player.pause()
-        actions.nudge(self.session, across * times, down * times, view, f"arrows {self._step}")
+        actions.nudge(self.session, across * times, down * times, view,
+                      tr("arrows {step}", step=self._step))
         return True
 
     def _escape(self):

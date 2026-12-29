@@ -5,15 +5,16 @@ from dataclasses import dataclass
 
 from models import recipe
 from models.result import result_kind, result_mode, result_views
+from utils.language import language, tr
 
 #: Which way time runs in a picture file
 ACROSS, DOWN = "across", "down"
 
-_VOID = (("top", "Top side", DOWN), ("bottom", "Bottom side", DOWN),
-         ("left", "Left side", ACROSS), ("right", "Right side", ACROSS),
-         ("front", "First frame", None), ("back", "Last frame", None))
-_CYLINDER = (("surface", "Surface", DOWN), ("cap_front", "First frame", None),
-             ("cap_back", "Last frame", None))
+_VOID = (("top", tr("Top side"), DOWN), ("bottom", tr("Bottom side"), DOWN),
+         ("left", tr("Left side"), ACROSS), ("right", tr("Right side"), ACROSS),
+         ("front", tr("First frame"), None), ("back", tr("Last frame"), None))
+_CYLINDER = (("surface", tr("Surface"), DOWN), ("cap_front", tr("First frame"), None),
+             ("cap_back", tr("Last frame"), None))
 
 
 @dataclass(frozen=True)
@@ -56,12 +57,12 @@ def pictures_of(result, made=None):
     elif kind == "cylinder":
         found = [Picture(key, name, faces.get(key), time) for key, name, time in _CYLINDER]
     elif kind == "orthogonal":
-        found = [Picture("vertical", "Standing slit", result.get("vertical_path"), ACROSS),
-                 Picture("horizontal", "Lying slit", result.get("horizontal_path"), DOWN)]
+        found = [Picture("vertical", tr("Standing slit"), result.get("vertical_path"), ACROSS),
+                 Picture("horizontal", tr("Lying slit"), result.get("horizontal_path"), DOWN)]
     elif kind == "cuboid_fill":
         found = _frames(result["frames_dir"])
     else:
-        found = [Picture("picture", "Picture", result.get("image_path"),
+        found = [Picture("picture", tr("Picture"), result.get("image_path"),
                          _time_of(result, made or {}))]
     return [picture for picture in found if picture.path and os.path.isfile(picture.path)]
 
@@ -76,8 +77,8 @@ def _frames(folder):
     if not names:
         return []
     return [Picture(key, text, os.path.join(folder, names[place])) for key, text, place in (
-        ("front", "First frame", 0), ("middle", "Middle frame", len(names) // 2),
-        ("back", "Last frame", -1))]
+        ("front", tr("First frame"), 0), ("middle", tr("Middle frame"), len(names) // 2),
+        ("back", tr("Last frame"), -1))]
 
 
 def _time_of(result, made):
@@ -127,9 +128,9 @@ def details_of(picture, lasting, with_name=False):
             parts.append(f"{clock(lasting.start / lasting.fps)}–"
                          f"{clock((lasting.end + 1) / lasting.fps)}")
         else:
-            parts.append(f"frames {lasting.start}–{lasting.end}")
-        parts.append(f"every {ordinal(lasting.skip)} frame" if lasting.skip > 1
-                     else "every frame")
+            parts.append(tr("frames {start}–{end}", start=lasting.start, end=lasting.end))
+        parts.append(tr("every {ordinal} frame", ordinal=ordinal(lasting.skip)) if lasting.skip > 1
+                     else tr("every frame"))
     if with_name:
         parts.append(picture.name.lower())
     if lasting is not None and lasting.backwards and picture.time:
@@ -147,6 +148,9 @@ def clock(seconds):
 
 
 def ordinal(number):
+    """"2nd"; other languages than English say "of each 2"."""
+    if language() != "en":
+        return str(number)
     ending = "th" if 10 <= number % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(
         number % 10, "th")
     return f"{number}{ending}"

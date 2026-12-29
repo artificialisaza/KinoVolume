@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.sidebar.quiet import quiet
+from utils.language import counted, tr
 
 
 class SlitTearControls(QGroupBox):
@@ -24,7 +25,7 @@ class SlitTearControls(QGroupBox):
     undo_requested = Signal()
 
     def __init__(self, project_state, parent=None):
-        super().__init__("Slit-tear Parameters", parent)
+        super().__init__(tr("Slit-tear Parameters"), parent)
         self._state = project_state
         self._build_ui()
         self._connect_signals()
@@ -33,45 +34,45 @@ class SlitTearControls(QGroupBox):
         layout = QVBoxLayout(self)
 
         # Instructions
-        info = QLabel("Click and drag on the frame to draw lines.")
+        info = QLabel(tr("Click and drag on the frame to draw lines."))
         info.setObjectName("infoLabel")
         info.setWordWrap(True)
         layout.addWidget(info)
 
         # Line width
         width_row = QHBoxLayout()
-        width_row.addWidget(QLabel("Line Width:"))
+        width_row.addWidget(QLabel(tr("Line Width:")))
         self.width_spin = QSpinBox()
         self.width_spin.setRange(1, 10)
         self.width_spin.setValue(1)
         self.width_spin.setSuffix(" px")
         self.width_spin.setToolTip(
-            "Pixel band width around the drawn path.\n"
-            "1 = exactly the drawn pixels.\n"
-            "Higher values capture a wider perpendicular band."
+            tr("Pixel band width around the drawn path.\n"
+               "1 = exactly the drawn pixels.\n"
+               "Higher values capture a wider perpendicular band.")
         )
         width_row.addWidget(self.width_spin)
         layout.addLayout(width_row)
 
         # Line list
-        layout.addWidget(QLabel("Drawn Lines:"))
+        layout.addWidget(QLabel(tr("Drawn Lines:")))
         self.line_list = QListWidget()
         self.line_list.setMaximumHeight(140)
-        self.line_list.setToolTip("Each drawn line and its pixel count")
+        self.line_list.setToolTip(tr("Each drawn line and its pixel count"))
         layout.addWidget(self.line_list)
 
         # Undo / Clear buttons
         btn_row = QHBoxLayout()
-        self.undo_btn = QPushButton("Undo")
-        self.undo_btn.setToolTip("Remove the last drawn line (Ctrl+Z)")
-        self.clear_btn = QPushButton("Clear All")
-        self.clear_btn.setToolTip("Remove all drawn lines")
+        self.undo_btn = QPushButton(tr("Undo"))
+        self.undo_btn.setToolTip(tr("Remove the last drawn line (Ctrl+Z)"))
+        self.clear_btn = QPushButton(tr("Clear All"))
+        self.clear_btn.setToolTip(tr("Remove all drawn lines"))
         btn_row.addWidget(self.undo_btn)
         btn_row.addWidget(self.clear_btn)
         layout.addLayout(btn_row)
 
         # Output size info
-        self.output_label = QLabel("Output: —")
+        self.output_label = QLabel(tr("Output: —"))
         self.output_label.setObjectName("infoLabel")
         self.output_label.setWordWrap(True)
         layout.addWidget(self.output_label)
@@ -111,7 +112,7 @@ class SlitTearControls(QGroupBox):
         rasterized = drawing_canvas.rasterize_all()
         for i, pixels in enumerate(rasterized):
             color = drawing_canvas.get_color(i)
-            item = QListWidgetItem(f"Line {i + 1}: {len(pixels)} px")
+            item = QListWidgetItem(tr("Line {value}: {pixels} px", value=i + 1, pixels=len(pixels)))
             item.setForeground(color)
             self.line_list.addItem(item)
 
@@ -123,7 +124,7 @@ class SlitTearControls(QGroupBox):
         vs = self._state.video_source
         lines = getattr(self._state, "slittear_lines", [])
         if not vs or not lines:
-            self.output_label.setText("Output: —")
+            self.output_label.setText(tr("Output: —"))
             return
 
         from ui.widgets.drawing_canvas import DrawingCanvas
@@ -145,7 +146,7 @@ class SlitTearControls(QGroupBox):
         num_frames = max(1, (last - initial) // sampling + 1)
 
         self.output_label.setText(
-            f"Output: {num_frames} × {height} px\n"
-            f"({len(lines)} line{'s' if len(lines) != 1 else ''}, "
-            f"{total_pixels} sampled pixels)"
+            counted(len(lines), "Output: {width} × {height} px\n(1 line, {pixels} sampled pixels)",
+                    "Output: {width} × {height} px\n({n} lines, {pixels} sampled pixels)",
+                    width=num_frames, height=height, pixels=total_pixels)
         )

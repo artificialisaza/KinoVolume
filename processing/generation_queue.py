@@ -12,6 +12,7 @@ from processing import estimates
 from processing.generation import complete, prepare, reason_against, state_for
 from utils import unsaved
 from utils.captures import clean_name
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -159,11 +160,11 @@ class GenerationQueue(QObject):
                 raise ValueError(message)
             folder = folder_for(job)
             if estimates.free_bytes(folder) < _LEAST_FREE:
-                raise ValueError("The disk is almost full.")
+                raise ValueError(tr("The disk is almost full."))
             self._state = state_for(job)
             lacking = estimates.lacks_room(self._state, folder)
             if lacking:
-                raise ValueError("It needs about {:.1f} GB, and {:.1f} GB are free.".format(
+                raise ValueError(tr("It needs about {:.1f} GB, and {:.1f} GB are free.").format(
                     *(size / 1e9 for size in lacking)))
             processor = prepare(self._state, folder, job.unsaved, self)
         except (ValueError, OSError) as error:
@@ -198,7 +199,7 @@ class GenerationQueue(QObject):
         if job is None:
             return
         if not result:
-            self._on_error("Nothing came out.")
+            self._on_error(tr("Nothing came out."))
             return
         job.result = complete(result, self._state, label=job.label)
         self._end(DONE)

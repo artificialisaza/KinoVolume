@@ -4,6 +4,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
+from utils.language import tr
+
 _MARGIN = 14
 _REACH = 8           # pixels around a keyframe that still take hold of it
 _DRAG = 3            # pixels before a press becomes a drag
@@ -35,9 +37,9 @@ class MoveTimeline(QWidget):
         self.setMinimumWidth(200)
         self.setFocusPolicy(Qt.ClickFocus)
         self.setMouseTracking(True)
-        self.setAccessibleName("Timeline of the move")
-        self.setToolTip("Click to see a moment. Drag a keyframe to another time, with ⌥ to "
-                        "copy it. Delete removes the chosen one.")
+        self.setAccessibleName(tr("Timeline of the move"))
+        self.setToolTip(tr("Click to see a moment. Drag a keyframe to another time, with ⌥ to "
+                           "copy it. Delete removes the chosen one."))
 
     def show_move(self, move, t, index):
         self._move, self._t, self._index = move, t, index

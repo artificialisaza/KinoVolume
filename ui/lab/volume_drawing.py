@@ -15,6 +15,7 @@ from lab.model import LabProject, Shot
 from lab.units import seconds
 from ui.lab import style
 from ui.lab.boxes import Block, draw_crossing, draw_lines, draw_solid
+from utils.language import tr
 
 EVERYTHING = frozenset(("cuts", "sections", "groups", "measurements", "names"))
 _LENGTHS = ("time_span", "count")       # measurements that are only a stretch of time
@@ -101,7 +102,7 @@ def bar_seconds(scene):
 
 def bar_text(length):
     if length >= 60:
-        return f"{length // 60} min"
+        return tr("{value} min", value=length // 60)
     return f"{length:g} s"
 
 
