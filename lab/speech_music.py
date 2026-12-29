@@ -12,7 +12,6 @@ from dataclasses import dataclass
 import numpy as np
 
 from lab import coding
-from lab.model import Category
 from utils.language import tr
 
 STEP, LENGTH = 0.48, 0.96       # seconds from one score to the next, and that each one hears
@@ -20,6 +19,8 @@ METHOD = "yamnet/1"
 
 #: How high a score has to be; lower ones find more, also what isn't there
 SENSITIVITY = {"few": 0.5, "normal": 0.3, "many": 0.15}
+
+NOTE = tr("Found by YAMNet, a program that listens. Check what matters.")
 
 _GAP = 1.5                      # seconds: shorter pauses don't divide a section
 _SHORTEST = 1.0                 # seconds: shorter ones are most often mistakes
@@ -95,25 +96,10 @@ def put(history, source_id, scores, names=tuple(KINDS), sensitivity="normal"):
     made = {}
     with history.group(tr("Find speech and music")):
         for name in names:
-            track, word = _track_for(history, KINDS[name], TITLES[name], bool(found[name]))
+            kind = KINDS[name]
+            track, words = coding.found_track(
+                history, kind.tag, TITLES[name], NOTE, [(name, TITLES[name], kind.color)],
+                bool(found[name]))
             made[name] = 0 if track is None else coding.put_found(history, track, source_id, [
-                (start, end, word, sure) for start, end, sure in found[name]])
+                (start, end, words[name], sure) for start, end, sure in found[name]])
     return made
-
-
-def _track_for(history, kind, title, is_needed=True):
-    """The track of a kind and its word; both are made if *is_needed* and they aren't there."""
-    project = history.project
-    track = next((entry for entry in project.tracks.values() if kind.tag in entry.tags), None)
-    if track is not None and track.categories:
-        return track.id, track.categories[0]
-    if not is_needed:
-        return None, None
-    if track is None:
-        track = coding.add_track(history, title)
-        history.change(track.id, tags=(kind.tag,), note=tr(
-            "Found by YAMNet, a program that listens. Check what matters."))
-    word = Category(name=title, color=kind.color, key=coding.free_key(project, track.id))
-    history.add(word)
-    history.change(track.id, categories=(word.id,))
-    return track.id, word.id

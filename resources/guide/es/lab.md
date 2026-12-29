@@ -138,7 +138,7 @@ La sonoridad dice qué tan fuerte suena el archivo, no qué tan fuerte sonaba el
 dentro de una misma película. “Altura” sigue una sola voz; con varias a la vez salta de una a otra.
 “Qué significa”, en “Gráficos”, explica el resto.
 
-## Subtítulos, habla y música
+## Subtítulos, y lo que encuentra un programa
 
 También son extras. Cada uno llena una pista, y sus secciones se usan como las tuyas: en
 “Secciones”, “Imágenes” y “Películas”, en “Gráficos” y en “Tablas”.
@@ -149,18 +149,33 @@ fotograma. Si las palabras llegan demasiado pronto o demasiado tarde, ve al foto
 la primera y pulsa “El primero aquí”. Después las palabras aparecen en la imagen, y el filtro de la
 tabla “Observaciones” encuentra cada lugar donde se dice una palabra.
 
-**Habla y música.** “Habla y música…”, junto a “Analizar”, deja que un programa escuche y marque
-dónde habla alguien y dónde hay música. La primera vez se descarga de internet un archivo de 16 MB.
-Después todo ocurre en tu computador; tu película nunca sale de él.
+**Deja que un programa mire primero.** Haz clic en la flecha junto a “Analizar” y elige “Encontrar
+automáticamente…”. Marca lo que quieras que señale:
+
+- “Habla” y “Música”.
+- “Caras”: una, dos, o tres y más. No sabe quiénes son.
+- “Escala de plano”: una palabra para cada plano, “Primer plano”, “Plano medio” o “Plano general”.
+  Encuentra primero los cortes.
+- “Personas”, “Animales” y “Vehículos”.
+
+Las caras, la escala de plano y las personas funcionan de inmediato. Para lo demás se descarga un
+archivo de internet la primera vez: 16 MB para el sonido, 36 MB para animales y vehículos. Todo
+ocurre en tu computador; tu película nunca sale de él.
 
 El programa se equivoca, así que lo que encontró se ve más pálido hasta que lo compruebes:
 
-1. Activa el altavoz pequeño debajo de la imagen, haz clic en una sección pálida y pulsa la barra
-   espaciadora.
+1. Haz clic en una sección pálida y mírala. Para oírla, activa el altavoz pequeño debajo de la
+   imagen y pulsa la barra espaciadora.
 2. Pulsa “Está bien”, cámbiala, o pulsa “Eliminar”. La siguiente llega sola.
 
-Las tablas y los gráficos dicen cuántas secciones no ha comprobado nadie. A menudo se le escapan el
-canto y el habla bajo la música. Buscar de nuevo conserva todo lo que comprobaste o cambiaste.
+Las tablas y los gráficos dicen cuántas secciones no ha comprobado nadie. A menudo se escapan el
+canto, el habla bajo la música, las caras oscuras, las personas de espaldas y más de la mitad de
+los animales. “Cómo funciona” dice cuántas veces acertó en tres películas antiguas. Buscar de nuevo
+conserva todo lo que comprobaste o cambiaste.
+
+Dos cosas para probar: “Imágenes”, con un fotograma por cada sección de “Caras”, muestra todas las
+caras de una película de un vistazo. Un gráfico de las palabras de “Escala de plano” compara qué
+tan cerca de las personas se quedan dos películas.
 
 ## Secciones: planos y palabras como volúmenes pequeños
 

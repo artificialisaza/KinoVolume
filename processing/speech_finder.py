@@ -19,7 +19,6 @@ RATE = 16_000                               # what the model was trained with
 _STEP = round(speech_music.STEP * RATE)     # samples from one score to the next
 _HEARS = 15_600                             # samples that one score needs
 _AT_ONCE = 120                              # scores: about a minute
-_FETCHING = 0.3                             # of the bar, while the model is fetched
 
 
 def find(path, source, cache=None, progress=lambda done, total: None):
@@ -31,16 +30,11 @@ def find(path, source, cache=None, progress=lambda done, total: None):
     known = cache.load(source) if cache is not None else None
     if known is not None:
         return known
-    before = 0.0
-    if not models.is_here(models.YAMNET):
-        before = _FETCHING
-        models.fetch(models.YAMNET,
-                     lambda done, total: progress(round(1000 * before * done / total), 1000))
+    progress = models.ready(models.YAMNET, progress)
     seconds = max(1.0, source.frame_count / float(source.fps))
 
     def heard(samples):
-        share = min(1.0, samples / RATE / seconds)
-        progress(round(1000 * (before + (1 - before) * share)), 1000)
+        progress(round(1000 * min(1.0, samples / RATE / seconds)), 1000)
 
     scores = listen(_mono(path), _model(), heard)
     if scores is None:
@@ -91,9 +85,7 @@ def _mono(path):
 
 
 def _model():
-    import onnxruntime
-    session = onnxruntime.InferenceSession(models.path_of(models.YAMNET),
-                                           providers=["CPUExecutionProvider"])
+    session = models.network(models.YAMNET)
     name = session.get_inputs()[0].name
     return lambda samples: session.run(None, {name: samples.astype(np.float32)})[0]
 
@@ -101,9 +93,10 @@ def _model():
 class ScoreCache(FeatureCache):
     """Files with these scores, beside those with the features and found the same way."""
 
-    @staticmethod
-    def file_name(source):
-        return f"{source.fingerprint[:16]}-{speech_music.METHOD.replace('/', '-')}.npz"
+    method = speech_music.METHOD
+
+    def file_name(self, source):
+        return f"{source.fingerprint[:16]}-{self.method.replace('/', '-')}.npz"
 
     def load(self, source):
         for folder in self.folders:

@@ -1,8 +1,8 @@
 """Models that find things in sound and pictures: where they come from, and fetching them.
 
-They aren't part of the app.  One is fetched when somebody asks for what it does, once, and
-then stays in the cache folder; nothing of the film is sent anywhere.  Each is pinned to one
-version, and what arrives must have its exact contents.
+Small ones come with the app, in ``resources/models``.  A larger one is fetched when somebody
+asks for what it does, once, and then stays in the cache folder; nothing of the film is sent
+anywhere.  Each is pinned to one version, and what arrives must have its exact contents.
 """
 
 import hashlib
@@ -15,11 +15,13 @@ from dataclasses import dataclass
 from config import DETECTION_MODEL_CACHE_DIR
 from lab import LabError
 from utils.language import tr
+from utils.paths import resource_path
 
 logger = logging.getLogger(__name__)
 
 _QUIET_FOR = 30_000             # ms without a byte before it gives up
 _BEAT = 200                     # ms
+_FAST = ("CoreMLExecutionProvider", "CUDAExecutionProvider", "DmlExecutionProvider")
 
 
 @dataclass(frozen=True)
@@ -58,8 +60,30 @@ YAMNET = Model(
     "https://huggingface.co/audiomagic/yamnet-onnx",
     "d3835ffbbd4a1bb3e777f0ca217b5007907f5171dd5d17c4236b95b2af8f908e", 16_093_355, "Apache 2.0")
 
+_ZOO = "https://github.com/opencv/opencv_zoo"
+
+YUNET = Model(
+    "YuNet", "yunet_2023mar.onnx",
+    f"{_ZOO}/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+    f"{_ZOO}/tree/main/models/face_detection_yunet",
+    "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4", 232_589, "MIT")
+NANODET = Model(
+    "NanoDet", "nanodet_2022nov.onnx",
+    f"{_ZOO}/raw/main/models/object_detection_nanodet/object_detection_nanodet_2022nov.onnx",
+    f"{_ZOO}/tree/main/models/object_detection_nanodet",
+    "4b82da9944b88577175ee23a459dce2e26e6e4be573def65b1055dc2d9720186", 3_800_954, "Apache 2.0")
+YOLOX = Model(
+    "YOLOX-S", "yolox_s_2022nov.onnx",
+    f"{_ZOO}/raw/main/models/object_detection_yolox/object_detection_yolox_2022nov.onnx",
+    f"{_ZOO}/tree/main/models/object_detection_yolox",
+    "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063", 35_858_002, "Apache 2.0")
+
 
 def path_of(model):
+    """Where a model is, or where it would be put."""
+    inside = resource_path("models", model.file)
+    if os.path.isfile(inside):
+        return inside
     return os.path.join(os.path.expanduser(DETECTION_MODEL_CACHE_DIR), model.file)
 
 
@@ -94,6 +118,29 @@ def fetch(model, progress=lambda done, total: None):
         if os.path.exists(partial):
             os.unlink(partial)
     return path
+
+
+def ready(model, progress, share=0.3):
+    """Fetch a model that isn't here yet; gives the *progress* for the work that follows.
+
+    *share* is the part of the bar that the fetching takes.
+    """
+    if is_here(model):
+        return progress
+    fetch(model, lambda done, total: progress(round(1000 * share * done / total), 1000))
+    return lambda done, total: progress(
+        round(1000 * (share + (1 - share) * done / total)), 1000)
+
+
+def network(model, fast=False):
+    """What runs a model.  *fast*: on the graphics or neural part of the computer, if it can."""
+    import onnxruntime
+    quiet = onnxruntime.SessionOptions()
+    quiet.log_severity_level = 3            # else some write pages about how they were made
+    here = onnxruntime.get_available_providers()
+    providers = [name for name in _FAST if name in here] if fast else []
+    return onnxruntime.InferenceSession(path_of(model), quiet,
+                                        providers=[*providers, "CPUExecutionProvider"])
 
 
 def download(url):

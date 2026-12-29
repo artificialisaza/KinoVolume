@@ -241,7 +241,7 @@ class LabWorkspace(QWidget):
         self._analyse_menu.addAction(tr("Only the stretch that is shown"),
                                      lambda: self.analyse(stretch=self.session.window))
         self._analyse_menu.addAction(tr("Loudness and pitch"), self.listen)
-        self._analyse_menu.addAction(tr("Speech and music…"), self.ask_find)
+        self._analyse_menu.addAction(tr("Find automatically…"), self.ask_find)
         self._analyse_menu.addSeparator()
         for title, sensitivity in _SENSITIVITY:
             self._analyse_menu.addAction(

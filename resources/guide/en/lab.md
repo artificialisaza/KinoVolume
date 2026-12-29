@@ -131,7 +131,7 @@ Loudness says how loud the file is, not how loud the cinema was, so compare it i
 “Pitch” follows one voice; with several at once it jumps. “What it means” in “Charts” has the
 rest.
 
-## Subtitles, speech and music
+## Subtitles, and what a program finds
 
 These are extras too. Each fills a track, and you can use its sections like your own: on
 “Sections”, “Pictures” and “Films”, in “Charts” and in “Tables”.
@@ -142,17 +142,31 @@ too late, go to the frame where the first one is said and press “First one her
 words are in the picture, and the filter of the table “Observations” finds every place where a
 word is said.
 
-**Speech and music.** “Speech and music…”, beside “Analyse”, lets a program listen and mark where
-somebody speaks and where there is music. The first time, a file of 16 MB is fetched from the
-internet. After that everything happens on your computer; your film never leaves it.
+**Let a program look first.** Click the arrow beside “Analyse” and choose “Find automatically…”.
+Tick what you want to have marked:
+
+- “Speech” and “Music”.
+- “Faces”: one, two, or three and more. It doesn't know who they are.
+- “Shot scale”: one word for each shot, “Close-up”, “Medium” or “Long”. Find the cuts first.
+- “People”, “Animals” and “Vehicles”.
+
+Faces, shot scale and people work right away. For the others a file is fetched from the internet
+the first time: 16 MB for sound, 36 MB for animals and vehicles. Everything happens on your
+computer; your film never leaves it.
 
 The program makes mistakes, so what it found looks paler until you checked it:
 
-1. Turn on the small loudspeaker below the picture, click a pale section and press Space.
+1. Click a pale section and look at it. To hear it, turn on the small loudspeaker below the
+   picture and press Space.
 2. Press “It's right”, change it, or press “Delete”. The next one comes by itself.
 
-Tables and charts say how many sections nobody has checked. It often misses singing, and speech
-under music. Looking again keeps everything that you checked or changed.
+Tables and charts say how many sections nobody has checked. Often missed: singing, speech under
+music, dark faces, people seen from behind, and more than half of the animals. “How it works” says
+how often it was right in three old films. Looking again keeps everything that you checked or
+changed.
+
+Two things to try: “Pictures”, with one still for each section of “Faces”, shows all faces of a
+film at a glance. A chart of the words of “Shot scale” compares how near two films stay to people.
 
 ## Sections: shots and words as small volumes
 

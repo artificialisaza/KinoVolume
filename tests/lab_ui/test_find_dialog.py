@@ -1,12 +1,15 @@
-"""Asking a program for speech and music, and checking what it found."""
+"""Asking a program for speech, faces and the like, and checking what it found."""
+
+from dataclasses import replace
 
 import numpy as np
 import pytest
 from PySide6.QtWidgets import QPushButton
 
-from lab import speech_music
+from lab import on_screen, speech_music
+from processing import models
 from processing.sound_reader import NoSound
-from tests.lab_ui.conftest import settle
+from tests.lab_ui.conftest import settle, with_shots
 from tests.lab_ui.test_workspace import lab, make  # noqa: F401
 from ui.lab import find_dialog
 
@@ -25,11 +28,25 @@ def asked(lab, monkeypatch):  # noqa: F811
                           np.float32)
         scores[0:3, 0] = scores[7:10, 0] = 0.4
         return scores
-    finder = find_dialog.FINDERS[0]
-    monkeypatch.setattr(find_dialog, "FINDERS", (find_dialog.Finder(
-        finder.name, finder.title, finder.kinds, finder.about, finder.model, look,
-        lambda path: None, finder.put),))
-    return lab
+
+    def see(path, source, cache, progress):
+        """A large face from the first picture to the last."""
+        lab.seen.append(source.id)
+        return np.array([on_screen.row(frame, [(0.9, 0.5)], [])
+                         for frame in range(2, source.frame_count, 5)])
+    lab.seen = []
+    sound, people, things = find_dialog.FINDERS
+    monkeypatch.setattr(find_dialog, "FINDERS", (
+        replace(sound, look=look, cache=lambda path: None),
+        replace(people, look=see, cache=lambda path: None), things))
+    yield lab
+    if lab.dialog is not None:
+        lab.dialog.reject()     # an open question holds back what later tests wait for
+
+
+def tick(dialog, *names):
+    for name, box in dialog.boxes.items():
+        box.setChecked(name in names)
 
 
 def button(lab, text):  # noqa: F811
@@ -39,13 +56,12 @@ def button(lab, text):  # noqa: F811
 
 def test_the_menu_asks_first(asked):
     names = [action.text() for action in asked._analyse_menu.actions()]
-    assert "Speech and music…" in names
+    assert "Find automatically…" in names
     asked.ask_find()
     assert asked.dialog.find.isEnabled() and not asked.asked
     words = asked.dialog.words.text()
     assert "huggingface.co (16.1 MB)" in words and "Nothing of the film leaves" in words
-    for box in asked.dialog.boxes.values():
-        box.setChecked(False)
+    tick(asked.dialog)
     assert not asked.dialog.find.isEnabled()
     asked.dialog.reject()
     assert asked.dialog is None and not asked.asked
@@ -114,3 +130,75 @@ def test_a_page_explains_it(asked):
     next(entry for entry in asked.dialog.findChildren(QPushButton)
          if entry.text() == "How it works").click()
     assert asked._methods.isVisible() and "YAMNet" in asked._methods.words.toPlainText()
+
+
+def test_what_is_fetched_depends_on_what_is_ticked(asked):
+    asked.ask_find()
+    dialog = asked.dialog
+    tick(dialog, "faces", "people")
+    assert models.is_here(models.YUNET)
+    assert dialog.words.text() == "Everything happens on this computer."
+    tick(dialog, "faces", "animals")
+    assert "needs YOLOX-S, fetched from github.com (35.9 MB)" in dialog.words.text()
+    tick(dialog, "speech", "vehicles")
+    assert "YAMNet and YOLOX-S" in dialog.words.text() and "(52.0 MB)" in dialog.words.text()
+
+
+def test_the_scale_needs_shots(asked, film_files):
+    session = asked.session
+    first = session.source_id
+    second = session.add_film(film_files[1])
+    session.show_film(first)
+    with_shots(session)
+    asked.ask_find()
+    dialog = asked.dialog
+    tick(dialog, "faces")
+    dialog.films.setCurrentIndex(dialog.films.findData("all"))
+    assert "find the cuts first" not in dialog.words.text()
+    tick(dialog, "scale")
+    assert "find the cuts first" in dialog.words.text()         # the second film has none
+    dialog.films.setCurrentIndex(dialog.films.findData("this"))
+    assert "find the cuts first" not in dialog.words.text()
+    dialog.accept()
+    settle(session)
+    assert asked.seen == [first] and second not in asked.seen
+    project = session.project
+    shots = [(shot.start, shot.end) for shot in project.in_source("shots", first)]
+    found = project.in_source("annotations", first)
+    assert [(item.start, item.end) for item in found] == shots
+    assert {project.categories[item.category].name for item in found} == {"Close-up"}
+    assert {project.tracks[item.track].name for item in found} == {"Shot scale"}
+
+
+def test_sound_and_pictures_together(asked):
+    session, said = asked.session, []
+    session.message.connect(said.append)
+    asked.ask_find()
+    tick(asked.dialog, "speech", "faces", "people")
+    asked.dialog.accept()
+    settle(session)
+    assert "Found in first.mp4: Speech 2" in said
+    assert "Found in first.mp4: Faces 1, People 1" in said
+    assert {track.name for track in session.project.tracks.values()} == {
+        "Speech", "Faces", "People"}
+    session.undo()                                              # each search is one step
+    assert {track.name for track in session.project.tracks.values()} == {"Speech"}
+
+
+@pytest.mark.parametrize("name, words", [("scale", "YuNet"), ("vehicles", "YOLOX-S")])
+def test_each_search_has_its_page(asked, name, words):
+    asked.ask_find()
+    tick(asked.dialog, name)
+    next(entry for entry in asked.dialog.findChildren(QPushButton)
+         if entry.text() == "How it works").click()
+    assert words in asked._methods.words.toPlainText()
+
+
+def test_no_words_are_cut_off(asked):
+    asked.ask_find()
+    dialog = asked.dialog
+    tick(dialog, "faces")
+    low = dialog.height()
+    tick(dialog, *dialog.boxes)                                 # now it has two more paragraphs
+    assert dialog.height() >= dialog.layout().totalHeightForWidth(dialog.width())
+    assert dialog.height() > low

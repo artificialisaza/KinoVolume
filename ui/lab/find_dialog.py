@@ -4,11 +4,12 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLabel, QPushButton,
-    QVBoxLayout)
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QLabel,
+    QPushButton, QVBoxLayout)
 
-from lab import speech_music
+from lab import on_screen, speech_music
 from processing import models
+from processing.picture_finder import PeopleCache, ThingsCache, find_people, find_things
 from processing.speech_finder import ScoreCache
 from processing.speech_finder import find as find_in_sound
 from ui.lab.side_panel import heading
@@ -16,6 +17,7 @@ from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
 _LAST = "lab_find"
+_COLUMNS, _COLUMN_WIDTH = 3, 138        # of boxes to tick
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,14 @@ FINDERS = (
     Finder("sound", tr("In the sound"), speech_music.TITLES,
            tr("Singing, and speech under music, are often missed."),
            models.YAMNET, find_in_sound, ScoreCache, speech_music.put),
+    Finder("people", tr("In the picture"),
+           {name: kind.title for name, kind in on_screen.PEOPLE.items()},
+           tr("Dark faces, faces in profile, backs and people far away are often missed."),
+           models.YUNET, find_people, PeopleCache, on_screen.put),
+    Finder("things", "",
+           {name: kind.title for name, kind in on_screen.THINGS.items()},
+           tr("Less than half of the animals and about half of the vehicles are found."),
+           models.YOLOX, find_things, ThingsCache, on_screen.put_things),
 )
 
 _SENSITIVITY = (("few", tr("Only what is clear")), ("normal", tr("Normal", sense="search")),
@@ -63,13 +73,20 @@ class FindDialog(QDialog):
         last = last if isinstance(last, dict) else {}
         self.boxes = {}
         for finder in FINDERS:
-            column.addWidget(heading(finder.title))
-            for name, title in finder.kinds.items():
+            if finder.title:
+                column.addWidget(heading(finder.title))
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(0)
+            for index, (name, title) in enumerate(finder.kinds.items()):
                 box = QCheckBox(title)
                 box.setChecked(name in last.get("kinds", ("speech", "music")))
                 box.toggled.connect(self.renew)
                 self.boxes[name] = box
-                column.addWidget(box)
+                grid.addWidget(box, index // _COLUMNS, index % _COLUMNS)
+            for place in range(_COLUMNS):
+                grid.setColumnMinimumWidth(place, _COLUMN_WIDTH)
+                grid.setColumnStretch(place, 1)
+            column.addLayout(grid)
             about = QLabel(finder.about)
             about.setWordWrap(True)
             about.setEnabled(False)
@@ -90,6 +107,7 @@ class FindDialog(QDialog):
         for title, field in ((tr("Film"), self.films), (tr("Find"), self.sensitivity)):
             field.setAccessibleName(title)
             form.addRow(tr("{title}:", title=title), field)
+        self.films.currentIndexChanged.connect(self.renew)
         column.addLayout(form)
 
         self.words = QLabel()
@@ -123,12 +141,34 @@ class FindDialog(QDialog):
         self.find.setEnabled(bool(wanted))
         missing = [finder.model for finder, _ in wanted if not models.is_here(finder.model)]
         text = tr("Everything happens on this computer.") if not missing else tr(
-            "The first time, {models} is fetched from {host} ({size} MB). After that no internet "
-            "is needed. Nothing of the film leaves this computer.",
+            "The first time it needs {models}, fetched from {host} ({size} MB). After that no "
+            "internet is needed. Nothing of the film leaves this computer.",
             models=tr(" and ").join(model.name for model in missing),
             host=tr(" and ").join(dict.fromkeys(model.host for model in missing)),
             size=round(sum(model.megabytes for model in missing), 1))
+        kinds = [name for _, names in wanted for name in names]
+        if "scale" in kinds and not all(on_screen.has_shots(self.session.project, film)
+                                        for film in self._chosen()):
+            text = tr("The shot scale is said for each shot: find the cuts first, with “Analyse”. "
+                      "Films without shots get none.") + "\n\n" + text
         self.words.setText(text)
+        self._grow()
+
+    def _grow(self):
+        """A window doesn't get higher by itself when a text in it gets longer."""
+        self.ensurePolished()
+        needed = self.layout().totalHeightForWidth(self.width())
+        if needed > self.height():
+            self.resize(self.width(), needed)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._grow()
+
+    def _chosen(self):
+        session = self.session
+        return [session.source_id] if self.films.currentData() == "this" else [
+            source_id for source_id in session.project.sources if session.file_of(source_id)]
 
     def accept(self):
         wanted = self._wanted()
@@ -138,10 +178,7 @@ class FindDialog(QDialog):
         sensitivity = self.sensitivity.currentData()
         save_setting(_LAST, {"kinds": [name for _, names in wanted for name in names],
                              "sensitivity": sensitivity})
-        session = self.session
-        films = [session.source_id] if self.films.currentData() == "this" else [
-            source_id for source_id in session.project.sources if session.file_of(source_id)]
-        for source_id in films:
+        for source_id in self._chosen():
             for finder, names in wanted:
-                session.find_things(source_id, finder, names, sensitivity)
+                self.session.find_things(source_id, finder, names, sensitivity)
         super().accept()

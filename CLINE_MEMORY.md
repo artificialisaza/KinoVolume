@@ -95,7 +95,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `lab/features.py`, `processing/analysis_job.py` | numbers for every frame, kept on disk; the pass over the film |
 | `lab/subtitles.py`, `ui/lab/subtitle_dialog.py` | reads `.srt` and `.vtt`; the window that moves them until they fit |
 | `processing/speech_finder.py`, `lab/speech_music.py`, `ui/lab/find_dialog.py` | scores of the sound; sections made of them; the window that asks (`FINDERS`) |
-| `processing/models.py` | AI models: where from, checksum, download that can be cancelled |
+| `processing/picture_finder.py`, `lab/on_screen.py` | faces, people, animals and vehicles in two pictures of each second; sections and shot scale made of them |
+| `processing/models.py` | AI models: where from, checksum, download that can be cancelled; small ones are in `resources/models` |
 | `ui/widgets/film_sound.py` | the film's sound while it plays, for both playbacks; off until asked |
 | `utils/fonts.py` | matplotlib's list of fonts: kept between starts, made on a thread |
 | `lab/shots.py`, `lab/shot_lists.py`, `lab/stats.py` | finding and correcting cuts; importing lists; ASL and the like |

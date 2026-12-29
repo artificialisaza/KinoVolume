@@ -28,6 +28,12 @@ _MCLEOD = ("McLeod, P. and Wyvill, G. (2005). A smarter way to find pitch. Proc.
            "Computer Music Conference, 138–141. https://hdl.handle.net/2027/spo.bbp2372.2005.107")
 _YAMNET = ("Plakal, M. and Ellis, D. (2020). YAMNet [neural network, Apache 2.0]. "
            "https://github.com/tensorflow/models/tree/master/research/audioset/yamnet")
+_YUNET = ("Wu, W., Peng, H. and Yu, S. (2023). YuNet: A tiny millisecond-level face detector. "
+          "Machine Intelligence Research 20, 656–665. https://doi.org/10.1007/s11633-023-1423-y. "
+          "RangiLyu (2021). NanoDet-Plus [neural network, Apache 2.0]. "
+          "https://github.com/RangiLyu/nanodet")
+_YOLOX = ("Ge, Z., Liu, S., Wang, F., Li, Z. and Sun, J. (2021). YOLOX: Exceeding YOLO series in "
+          "2021. https://arxiv.org/abs/2107.08430")
 _SMALL = (tr("Pictures are first made 320 pixels wide, so that films of different sizes can be "
              "compared. "))
 _EDIT = tr("Transfers, restorations and tinting change it: compare films from similar sources.")
@@ -278,6 +284,53 @@ SECTIONS = {
                "misses singing and speech under music, and takes some effects and noise for "
                "either. Its scores aren't chances. Check the sections before you count them."),
             _YAMNET),
+        "people_found": Page(
+            tr("Faces, shot scale and people"),
+            tr("Where faces and people are in the picture, how many faces there are, and whether a "
+               "shot shows people from near or far. The program doesn't know who they are: it "
+               "compares no faces and keeps none. These sections are marked as found automatically "
+               "until you say that they are right or change them."),
+            tr("Two neural networks look at two pictures of each second: YuNet finds faces and "
+               "NanoDet people. A face counts from a score of 0.7 (0.8 for “Only what is clear”, "
+               "0.55 for “Also what is doubtful”), a person from 0.4 (0.5, 0.3); it stays until "
+               "the score is below three quarters of that. Gaps of one or two pictures inside a "
+               "shot are passed over, and what is in a single picture is left out, unless the shot "
+               "has no other. Whoever has a face counts as a person. The shot scale is one word "
+               "for each shot, from the largest face: “Close-up” if it is at least 30 % as high as "
+               "the picture, “Medium” from 10 %, else “Long”. Without a face, a person at least "
+               "45 % as wide as the picture is high is “Medium”, else “Long”. The middle value of "
+               "all pictures of the shot counts. Shots without people get none."),
+            tr("It is a help to begin with, not a measurement. 120 pictures of films of 1929, 1956 "
+               "and 1968 were looked at one by one to check it. People were found in 71 of the 75 "
+               "that had some, and in 7 of the 35 that had none. The number of faces was right in "
+               "59 of 75, and mostly too small in the others; the shot scale in 59 of 72. It "
+               "misses dark faces, profiles, backs, people far away, and close-ups of eyes or "
+               "hands. A camera that moves in or out changes the scale inside a shot, but the shot "
+               "has one word. The three words are coarser than those of film studies. Networks like "
+               "these learned from photographs of our time and don't find all people equally well. "
+               "Check the sections before you count them."),
+            _YUNET),
+        "things_found": Page(
+            tr("Animals and vehicles"),
+            tr("Where there is an animal, or a vehicle: bicycle, car, motorcycle, aeroplane, bus, "
+               "train, lorry or boat. These sections are marked as found automatically until you "
+               "say that they are right or change them."),
+            tr("YOLOX-S, a neural network that learned 80 kinds of things from photographs, looks "
+               "at two pictures of each second. A vehicle counts from a score of 0.5 (0.65 for "
+               "“Only what is clear”, 0.35 for “Also what is doubtful”), an animal from 0.75 "
+               "(0.85, 0.6); it stays until the score is below three quarters of that. Gaps of one "
+               "or two pictures inside a shot are passed over, and what is in a single picture is "
+               "left out, unless the shot has no other. Animals are birds, cats, dogs, horses, "
+               "sheep, cows, elephants, bears, zebras and giraffes."),
+            tr("It is a help to begin with, not a measurement: it says where to look. In films of "
+               "1929, 1956 and 1968 about 46 of the 58 sections with vehicles were right, but a "
+               "vehicle was found in only 12 of 21 pictures that had one. Trams, carriages and "
+               "other old vehicles, parts of a car, and what is small or blurred are often missed; "
+               "machines are taken for vehicles. Of 5 sections with animals in the same films 2 "
+               "were right. In a film about cats, of 1947, it found one in 87 of 212 shots: whole "
+               "animals mostly, seldom close-ups or kittens in a heap. Check the sections before "
+               "you count them."),
+            _YOLOX),
     },
     "Pictures of a section": {
         "stills": Page(

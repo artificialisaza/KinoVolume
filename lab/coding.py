@@ -138,6 +138,36 @@ def make_room(history, track_id, source_id, start, end, but=None):
             history.delete(item.id)
 
 
+def found_track(history, tag, name, note, words, is_needed=True):
+    """The track of what a program finds: ``(track id, {name inside: word id})``.
+
+    It is recognised by *tag* and its words by theirs, so people can call them what they like.
+    *words* are ``[(name inside, name, colour)]``.  What isn't there is made if *is_needed*;
+    otherwise the answer can be ``(None, {})``.
+    """
+    project = history.project
+    track = next((entry for entry in project.tracks.values() if tag in entry.tags), None)
+    if not is_needed:
+        return track.id if track else None, {}
+    if track is None:
+        track = add_track(history, name)
+        history.change(track.id, tags=(tag,), note=note)
+    ids = {}
+    for inside, word, color in words:
+        own = f"{tag}/{inside}"
+        same = next((entry for entry in project.tracks[track.id].categories
+                     if own in project.categories[entry].tags), None)
+        if same is None:
+            category = Category(name=word, color=color, key=free_key(project, track.id),
+                                tags=(own,))
+            history.add(category)
+            history.change(track.id, categories=(*project.tracks[track.id].categories,
+                                                 category.id))
+            same = category.id
+        ids[inside] = same
+    return track.id, ids
+
+
 def put_found(history, track_id, source_id, found):
     """Sections that a program found: ``(start, end, word id, how sure)``, in order.
 

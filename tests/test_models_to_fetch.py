@@ -15,6 +15,7 @@ from export.export_result import Cancelled
 from lab import LabError
 from processing import models, object_detector
 from tests.conftest import wait
+from utils.paths import resource_path
 
 CONTENT = bytes(range(256)) * 2000
 
@@ -101,9 +102,19 @@ def test_cancelling_leaves_nothing(folder, monkeypatch):
 
 
 def test_every_model_is_pinned():
-    for entry in (models.YAMNET, models.U2NETP, models.U2NET):
+    for entry in (models.YAMNET, models.U2NETP, models.U2NET, models.YOLOX):
         assert len(entry.sha256) == 64 and entry.size > 1e6
         assert entry.url.startswith("https://") and entry.host in ("huggingface.co", "github.com")
+
+
+@pytest.mark.parametrize("entry", [models.YUNET, models.NANODET], ids=lambda entry: entry.name)
+def test_small_models_come_with_the_app(folder, entry):
+    assert models.is_here(entry) and str(folder) not in models.path_of(entry)
+    with open(models.path_of(entry), "rb") as file:
+        content = file.read()
+    assert (len(content), hashlib.sha256(content).hexdigest()) == (entry.size, entry.sha256)
+    with open(resource_path("models", "LICENCES.txt"), encoding="utf-8") as file:
+        assert entry.file in file.read()
 
 
 def test_the_models_for_cut_outs_come_the_same_way(folder, monkeypatch):

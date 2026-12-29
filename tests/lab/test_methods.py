@@ -17,7 +17,7 @@ STATISTICS = {"count": "shots", "total": "duration_s"}
                                   "variation", "trend", "moving_average", "rank_correlation",
                                   *(kind for kind in KINDS if kind not in STILLS), "stills",
                                   "hue", "coverage", "overlap", "matrix", "difference", "shots",
-                                  "sound_found"])
+                                  "sound_found", "people_found", "things_found"])
 def test_there_is_a_page(name):
     page = methods.page(name)
     assert page is not None

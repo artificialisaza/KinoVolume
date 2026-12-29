@@ -31,10 +31,7 @@ _MODELS = {"u2netp": U2NETP, "u2net": U2NET}
 
 def _model_path(model_name: str) -> Path:
     """Return the expected local path for a model."""
-    model = _MODELS[model_name]
-    # Also check resources/models/ inside the package (for bundled builds)
-    pkg_path = Path(__file__).resolve().parent.parent / "resources" / "models" / model.file
-    return pkg_path if pkg_path.exists() else Path(path_of(model))
+    return Path(path_of(_MODELS[model_name]))
 
 
 def is_model_available(model_name: str = "u2netp") -> bool:

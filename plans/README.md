@@ -51,6 +51,7 @@ handed to an agent that has never seen this project.
 | [034](034-shape-of-time.md) | Time along an arc, a twist, a staircase, a snail, a wave or a drawn line | P2 | L | MED | 027, 028 | DONE |
 | [035](035-sound.md) | An extra: loudness, pitch and tones in the Lab and beside the volume | P2 | L | LOW | 022, 034 | DONE |
 | [036](036-found-automatically.md) | Extras: subtitles as a track, speech and music found by a program, hearing the film while it plays | P2 | M | MED | 023, 035 | DONE |
+| [037](037-people-and-things.md) | Extras: faces, shot scale, people, animals and vehicles found by a program | P3 | M | LOW | 036 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
