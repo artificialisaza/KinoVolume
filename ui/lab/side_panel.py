@@ -227,13 +227,14 @@ class TrackList(QWidget):
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels(["Track, word", "Key", "Used"])
         self.tree.setAccessibleName("Tracks and words")
+        self.tree.setIndentation(12)
         self.tree.setStyleSheet(style.TICKS)
         self.tree.setEditTriggers(QAbstractItemView.EditKeyPressed |
                                   QAbstractItemView.SelectedClicked)
         header = self.tree.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.Stretch)
-        for column, width in ((1, 34), (2, 44)):
+        for column, width in ((1, 32), (2, 40)):
             header.setSectionResizeMode(column, QHeaderView.Fixed)
             header.resizeSection(column, width)
         self.tree.itemChanged.connect(self._on_edit)

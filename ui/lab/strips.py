@@ -22,10 +22,13 @@ from ui.lab.side_panel import swatch
 
 _NAMES = 150                    # pixels for the titles
 _EDGE = 12
-_GREY = 16                      # height of the brightness
-_LANE = 13                      # height of a line of sections
+_GREY = 16                      # height of the brightness, and how much it may grow
+_GREY_MORE = 16
+_LANE = 13                      # height of a line of sections, and how much it may grow
+_LANE_MORE = 9
 _BETWEEN = 14
-_FOR_BANDS = 34                 # the same with bands from film to film
+_FOR_BANDS = 34                 # the same with bands from film to film, which may grow
+_BANDS_MORE = 120
 _MOST_BANDS = 400
 _NO_BANDS = "none"
 _DRAG = 4
@@ -58,6 +61,7 @@ class StripsCanvas(WordTarget, QWidget):
         self.lined_up = False           # films begin with the topic, not with themselves
         self._from = None               # frame where a drag along a film began
         self._lanes = {}
+        self._grey_high, self._lane, self._more = _GREY, _LANE, 0.0     # see _fill_height
         self._strips = {}               # source id -> its grey picture
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMouseTracking(True)
@@ -108,14 +112,28 @@ class StripsCanvas(WordTarget, QWidget):
             self.look_at("")
         if self.at is not None and self.at not in self._order():
             self.at = None
-        self.setMinimumHeight(int(sum(self._height(entry) for entry in self._lanes)) + 26)
+        self._fill_height()
         self.update()
         self.renewed.emit()
 
     def _between(self):
         connected = self.how != _NO_BANDS and any(
             len(topic.sources()) > 1 for topic in self.topics)
-        return _FOR_BANDS if connected else _BETWEEN
+        return _FOR_BANDS + self._more if connected else _BETWEEN
+
+    def _fill_height(self):
+        """Few films use the whole page: first the lines grow, then the room for the bands."""
+        self._grey_high, self._lane, self._more = _GREY, _LANE, 0.0
+        least = int(sum(self._height(entry) for entry in self._lanes)) + 26
+        self.setMinimumHeight(least)
+        films, spare = len(self._lanes), self.height() - least
+        if not films or spare <= 0:
+            return
+        lines = sum(max(1, len(lanes)) for lanes in self._lanes.values())
+        self._lane += min(_LANE_MORE, int(spare * 0.5 / lines))
+        self._grey_high += min(_GREY_MORE, int(spare * 0.2 / films))
+        spare = self.height() - 26 - sum(self._height(entry) for entry in self._lanes)
+        self._more = float(min(_BANDS_MORE, max(0, int(spare / films))))
 
     def _order(self):
         """Every section once, film by film and by time."""
@@ -124,7 +142,7 @@ class StripsCanvas(WordTarget, QWidget):
             key=lambda entry: entry.span)]
 
     def _height(self, source_id):
-        return _GREY + _LANE * max(1, len(self._lanes[source_id])) + self._between()
+        return self._grey_high + self._lane * max(1, len(self._lanes[source_id])) + self._between()
 
     # -- from frames to the screen ------------------------------------------------------
 
@@ -216,6 +234,7 @@ class StripsCanvas(WordTarget, QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._fill_height()
         self._settle()
 
     def _rows(self):
@@ -230,9 +249,10 @@ class StripsCanvas(WordTarget, QWidget):
             scale, begin = self._scale(source), self._origin(source)
             for lane, (group, sections) in enumerate(self._lanes[source.id]):
                 for section in sections:
-                    yield QRectF(begin + section.start * scale, y + _GREY + 1 + lane * _LANE,
+                    yield QRectF(begin + section.start * scale,
+                                 y + self._grey_high + 1 + lane * self._lane,
                                  max(2.0, (section.end - section.start) * scale),
-                                 _LANE - 2), group, section
+                                 self._lane - 2), group, section
 
     def place_of(self, section):
         """The middle of a section on the screen."""
@@ -368,7 +388,7 @@ class StripsCanvas(WordTarget, QWidget):
                 color = style.color_of(topic.color)
                 aside = bool(self.focus) and topic.id != self.focus
                 painter.fillRect(area, style.color_of(topic.color, 60 if aside else 255))
-                painter.setFont(style.small(10, True))
+                painter.setFont(style.small(10 if self._lane < 18 else 12, True))
                 wide = painter.fontMetrics().horizontalAdvance(topic.code)
                 if area.width() > 14 and not aside:
                     painter.setPen(style.text_on(color))
@@ -419,7 +439,7 @@ class StripsCanvas(WordTarget, QWidget):
         source, y = next(row for row in self._rows() if row[0].id == source_id)
         scale = self._scale(source)
         box = QRectF(self._origin(source) + start * scale, y, max(2.0, (end - start) * scale),
-                     _GREY + _LANE - 1)
+                     self._grey_high + self._lane - 1)
         word = self.session.project.categories[word_id]
         painter.fillRect(box, style.color_of(word.color, 150))
         painter.setPen(QPen(style.TEXT, 1, Qt.DashLine))
@@ -428,18 +448,18 @@ class StripsCanvas(WordTarget, QWidget):
     def _draw_film(self, painter, source, y):
         active = source.id == self.session.source_id
         scale, begin = self._scale(source), self._origin(source)
-        whole = QRectF(begin, y, source.frame_count * scale, _GREY)
-        strip = whole.intersected(QRectF(_NAMES, y, self.width() - _NAMES, _GREY))
+        whole = QRectF(begin, y, source.frame_count * scale, self._grey_high)
+        strip = whole.intersected(QRectF(_NAMES, y, self.width() - _NAMES, self._grey_high))
         painter.setFont(style.small(12, active))
         painter.setPen(style.TEXT if active else style.DIM)
         title = painter.fontMetrics().elidedText(source.title, Qt.ElideRight, _NAMES - 18)
-        painter.drawText(QRectF(10, y, _NAMES - 16, _GREY), Qt.AlignVCenter, title)
+        painter.drawText(QRectF(10, y, _NAMES - 16, self._grey_high), Qt.AlignVCenter, title)
         painter.setFont(style.small(10))
         painter.setPen(style.DIM)
-        painter.drawText(QRectF(10, y + _GREY - 1, _NAMES - 16, 14), Qt.AlignVCenter,
+        painter.drawText(QRectF(10, y + self._grey_high - 1, _NAMES - 16, 14), Qt.AlignVCenter,
                          clock(source.frame_count, source.fps))
         if active:
-            painter.fillRect(QRectF(3, y, 3, _GREY + 12), style.ACCENT)
+            painter.fillRect(QRectF(3, y, 3, self._grey_high + 12), style.ACCENT)
         painter.setClipRect(QRectF(_NAMES - 1, 0, self.width() - _NAMES + 1, self.height()),
                             Qt.IntersectClip)
         painter.fillRect(strip, style.PANEL)
@@ -453,8 +473,9 @@ class StripsCanvas(WordTarget, QWidget):
                 if shot.start]
         if 0 < len(cuts) < min(_MOST_CUTS, whole.width() / 3):
             painter.setPen(QPen(style.ACCENT, 1))
-            painter.drawLines([QLineF(begin + cut * scale, y + _GREY - 4, begin + cut * scale,
-                                      y + _GREY) for cut in cuts])
+            low = y + self._grey_high
+            painter.drawLines([QLineF(begin + cut * scale, low - 4, begin + cut * scale, low)
+                               for cut in cuts])
         painter.setPen(QPen(style.LINE, 1))
         painter.drawRect(whole)
         if active and self.session.marks:
@@ -600,10 +621,11 @@ class StripsView(QWidget):
         self.session = session
         self.canvas = StripsCanvas(session)
         self.canvas.opened.connect(self.opened)
-        self.what = self._box((), "Topics to show", "What the coloured lines are. By name: groups, words and labels that are "
-                              "written alike are one topic")
+        self.what = self._box((), "Topics to show",
+                              "What the coloured lines are. By name: groups, words and labels "
+                              "that are written alike are one topic")
         self.what.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.what.setMinimumContentsLength(16)
+        self.what.setMinimumContentsLength(12)
         self.how = self._box((("In order", topics.IN_ORDER), ("Every one", topics.EVERY),
                               ("Not", _NO_BANDS)), "Connect the films",
                              "In order: the first section with the first in the next film, the "
@@ -656,8 +678,8 @@ class StripsView(QWidget):
         self.whole.setToolTip("Zoom out again")
         self.whole.clicked.connect(self.canvas.show_all)
         self.canvas.moved.connect(self._show_state)
-        for widget in (QLabel("Show"), self.what, QLabel("Connect"), self.how,
-                       QLabel("Scale"), self.scale, self.lined, self.near, self.whole):
+        for widget in (QLabel("Show"), self.what, QLabel("Connect"), self.how, self.scale,
+                       self.lined, self.near, self.whole):
             bar.addWidget(widget)
         bar.addStretch(1)
         self.words = QLabel()

@@ -372,7 +372,14 @@ class MainWindow(QMainWindow):
 
     def _build_menus(self):
         help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction("Guide to the Lab", self._show_lab_guide)
+        help_menu.addSeparator()
         help_menu.addAction("Open Log Folder", self._open_log_folder)
+
+    def _show_lab_guide(self):
+        """The guide lies beside the Lab that it speaks of."""
+        self._btn_lab.click()
+        self._ensure_lab().show_guide()
 
     def _open_log_folder(self):
         folder = log_dir()

@@ -106,7 +106,7 @@ class PictureView(_Canvas):
 
     view = "frame"
     title = "FRAME  x, y"
-    empty = "Add a film to begin"
+    empty = "Add a film to begin.\nNew here? “Help”, at the top right, shows how"
 
     def __init__(self, session, tools, player, parent=None):
         super().__init__(session, tools, parent)

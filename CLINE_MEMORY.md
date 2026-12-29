@@ -217,6 +217,11 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - `LabSession.exports` is a second queue, so files don't wait for a long analysis. Work there
   gets `package.snapshot(project)`, because the project may change meanwhile.
 - A new measure, statistic or chart needs its page in `lab/methods.py`.
+- The guide is `resources/guide/<language>/lab.md`, shown by `ui/guide_window.py`. A test finds
+  every “name” of the guide in the code, so rename buttons in both. Links `#show-films` open
+  a page. `scripts/guide_pictures.py` makes its pictures anew from two films.
+- `StripsCanvas._fill_height`: few films use the whole page. Buttons in a narrow bar: hide the
+  slider before letting text be cut.
 - `tests/lab_ui/test_worked_example.py` is the acceptance test of the Lab.
 
 ## Threads and the interface

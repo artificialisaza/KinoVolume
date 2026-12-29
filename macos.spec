@@ -24,6 +24,7 @@ a = Analysis(
         ('resources/icons',    'resources/icons'),
         ('resources/styles',   'resources/styles'),
         ('resources/models',   'resources/models'),
+        ('resources/guide',    'resources/guide'),
         ('config.py',          '.'),
     ] + versions,
     hiddenimports=[

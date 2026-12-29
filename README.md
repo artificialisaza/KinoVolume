@@ -616,13 +616,15 @@ The thin frame in the view is what the video will show. Files can be MP4 (H.264,
 
 The Lab is a third tab beside Mask Selection and the previews. It is for studying films: find the shots, label sections, measure, compare several films and publish the numbers. When you open it, it offers to take in the film and the result you were working on; "Add…" brings in other films.
 
-**Look.** One stretch of film is shown as a frame, two slices through time and a 3D volume. All share one crosshair: click anywhere and the others follow. The timeline below holds shots, your tracks and your groups.
+**[The easy guide to the Lab](resources/guide/en/lab.md)** goes through all of it with pictures: the first ten minutes, what each page is for, and how to do the things people ask for most. The same guide is in the app, under Help, with buttons that open the page it talks about.
+
+**Look.** One stretch of film is shown as a frame, two slices through time and a 3D volume. All share one crosshair: click anywhere and the others follow. The timeline below holds shots, your tracks and your groups. The bar above it chooses what the volume holds: the whole film, one shot, what you marked, or two times that you type. "Marks" ticks what is drawn on the volume, and "Save…" saves all of it, also when you are zoomed in.
 
 **Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: judged by eye, about 97 of 100 found cuts were right and about 95 of 100 real ones were found on a five-minute stretch of *Night of the Living Dead*, and about 93 and 95 of 100 on *Design for Dreaming*, both films the method was adjusted on. Very fast montage is much harder: in one of the quickest passages of *Man with a Movie Camera* only 20 of 34 cuts were found. Dissolves, wipes, fades to white and shots under four frames have to be added by hand. Cuts you correct or confirm survive a new analysis.
 
-**Label and measure.** Make tracks with your own words and give each a colour and a key. Measure points, lines, angles, regions, time spans and the speed of a movement. A group collects similar sections of several films, highlights them everywhere and shows them side by side at the same time scale.
+**Label and measure.** Make tracks with your own words and give each a colour and a key. A word goes on a shot, on several shots or on any stretch between two marks: click it, press its key, or drag it onto the timeline, a volume or a film. Pull its ends to make it longer or shorter. Measure points, lines, angles, regions, time spans and the speed of a movement. A group collects similar sections of several films, highlights them everywhere and shows them side by side at the same time scale.
 
-**Compare.** Tables and nine linked charts, from shot lengths to a matrix of all measures. Clicking a bar or a point opens that shot. "What the numbers mean…" in the Project menu gives the formula, the limits and the source of each one.
+**Compare.** "Films" puts films under each other and joins sections with the same word by a band of its colour; click a word to see it alone, line the films up on it, and read below how often and how long each film has it. "Sections" shows sections, shots or a whole film as volumes, side by side or one at a time, with their marks. "Charts" has twelve linked charts, among them bars of your own words, film beside film, with your choice of colours, fonts, size and titles. Clicking a bar or a point opens that shot. "What the numbers mean…" in the Project menu gives the formula, the limits and the source of each one.
 
 **Take it with you**, all in the Project menu:
 

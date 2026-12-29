@@ -1,0 +1,216 @@
+# The Lab, step by step
+
+The Lab is for studying films: you say what is where, the Lab counts, compares and draws it.
+You need no statistics for it. Everything can be undone with ⌘Z, and your films are never
+changed.
+
+## In five minutes
+
+1. Open the tab “Lab” and add a film with “Add…”, or drop a film on the window.
+2. Choose “Analyse”, then “Brightness, colour and cuts”. The Lab finds the shots. Look
+   through them: a few cuts will be wrong.
+3. Make a track with “Tracks”, for example *Themes*, and add words with “+ Word”: *Car*,
+   *Face*, *Machine*.
+4. Click a shot and press the key of a word, such as `1`. Or drag the word to the timeline.
+5. Look at the result under “Charts”: choose “Bars of words, labels and groups”.
+6. Save with ⌘S. A project is one small file; the films stay where they are.
+
+[Show me the page “One film”](#show-one-film)
+
+## The four pages
+
+| Page | What it is for |
+| --- | --- |
+| “One film” | Look closely: picture, slices through time, 3D volume, timeline. Here you mark, name and measure |
+| “Films” | All films under each other. The same topic has the same colour and is connected from film to film |
+| “Sections” | Shots, words or stretches as small volumes, side by side or one at a time |
+| “Charts” | Numbers as pictures, for a text or a slide |
+
+![The page One film](../pictures/one-film.png)
+
+1. The films of the project. The bold one is shown.
+2. Your tracks and words. The keys are in the middle column.
+3. The picture of the film. Click in it to move the crosshair.
+4. The 3D volume of the stretch that is shown.
+5. Which part of the film is shown: “Whole film”, “Shot”, “Marked”, “Chosen”, or two times.
+6. The timeline: shots, a row for each track, your groups.
+7. Tables of everything, and at the right the details of what you chose.
+
+## The words of the Lab
+
+| Word | Meaning | Example |
+| --- | --- | --- |
+| Shot | From one cut to the next | found by “Analyse”, corrected by you |
+| Marks | A stretch between In (`I`) and Out (`O`), for the moment | the part you want to name now |
+| Word | A term that you use again and again | *Car* |
+| Track | A row of words of one kind | *Themes*, *Shot scale*, *Sequences* |
+| Section | A stretch that has a word or a text | *Car*, from 2:04 to 2:31 |
+| Label | A free name for one section, shot or measurement | *the red car* |
+| Group | A collection of sections from any films | *Arrivals* |
+| Topic | A word, label or group, seen across films | *Car* in all films |
+
+Marks are for now, sections stay. A word says what something is, a label names one thing.
+
+## Words and marks
+
+### Put a word on a shot
+
+Click the shot in the timeline, then press the key of the word, or double-click the word in
+the list. With nothing chosen, the word goes on the shot at the crosshair.
+
+### Put a word on a whole sequence
+
+Words aren't only for shots. Any stretch will do, from one frame to the whole film:
+
+1. Go to the beginning and press `I`. Go to the end and press `O`. Or drag along the empty
+   part of a track.
+2. Press the key of the word, or drag the word from the list into the marked stretch.
+
+Under the list of words, a line always says where the next word will go: on the marks, on
+what is chosen, or on the shot here. Of what you marked and what you chose, the newest counts.
+`X` takes the marks away.
+
+### Make a section longer or shorter
+
+Take its beginning or end in the timeline and drag. It snaps to cuts; hold Alt to stop that.
+To move it, click it and drag the middle.
+
+### Sequences and shots at the same time
+
+A track holds one word at a time. That is on purpose: it keeps the sums honest. For things
+that overlap, make a track for each kind: *Sequences* in one, *Themes* in another, *Shot
+scale* in a third. In the bold track the keys `0` to `9` write; click a track to make it bold.
+
+![Tracks for different things](../pictures/words.png)
+
+### Collect the same thing from several films
+
+Choose sections (Shift adds more) and press `G`. The group gets a letter; Shift and that
+letter puts more in. Groups are good for ideas that aren't in your words, such as *moments
+that look like a painting*.
+
+## See the part or the whole
+
+- `W`, or “Whole film”: the whole film, and back to the part you were in.
+- “Shot”, “Marked”, “Chosen”: only that.
+- ◀ and ▶: the stretch before and after, equally long.
+- The two fields take a time as you would write it: `1:02`, `0:01:02.5` or `62.5`.
+- `+` and `−` zoom, and the small strip below the timeline can be dragged and stretched.
+
+The 3D volume always shows the same part as the timeline.
+
+## The 3D volume
+
+- Drag turns it, the wheel comes closer. “Fit”, in the list “View…”, brings everything
+  into sight.
+- “Marks” is a list with ticks: which tracks, words, groups and measurements are drawn. The
+  same list is on the page “Sections” and in the window for saving.
+- “Mark”: while it is on, dragging along the film marks a stretch, as in the timeline. A word
+  can be dropped on the volume too.
+- “Save…” makes a picture or a video. The whole volume with all its marks is on it, even if
+  you had come so close that part of it was out of sight. “As on the screen” keeps the cut.
+
+## Sections: shots and words as small volumes
+
+![The page Sections](../pictures/sections.png)
+
+- “Show” says what: whole films, shots, the sections of a track or of one word, a group, what
+  is chosen, or the marked stretch.
+- The button beside it says **of which films**. To see one whole film alone, choose
+  “Whole films” and tick only that film.
+- “One at a time” gives the whole page to one of them; ◀ and ▶ go on.
+- “Marks” puts words, groups and measurements on the volumes, or takes them off.
+- “Equal seconds”: a second is as deep in all, so long shots are long. “Equal length”: all
+  are as deep as the longest, to compare what happens in them.
+- “Save…” saves one volume, or all on one sheet in the same scale.
+
+[Show me the page “Sections”](#show-sections)
+
+## Films: the same topic from film to film
+
+![The page Films](../pictures/films.png)
+
+Every film is a strip. A topic has one colour everywhere, and bands connect its sections from
+one film to the next.
+
+1. Give sections in both films the same word. The same label works too: *red car* in one film
+   and *Red car* in the other are one topic.
+2. Click a topic in the table, or a coloured section: it stays, and the others step back.
+   “All topics” brings them back.
+3. “Line up” lets every film begin with its first section of that topic. “Zoom to it” comes
+   closer.
+4. Below, the table counts: how often, how long, what share of the film.
+5. “Make a chart…” turns what you see into a chart that you can style and save.
+
+A band means that they have the same topic, because you said so. It doesn't mean that the
+pictures are alike.
+
+[Show me the page “Films”](#show-films)
+
+## Charts
+
+### Bars from your words
+
+Choose “Bars of words, labels and groups”. “Measure” says what the length of a bar is: how
+often, how long, or which share of the film. “Bars” sets films beside each other, or words on
+each other. “Words” leaves some of them out.
+
+![A chart of words in two films](../pictures/bars.png)
+
+### Two films, connected
+
+“The same words, connected” draws the page “Films” for paper.
+
+![The same words in two films](../pictures/connected.png)
+
+### Make it yours
+
+Under “More”: colours, background (also transparent, for a slide), font, size of the letters,
+thickness of lines, the names and ends of the axes, the legend, and your own text below. Click
+a colour under “Colours in this chart” to change only that one.
+
+“This style…” gives the look to all kept charts, or to every new one. “Keep” stores a chart in
+the project; it follows your corrections. “Copy” puts the picture in the clipboard. “Export…”
+writes SVG, PDF or PNG.
+
+“What it means” explains how each number is calculated, and when it misleads.
+
+[Show me the page “Charts”](#show-charts)
+
+## Measure
+
+The buttons above the picture are tools. Take one, then click or drag in the picture or in a
+slice: “Point” reads a colour, “Line” a length, “Angle” three points, “Region” brightness and
+colour, “Time span” a duration, “Motion slope” the speed of a movement, “Box” a region over
+time. Every measurement is a row in “Tables” and can have a label.
+
+## Publish
+
+In the menu “Project”:
+
+- “Export charts…” and “Export tables…” for single files.
+- “Export the 3D view as a picture or video…” for a picture or a video.
+- “Export a research package…” for one folder with everything another person needs to check
+  your work: project, tables, charts, codebook. No films are in it. Your notes are: read them
+  once more.
+- “Import tables or shot lists…” brings back tables that you changed in a spreadsheet.
+
+## If something doesn't work
+
+**The word went on the wrong thing.** Read the line under the list of words before you press
+the key. `X` clears the marks, Escape what is chosen.
+
+**I can't put a second word on the same moment.** A track holds one word at a time. Make a
+second track.
+
+**Two films always show together in “Sections”.** Open the button beside “Show” and tick only
+one film.
+
+**There are too many names on the volume.** Open “Marks” and untick “Names”, or some tracks.
+
+**My words aren't connected on “Films”.** They must be written alike in both films. *Door* and
+*doors* are two topics; rename one.
+
+**The film isn't found.** It was moved or renamed. Choose it and click “Find…”.
+
+**Something is gone.** ⌘Z, as often as you like.

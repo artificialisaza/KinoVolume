@@ -37,6 +37,7 @@ handed to an agent that has never seen this project.
 | [020](020-lab-sections-page.md) | Lab: Sections with marks, one at a time, saved as a sheet | P1 | L | MED | 018, 019 | DONE, screen check pending |
 | [021](021-lab-films-compared.md) | Lab: the same topic in several films, connected and counted | P1 | L | MED | 019 | DONE, screen check pending |
 | [022](022-lab-charts-of-words.md) | Lab: charts of words and topics, and how they look | P1 | L | MED | 021 | DONE, screen check pending |
+| [023](023-easy-guide.md) | An easy guide to the Lab, in the app and in the docs | P1 | M | LOW | 018-022 | DONE, screen check pending |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 

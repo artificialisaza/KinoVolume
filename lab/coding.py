@@ -9,7 +9,7 @@ from lab.model import Annotation, Category, Group, Member, Shot, Track
 
 #: Safe for the usual kinds of colour blindness (Okabe and Ito), lightened for grey
 PALETTE = ("#e69f00", "#56b4e9", "#1fbf92", "#f0e442", "#4f8fd0", "#e8743b", "#cc79a7",
-           "#b0b0b0")
+           "#b0b0b0", "#8c7ae6", "#a8d65c", "#6fd3d0", "#b98252", "#f4b8d4", "#7c9c4a")
 
 
 def next_color(project):

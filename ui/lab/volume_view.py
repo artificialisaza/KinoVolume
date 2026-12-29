@@ -231,7 +231,10 @@ class VolumeView(QWidget):
         self.view = QComboBox()
         self.view.addItems(["View…", _FIT, *VIEWS])
         self.view.setAccessibleName("Look from")
-        self.view.setMinimumWidth(74)
+        self.view.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.view.setMinimumContentsLength(4)
+        self.view.setFixedWidth(82)
+        self.view.view().setMinimumWidth(130)       # the list is wider than the closed box
         self.view.setToolTip("Look at the volume from a fixed side.\n"
                              "Fit: as near as possible with everything in sight")
         self.view.activated.connect(self._on_view)
@@ -262,6 +265,9 @@ class VolumeView(QWidget):
         self.save.setToolTip("Save this view as a picture or a video")
         self.save.clicked.connect(lambda: self.figure_wanted.emit())
         bar.addWidget(self.save)
+        for button in (self.marks, self.marking, self.save):
+            button.setStyleSheet("padding: 3px 6px")
+        self.marks.setStyleSheet("padding: 3px 14px 3px 6px")
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -270,9 +276,11 @@ class VolumeView(QWidget):
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
     def resizeEvent(self, event):
-        """In a narrow panel the slider does without its name, which its tooltip has too."""
+        """In a narrow panel the slider does without its name, which its tooltip has too, and
+        then goes: better than buttons that can't be read."""
         super().resizeEvent(event)
-        self.depth_name.setVisible(self.width() > 400)
+        self.depth_name.setVisible(self.width() > 430)
+        self.depth.setVisible(self.width() > 390)
 
     def _on_view(self, index):
         name = self.view.itemText(index)

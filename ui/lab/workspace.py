@@ -15,6 +15,7 @@ from lab import LabError, package, store
 from lab.features import FEATURES
 from lab.results import volume_values
 from lab.shots import Detection
+from ui.guide_window import GuideWindow
 from ui.lab.charts_panel import ChartsPanel
 from ui.lab.choices import open_section
 from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES, ExportDialog
@@ -71,6 +72,7 @@ class LabWorkspace(QWidget):
         self._right_wide = _DRAWER
         self._actions = {}
         self._methods = None            # the window with what the numbers mean
+        self._guide = None              # the window that explains how to work here
         self.dialog = None              # the one for import or export that is open
 
         self._make_actions()
@@ -113,6 +115,7 @@ class LabWorkspace(QWidget):
                 ("save_as", "Save as…", QKeySequence.SaveAs, self.save_as),
                 ("undo", "Undo", QKeySequence.Undo, self.session.undo),
                 ("redo", "Redo", QKeySequence.Redo, self.session.redo),
+                ("guide", "Guide to the Lab", QKeySequence.HelpContents, self.show_guide),
                 ("keys", "Keys", QKeySequence("?"), self.show_keys)):
             action = QAction(title, self)
             action.setShortcut(key)
@@ -127,7 +130,7 @@ class LabWorkspace(QWidget):
         self._left.addWidget(self.tracks)
         self._left.setStretchFactor(1, 1)
         self._left.setSizes([170, 400])
-        self._left.setMinimumWidth(180)
+        self._left.setMinimumWidth(200)
         self._right = QTabWidget()
         self._right.setDocumentMode(True)
         self._right.tabBar().setDrawBase(False)
@@ -147,7 +150,7 @@ class LabWorkspace(QWidget):
         for widget in (self._left, self._middle, self._right):
             self._across.addWidget(widget)
         self._across.setStretchFactor(1, 1)
-        self._across.setSizes([230, 820, 390])
+        self._across.setSizes([270, 820, 340])
         self._splitters = {"left": self._left, "middle": self._middle, "across": self._across,
                            **self.page.splitters}
         for splitter in (self._left, self._middle, self._across):
@@ -234,7 +237,12 @@ class LabWorkspace(QWidget):
             button.toggled.connect(lambda _, name=name: self._show_panels())
             self._panels[name] = (button, widget)
             bar.addWidget(button)
-        bar.addWidget(self._button("?", "Which keys there are", self.show_keys))
+        help_menu = QMenu(self)
+        help_menu.addAction(self._actions["guide"])
+        help_menu.addAction("What the numbers mean", lambda: self.explain())
+        help_menu.addAction(self._actions["keys"])
+        bar.addWidget(self._button("Help", "How to do things here, what the numbers mean, and "
+                                   "the keys", menu=help_menu))
         return bar
 
     # -- panels and narrow windows ------------------------------------------------------
@@ -340,6 +348,22 @@ class LabWorkspace(QWidget):
         menu.addAction("What the numbers mean…", self.explain)
 
     # -- files that go out and come in ---------------------------------------------------
+
+    def show_guide(self, heading=""):
+        """Open the guide beside the work, at a heading."""
+        if self._guide is None:
+            self._guide = GuideWindow(self)
+            self._guide.show_wanted.connect(self._show_from_guide)
+        self._guide.show()
+        self._guide.raise_()
+        self._guide.activateWindow()
+        if heading:
+            self._guide.show_heading(heading)
+
+    def _show_from_guide(self, name):
+        pages = ("one-film", "films", "sections", "charts")
+        if name in pages:
+            self.show_page(pages.index(name))
 
     def explain(self, name=""):
         """Open the pages about the measures, at the one called *name*."""
