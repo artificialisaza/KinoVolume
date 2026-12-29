@@ -105,6 +105,22 @@ def parse_timecode(text, fps):
     return frame
 
 
+def parse_time(text, fps):
+    """The frame at a time that someone typed.
+
+    ``62.5`` is seconds, ``1:02`` minutes and seconds, ``0:01:02.5`` has hours too, and
+    ``00:01:02:12`` is a timecode.  A comma may stand for the point.
+    """
+    text = str(text).strip().replace(",", ".")
+    if re.fullmatch(r"\d+:\d+:\d+[:;]\d+", text):
+        return parse_timecode(text, fps)
+    match = re.fullmatch(r"(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d*)?)\s*s?", text)
+    if not match or (match[2] and float(match[3]) >= 60) or (match[1] and int(match[2]) >= 60):
+        raise LabError(f"“{text}” isn't a time such as 1:02, 0:01:02.5 or 62.5")
+    whole = 3600 * int(match[1] or 0) + 60 * int(match[2] or 0) + Fraction(match[3].rstrip("."))
+    return round(whole * frame_rate(fps))
+
+
 def clock(frame, fps):
     """``H:MM:SS.mmm``: real time, as a player shows it."""
     thousandths = round(1000 * Fraction(frame) / frame_rate(fps))

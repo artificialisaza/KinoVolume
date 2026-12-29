@@ -23,7 +23,7 @@ G   new group from what is chosen
 Arrows   move what is chosen, else the crosshair;  Shift: ten times
 Return   look at what is chosen
 Delete   delete what is chosen
-+ −   zoom time;  W  the whole film
++ −   zoom time;  W  the whole film, and back to the part
 F   the view with the keyboard fills the space
 Tab   next view"""
 
@@ -48,8 +48,7 @@ class Keys:
             Qt.Key_C: lambda: actions.cut_here(session),
             Qt.Key_G: lambda: actions.new_theme(session),
             Qt.Key_F: page.fill_with_focused,
-            Qt.Key_W: lambda: session.source and session.set_window(
-                0, session.source.frame_count),
+            Qt.Key_W: session.toggle_whole,
             Qt.Key_Plus: lambda: zoom_time(session, 0.5),
             Qt.Key_Equal: lambda: zoom_time(session, 0.5),
             Qt.Key_Minus: lambda: zoom_time(session, 2),

@@ -10,6 +10,7 @@ from ui.lab.canvas import PictureView, SliceView
 from ui.lab.film_view import Tools
 from ui.lab.player import LabPlayer
 from ui.lab.slices import SliceService
+from ui.lab.stretch_bar import StretchBar
 from ui.lab.timeline import Timeline
 from ui.lab.volume_drawing import EVERYTHING
 from ui.lab.volume_view import VolumeView
@@ -55,7 +56,14 @@ class FilmPage(QWidget):
         times.setMinimumHeight(70)
         self._all = QSplitter(Qt.Vertical)
         self._all.addWidget(self._views)
-        self._all.addWidget(times)
+        self.stretch = StretchBar(session)
+        below, column = QWidget(), QVBoxLayout()
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(self.stretch)
+        column.addWidget(times, 1)
+        below.setLayout(column)
+        self._all.addWidget(below)
         self._all.setStretchFactor(0, 1)
         self._all.setSizes([500, 150])
         self.splitters = {"upper": self._upper, "lower": self._lower, "views": self._views,

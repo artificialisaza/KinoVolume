@@ -25,6 +25,7 @@ from ui.lab.film_view import FilmView, zoom_time
 GUTTER = 108                    # for the names of the rows
 _RULER, _OVERVIEW, _ROW, _THEME, _CURVE = 20, 22, 24, 11, 44
 _GAP = 3
+_EDGE = 6                       # from an edge of the box in the overview, to take it
 _NARROW = 3                     # below this many pixels a section is only a line
 _TICK_ROOM = 84                 # pixels per written time
 
@@ -51,7 +52,7 @@ class Timeline(FilmView):
         self.features = ["brightness", "change_brightness"]     # shown as curves
         self._rows = None
         self._curves = {}
-        self._overview = False      # the overview is being dragged
+        self._overview = None       # how the overview is being dragged, see _take_overview
         session.window_changed.connect(self._on_window)
         session.features_changed.connect(self._forget)
         tools.hidden_changed.connect(self._forget)
@@ -212,7 +213,7 @@ class Timeline(FilmView):
         if self.session.source is None:
             return
         if event.button() == Qt.LeftButton and self._in_overview(event.position()):
-            self._overview = True
+            self._overview = self._take_overview(event)
             self._drag_overview(event)
             return
         row = self.row_at(event.position().y())
@@ -223,24 +224,62 @@ class Timeline(FilmView):
             return
         super().mousePressEvent(event)
 
+    def _overview_edge(self, place):
+        """The edge of the shown stretch under the pointer: "start", "end" or None."""
+        if not self._in_overview(place) or place.x() < GUTTER - _EDGE:
+            return None
+        scale = self._wide() / self.session.source.frame_count
+        away = {name: abs(GUTTER + frame * scale - place.x())
+                for name, frame in zip(("start", "end"), self.session.window)}
+        name = min(away, key=away.get)
+        start, end = self.session.window
+        if (end - start) * scale < 3 * _EDGE and away[name] < _EDGE \
+                and start * scale < place.x() - GUTTER < end * scale:
+            return None                 # a narrow box is there to be moved
+        return name if away[name] < _EDGE else None
+
+    def _take_overview(self, event):
+        """"move", an edge, or the frame at which a new stretch begins (with Shift)."""
+        if event.modifiers() & Qt.ShiftModifier:
+            return self._overview_frame(event.position())
+        return self._overview_edge(event.position()) or "move"
+
+    def _overview_frame(self, place):
+        count = self.session.source.frame_count
+        return min(max(round((place.x() - GUTTER) / self._wide() * count), 0), count)
+
     def _drag_overview(self, event):
         count = self.session.source.frame_count
         frame = (event.position().x() - GUTTER) / self._wide() * count
         start, end = self.session.window
+        here = self._overview_frame(event.position())
+        if self._overview == "start":
+            self.session.set_window(min(here, end - 8), end)
+            return
+        if self._overview == "end":
+            self.session.set_window(start, max(here, start + 8))
+            return
+        if self._overview != "move":
+            if abs(here - self._overview) > 8:
+                self.session.set_window(*sorted((here, self._overview)))
+            return
         self.session.cursor.set(math.floor(frame))
         if end - start < count:
             first = round(frame - (end - start) / 2)
             self.session.set_window(first, first + end - start)
 
     def mouseMoveEvent(self, event):
-        if self._overview:
+        if self._overview is not None:
             self._drag_overview(event)
-        else:
-            super().mouseMoveEvent(event)
+            return
+        super().mouseMoveEvent(event)
+        if not event.buttons() and self.session.source is not None \
+                and self._overview_edge(event.position()):
+            self.setCursor(Qt.SizeHorCursor)
 
     def mouseReleaseEvent(self, event):
-        if self._overview:
-            self._overview = False
+        if self._overview is not None:
+            self._overview = None
         else:
             super().mouseReleaseEvent(event)
 

@@ -631,6 +631,7 @@ class LabWorkspace(QWidget):
             "compare": self.groups.compare.state(),
             "curves": list(self.page.timeline.features),
             "source": session.source_id, "window": list(session.window),
+            "fragment": list(session.fragment or ()),
             "cursor": [session.cursor.frame, session.cursor.x, session.cursor.y],
             "marks": list(session.marks) if session.marks else None,
             "selection": list(session.selection), "highlight": sorted(session.highlight),
@@ -652,6 +653,8 @@ class LabWorkspace(QWidget):
         if state.get("track") in session.project.tracks:
             session.track_id = state["track"]
         if session.source is not None:
+            if state.get("fragment"):
+                session.set_window(*state["fragment"])      # so that W finds it again
             if state.get("window"):
                 session.set_window(*state["window"])
             if state.get("cursor"):

@@ -4,7 +4,7 @@ import pytest
 
 from lab import LabError
 from lab.units import (
-    can_drop_frames, clock, frame_at, frame_rate, parse_timecode, percent, seconds,
+    can_drop_frames, clock, frame_at, frame_rate, parse_time, parse_timecode, percent, seconds,
     span_uncertainty, timecode)
 
 
@@ -53,6 +53,25 @@ def test_no_drop_frame_elsewhere(fps):
 def test_timecode_can_be_read_back(fps, drop):
     for frame in range(0, 400000, 1237):
         assert parse_timecode(timecode(frame, fps, drop), fps) == frame
+
+
+@pytest.mark.parametrize("text, frame", [
+    ("62.5", 1562), ("62,5 s", 1562), ("1:02", 1550), ("0:01:02.5", 1562), ("90", 2250),
+    ("1:00:00", 90000), ("00:01:02:12", 1562), (" 0:00:04.840 ", 121)])
+def test_times_that_someone_types(text, frame):
+    assert parse_time(text, 25) == pytest.approx(frame, abs=0.5)
+
+
+@pytest.mark.parametrize("text", ["", "abc", "1:75", "1:61:00", "-3", "1::2", "00:00:01:25"])
+def test_what_is_not_a_time(text):
+    with pytest.raises(LabError):
+        parse_time(text, 25)
+
+
+@pytest.mark.parametrize("fps", [25, 23.976, 29.97, 59.94, 12.5])
+def test_a_clock_can_be_read_back(fps):
+    for frame in range(0, 400000, 1237):
+        assert parse_time(clock(frame, fps), fps) == frame
 
 
 @pytest.mark.parametrize("text", ["", "12", "00:61:00:00", "00:00:00:25", "a:b:c:d"])

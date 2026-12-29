@@ -87,6 +87,7 @@ class LabSession(QObject):
         self._close_readers()
         self._paths, self._features, self._series = {}, {}, {}
         self._known, self._asked, self.curves = {}, {}, {}
+        self._fragments = {}        # film -> the last part of it that was shown
         self.selection, self.marks, self.highlight = (), None, frozenset()
         self.track_id = next((track.id for track in project.tracks.values()
                               if track.kind != "shots"), "")
@@ -294,7 +295,31 @@ class LabSession(QObject):
         start = min(max(int(start), 0), count - length)
         if (start, start + length) != self.window:
             self.window = (start, start + length)
+            if length < count:
+                self._fragments[self.source_id] = self.window
             self.window_changed.emit()
+
+    @property
+    def fragment(self):
+        """The last part of this film that was shown, or None."""
+        return self._fragments.get(self.source_id)
+
+    def is_whole(self):
+        return self.source is None or self.window == (0, self.source.frame_count)
+
+    def toggle_whole(self):
+        """The whole film, or again the part that was shown before."""
+        if self.source is None:
+            return
+        if not self.is_whole():
+            self.set_window(0, self.source.frame_count)
+        elif self.fragment:
+            self.set_window(*self.fragment)
+            start, end = self.window
+            if not start <= self.cursor.frame < end:
+                self.cursor.set(start)
+        else:
+            self.message.emit("Show a part of the film first: mark it, choose a shot or zoom")
 
     def go_to(self, frame, x=None, y=None):
         """Move the crosshair and bring it into the stretch that is shown."""
