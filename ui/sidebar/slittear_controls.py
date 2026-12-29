@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from ui.sidebar.quiet import quiet
+
 
 class SlitTearControls(QGroupBox):
     """Sidebar panel for the Slit-tear (free-drawing) mode."""
@@ -85,6 +87,12 @@ class SlitTearControls(QGroupBox):
     def _on_width_changed(self, value):
         self._state.slittear_line_width = value
         self.settings_changed.emit()
+        self._update_output_label()
+
+    def show_settings(self):
+        """Show the width that the state says; the lines come from the canvas."""
+        with quiet(self.width_spin):
+            self.width_spin.setValue(self._state.slittear_line_width)
         self._update_output_label()
 
     def _on_undo(self):

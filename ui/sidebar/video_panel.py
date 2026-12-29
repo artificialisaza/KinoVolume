@@ -27,18 +27,18 @@ class VideoPanel(QGroupBox):
     def _build_ui(self):
         layout = QVBoxLayout(self)
 
-        self.open_button = QPushButton("Open Video")
-        self.open_button.clicked.connect(self._on_open_clicked)
+        self.open_button = QPushButton("Open Film…")
+        self.open_button.clicked.connect(self.ask_open)
         layout.addWidget(self.open_button)
 
         # Load preview (optional)
-        self.load_preview_btn = QPushButton("Load Preview…")
+        self.load_preview_btn = QPushButton("Open Result Folder…")
         self.load_preview_btn.setToolTip(
             "Load a previously generated output folder\n"
             "(requires metadata.json) to restore 2D/3D previews."
         )
         self.load_preview_btn.setObjectName("secondaryButton")
-        self.load_preview_btn.clicked.connect(self._on_load_preview_clicked)
+        self.load_preview_btn.clicked.connect(self.ask_result)
         layout.addWidget(self.load_preview_btn)
 
         # Info labels
@@ -51,23 +51,26 @@ class VideoPanel(QGroupBox):
         self.info_label.setObjectName("infoLabel")
         layout.addWidget(self.info_label)
 
-    def _on_open_clicked(self):
+    def ask_open(self):
         extensions = " ".join(f"*{ext}" for ext in SUPPORTED_VIDEO_FORMATS)
         file_filter = f"Video Files ({extensions});;All Files (*)"
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open Video File", "", file_filter
+            self, "Open a film", "", file_filter
         )
-        if not path:
-            return
+        if path:
+            self.open_path(path)
 
+    def open_path(self, path):
+        """Open the film in *path*.  Returns whether that worked."""
         try:
             video_source = VideoSource(path)
         except ValueError as e:
-            QMessageBox.critical(self, "Cannot Open Video", str(e))
-            return
+            QMessageBox.critical(self, "Film not opened", str(e))
+            return False
 
         self._display_metadata(video_source)
         self.video_loaded.emit(video_source)
+        return True
 
     def _display_metadata(self, vs: VideoSource):
         filename = os.path.basename(vs.file_path)
@@ -82,7 +85,7 @@ class VideoPanel(QGroupBox):
             f"Duration: {minutes:02d}:{seconds:05.2f}"
         )
 
-    def _on_load_preview_clicked(self):
+    def ask_result(self):
         folder = QFileDialog.getExistingDirectory(
             self, "Select a previously generated output folder"
         )

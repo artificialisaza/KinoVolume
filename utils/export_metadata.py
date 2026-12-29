@@ -5,6 +5,7 @@ import os
 from copy import deepcopy
 from datetime import datetime, timezone
 
+from models import recipe
 from models.result import tag_result
 from utils.find_video import describe_video
 
@@ -169,6 +170,7 @@ def build_export_metadata(state, result):
             "skip": int(state.sampling_rate),
         },
         "state_snapshot": _build_state_snapshot(state),
+        "recipe": recipe.take(state),
         "preview_result": _relativize_result_paths(result, output_dir),
     }
 

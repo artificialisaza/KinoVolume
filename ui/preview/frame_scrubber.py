@@ -175,6 +175,11 @@ class FrameScrubber(QWidget):
             return True
         return False
 
+    def show_range(self, start, end, skip=1):
+        """Show marks that come from a file or from undo; the picture stays."""
+        self._set_range(start, end)
+        self.sampling_spin.setValue(skip)
+
     def commit_pending_edits(self):
         """Accept text that was typed but not confirmed with Enter.
 

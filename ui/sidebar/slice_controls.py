@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
+from ui.sidebar.quiet import quiet
+
 
 class SliceControls(QGroupBox):
     """Sidebar controls for Slice (Slit-Scan) mode."""
@@ -254,6 +256,26 @@ class SliceControls(QGroupBox):
         self.ortho_spin.setValue(pos)
         self._state.ortho_position = pos
         self._updating = False
+
+    def show_settings(self):
+        """Show what the state says, without announcing a change."""
+        s = self._state
+        with quiet(self.orientation_combo, self.width_spin, self.position_slider,
+                   self.position_spin, self.reverse_check, self.orthogonal_check,
+                   self.ortho_slider, self.ortho_spin, self.ortho_width_spin):
+            self.orientation_combo.setCurrentText(s.slit_orientation)
+            self.orientation_combo.setEnabled(not s.orthogonal_enabled)
+            self.width_spin.setValue(s.slit_width)
+            self.ortho_width_spin.setValue(s.ortho_width)
+            self.reverse_check.setChecked(s.slice_reverse_time)
+            self.orthogonal_check.setChecked(s.orthogonal_enabled)
+            self._ortho_container.setVisible(s.orthogonal_enabled)
+            self._update_position_limits()
+            for widget in (self.position_slider, self.position_spin):
+                widget.setValue(s.slit_position)
+            for widget in (self.ortho_slider, self.ortho_spin):
+                widget.setValue(s.ortho_position)
+        self._update_output_label()
 
     # --- Orthogonal handlers ---
 

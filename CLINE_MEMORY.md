@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-28, plan 017.
+> Read this first. Last checked against the code: 2026-12-29, plan 025.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
@@ -27,7 +27,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
    `_present_result(result, view)` is the only place that picks a preview, and
    `export/export_result.py` the only one that picks a 3D exporter. Never use
    `state.current_mode` for an existing result.
-6. "Load Preview" rebuilds a result from `metadata.json` (`load_result`), or guesses from
+6. "Open Result Folder…" rebuilds a result from `metadata.json` (`load_result`), or guesses from
    file names.
 7. Every result is on `MainWindow.shelf` (`models/result_shelf.py`). A folder that the app
    made has the file `.not-saved` until the user keeps it. **Only `unsaved.throw_away` may
@@ -43,6 +43,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/video_source.py` | video access; `get_frame` seeks, `get_frame_range` reads in sequence |
 | `processing/` | one processor per mode, plus chroma, object and cut detection |
 | `models/result_shelf.py`, `ui/results_list.py` | the results of the session; their list and the question what to keep |
+| `models/recipe.py` | all settings as one dictionary: checked, fitted to another film, compared |
+| `models/settings_history.py`, `models/presets.py`, `ui/settings_desk.py` | undo; presets; the only place that puts a recipe into the window |
+| `models/session_file.py`, `ui/session_desk.py`, `utils/recent.py`, `ui/start_page.py` | sessions, the File menu, recent files, the first page |
 | `utils/unsaved.py`, `utils/captures.py` | marks, sizes and the Trash; folder and names of captures |
 | `export/fill_scene.py` | which Fill frames are shown, where; used by the preview **and** the export |
 | `export/fill_mesh.py` | writes the Fill volume as GLB or OBJ |
@@ -316,7 +319,14 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - Tests: call `finish_exports(window)` before looking for exported files.
 - After changing a processor or exporter, run `scripts/benchmark.py`; hashes must match.
 - Many `except Exception` blocks and `print` warnings hide failures. Log and show instead.
-- `ProjectState` checks nothing: borders can exceed the frame.
+- `ProjectState` checks nothing: borders can exceed the frame. `recipe.fit` does check.
+- A new setting needs a line in `recipe.FIELDS`, a widget in the panel's `show_settings`, a value
+  in `presets.py` and one in `OTHER` (`tests/test_settings_you_keep.py`). Undo, presets, sessions
+  and the batch then know it. Names in `FIELDS` are part of saved files.
+- `show_settings` never announces a change (`ui/sidebar/quiet.py`). What the user changes must
+  end in one of the signals in `SettingsDesk.watch`, or undo doesn't see it.
+- ⌘O, ⌘S and ⌘Z also belong to the Lab. While it is open the window's own keys are *removed*:
+  a disabled action still keeps its key in a native Mac menu.
 - Unused: `_show_slitscan_3d_preview`, `_show_slitscan_void_3d_preview`,
   `_show_slitscan_mask_selector`, `SLITSCAN_MAX_OUTPUT`. Confirm before deleting.
 - `testing_vid/` and the output folder may hold private material. Don't upload it.

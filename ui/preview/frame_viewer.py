@@ -32,6 +32,7 @@ class FrameViewer(QWidget):
     # Emitted before a press on the picture does anything: drawing, dragging
     # and picking need a picture that stands still
     interaction_started = Signal()
+    interaction_ended = Signal()
 
     DRAG_THRESHOLD = 10  # pixels (in widget coords) to detect grab
 
@@ -698,6 +699,7 @@ class FrameViewer(QWidget):
                 self.update()
             self._dragging = None
             self.setCursor(Qt.ArrowCursor)
+            self.interaction_ended.emit()
 
     def _update_cursor(self, fx, fy):
         """Change cursor when hovering near draggable elements."""

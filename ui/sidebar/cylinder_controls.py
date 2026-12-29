@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
+from ui.sidebar.quiet import quiet
+
 
 class CylinderControls(QGroupBox):
     """Sidebar controls for Cylinder visualization mode."""
@@ -145,6 +147,18 @@ class CylinderControls(QGroupBox):
         """Follow a quality chosen in the 3D view, unless previews are off."""
         if self.preview_quality_combo.currentText() != "No preview":
             self.preview_quality_combo.setCurrentText(quality)
+
+    def show_settings(self):
+        """Show what the state says, without announcing a change."""
+        s = self._state
+        with quiet(self.cx_spin, self.cy_spin, self.radius_spin, self.radius_slider,
+                   self.preview_quality_combo):
+            self.cx_spin.setValue(s.cylinder_center_x)
+            self.cy_spin.setValue(s.cylinder_center_y)
+            self.radius_spin.setValue(s.cylinder_radius)
+            self.radius_slider.setValue(s.cylinder_radius)
+            self.preview_quality_combo.setCurrentText(s.cylinder_preview_quality)
+        self._update_output_label()
 
     def _sync_to_state(self):
         self._state.cylinder_center_x = self.cx_spin.value()

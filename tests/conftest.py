@@ -48,6 +48,7 @@ def close_without_asking(monkeypatch):
     monkeypatch.setattr("ui.main_window.MainWindow._ask_about_exports", lambda self: "stop")
     monkeypatch.setattr("ui.main_window.MainWindow._ask_what_to_keep",
                         lambda self, items, question, go_on: items)
+    monkeypatch.setattr("ui.session_desk.SessionDesk.ask_for_results", lambda self, items: items)
     monkeypatch.setattr("utils.unsaved._to_trash", lambda folder: not shutil.rmtree(folder))
 
 

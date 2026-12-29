@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.sidebar.quiet import quiet
 from utils.captures import default_output
 from utils.settings import (
     load_last_output_dir, load_setting, save_last_output_dir, save_setting,
@@ -211,6 +212,12 @@ class ExportControls(QGroupBox):
         mode = self._state.current_mode.lower()
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return f"{video_name}_{mode}_{stamp}"
+
+    def show_settings(self):
+        """Show the formats that the state says, without announcing a change."""
+        with quiet(self.format_combo, self.mesh_combo):
+            self.format_combo.setCurrentText(self._state.image_format.upper())
+            self.mesh_combo.setCurrentText(self._state.mesh_format)
 
     def set_mode(self, mode):
         """Show/hide 3D format and PDF unfold based on mode."""

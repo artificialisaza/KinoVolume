@@ -39,6 +39,7 @@ handed to an agent that has never seen this project.
 | [022](022-lab-charts-of-words.md) | Lab: charts of words and topics, and how they look | P1 | L | MED | 021 | DONE, screen check pending |
 | [023](023-easy-guide.md) | An easy guide to the Lab, in the app and in the docs | P1 | M | LOW | 018-022 | DONE, screen check pending |
 | [024](024-results-you-keep.md) | Results wait to be saved; one folder for captures | P1 | M | MED | 010 | DONE, screen check pending |
+| [025](025-settings-you-keep.md) | Undo, presets, sessions, recent files | P1 | M | MED | 024 | DONE, screen check pending |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 

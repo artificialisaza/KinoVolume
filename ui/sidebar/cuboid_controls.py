@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from processing.object_detector import is_onnxruntime_available, is_model_available
+from ui.sidebar.quiet import quiet
 from ui.widgets.fill_sliders import FillSliders
 
 
@@ -21,6 +22,9 @@ from ui.widgets.fill_sliders import FillSliders
 # least this many pixels between itself and the opposite border so that
 # the mask never collapses (or inverts) when dragging or typing values.
 MIN_MASK_DIM = 10
+
+# The ways to separate foreground from background, in the order of the box
+_EXTRACTIONS = ("none", "chroma", "edge_detect", "ai_segment")
 
 
 class CuboidControls(QGroupBox):
@@ -406,14 +410,58 @@ class CuboidControls(QGroupBox):
     def _on_fill_mode_changed(self, index):
         is_fill = index == 1
         self._state.cuboid_fill_mode = "Fill" if is_fill else "Void"
-        self.extraction_group.setVisible(is_fill)
-        self.fill_3d_group.setVisible(is_fill)
+        self._show_fill_parts(is_fill)
         if not is_fill:
             # Reset extraction to None when switching to Void
             self.extraction_combo.setCurrentIndex(0)
             self._state.extraction_mode = "none"
             self._state.chroma_enabled = False
         self.settings_changed.emit()
+
+    def _show_fill_parts(self, is_fill):
+        self.extraction_group.setVisible(is_fill)
+        self.fill_3d_group.setVisible(is_fill)
+
+    def show_settings(self):
+        """Show what the state says, without announcing a change."""
+        s = self._state
+        vs = s.video_source
+        borders = {self.left_spin: s.cuboid_border_left, self.right_spin: s.cuboid_border_right,
+                   self.top_spin: s.cuboid_border_top, self.bottom_spin: s.cuboid_border_bottom}
+        with quiet(*borders, self.fill_combo, self.extraction_combo, self.preview_check,
+                   self.chroma_tolerance, self.chroma_fade, self.edge_canny_low,
+                   self.edge_canny_high, self.edge_dilate, self.edge_min_area,
+                   self.ai_model_combo, self.ai_confidence, self.invert_check):
+            for spin, value in borders.items():
+                if vs is not None:
+                    side = vs.width if spin in (self.left_spin, self.right_spin) else vs.height
+                    spin.setMaximum(max(0, side - MIN_MASK_DIM))
+                spin.setValue(value)
+            self._refresh_border_ranges()
+            self.fill_combo.setCurrentIndex(int(s.cuboid_fill_mode == "Fill"))
+            self.extraction_combo.setCurrentIndex(_EXTRACTIONS.index(s.extraction_mode))
+            self.preview_check.setChecked(s.cuboid_preview_enabled)
+            self.chroma_tolerance.setValue(round(s.chroma_tolerance * 100))
+            self.chroma_fade.setValue(round(s.chroma_fade * 100))
+            self.edge_canny_low.setValue(s.edge_canny_low)
+            self.edge_canny_high.setValue(s.edge_canny_high)
+            self.edge_dilate.setValue(s.edge_dilate)
+            self.edge_min_area.setValue(s.edge_min_area)
+            self.ai_model_combo.setCurrentIndex(int(s.ai_model == "u2net"))
+            self.ai_confidence.setValue(round(s.ai_confidence * 100))
+            self.invert_check.setChecked(s.extraction_invert)
+        self.chroma_tol_label.setText(f"{self.chroma_tolerance.value()}%")
+        self.chroma_fade_label.setText(f"{self.chroma_fade.value()}%")
+        self.edge_low_label.setText(str(s.edge_canny_low))
+        self.edge_high_label.setText(str(s.edge_canny_high))
+        self.edge_dilate_label.setText(str(s.edge_dilate))
+        self.ai_conf_label.setText(f"{s.ai_confidence:.2f}")
+        self._show_chroma_color()
+        self._show_fill_parts(s.cuboid_fill_mode == "Fill")
+        self._show_extraction_parts(self.extraction_combo.currentIndex())
+        self._show_point()
+        self.fill_sliders.set_values(s.fill_count, s.fill_spacing, s.fill_lock_length)
+        self._update_output_label()
 
     def show_fill_settings(self, count, spacing, keep_length):
         """Follow the sliders of the 3D view, or the settings of a loaded result."""
@@ -428,13 +476,19 @@ class CuboidControls(QGroupBox):
     # --- Extraction mode ---
 
     def _on_extraction_changed(self, index):
-        self.extraction_stack.setCurrentIndex(index)
-        mode_map = {0: "none", 1: "chroma", 2: "edge_detect", 3: "ai_segment"}
-        mode = mode_map.get(index, "none")
+        mode = _EXTRACTIONS[index]
         self._state.extraction_mode = mode
         self._state.chroma_enabled = (mode == "chroma")
 
-        # Show/hide shared controls (invert, prompt, preview) for non-None modes
+        # Clear point prompt when switching modes
+        self._state.extraction_prompt_point = None
+        self._show_point()
+        self._show_extraction_parts(index)
+        self.settings_changed.emit()
+
+    def _show_extraction_parts(self, index):
+        """Show/hide shared controls (invert, prompt, preview) for non-None modes."""
+        self.extraction_stack.setCurrentIndex(index)
         visible = index > 0
         for w in self._shared_controls:
             w.setVisible(visible)
@@ -444,14 +498,8 @@ class CuboidControls(QGroupBox):
         self.clear_prompt_btn.setVisible(not chroma_mode and visible)
         self.preview_mask_btn.setVisible(visible)
 
-        # Clear point prompt when switching modes
-        self._state.extraction_prompt_point = None
-        self.clear_prompt_btn.setEnabled(False)
-
         if index == 3:
             self._update_ai_status()
-
-        self.settings_changed.emit()
 
     # --- Chroma Key ---
 
@@ -471,12 +519,16 @@ class CuboidControls(QGroupBox):
     def set_chroma_color(self, r, g, b):
         """Called after eyedropper samples a pixel."""
         self._state.chroma_color = (r, g, b)
+        self._show_chroma_color()
+        self.settings_changed.emit()
+
+    def _show_chroma_color(self):
+        r, g, b = self._state.chroma_color
         hex_color = f"#{r:02x}{g:02x}{b:02x}"
         self.chroma_swatch.setStyleSheet(
             f"background-color: {hex_color}; border: 1px solid #3c3c3c; border-radius: 3px;"
         )
         self.chroma_color_label.setText(f"({r}, {g}, {b})")
-        self.settings_changed.emit()
 
     # --- Edge Detect ---
 
@@ -542,15 +594,20 @@ class CuboidControls(QGroupBox):
     def set_prompt_point(self, x, y):
         """Called after user clicks on the frame for point prompt."""
         self._state.extraction_prompt_point = (x, y)
-        self.clear_prompt_btn.setEnabled(True)
-        self.prompt_btn.setText(f"Point: ({x}, {y})")
+        self._show_point()
         self.settings_changed.emit()
 
     def _on_clear_prompt(self):
         self._state.extraction_prompt_point = None
-        self.clear_prompt_btn.setEnabled(False)
-        self.prompt_btn.setText("Select object")
+        self._show_point()
         self.settings_changed.emit()
+
+    def _show_point(self):
+        """The button says which object is selected."""
+        point = self._state.extraction_prompt_point
+        self.clear_prompt_btn.setEnabled(point is not None)
+        self.prompt_btn.setText(
+            "Select object" if point is None else f"Point: ({point[0]}, {point[1]})")
 
     def _on_preview_mask_clicked(self):
         self.preview_mask_requested.emit()

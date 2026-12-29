@@ -81,6 +81,7 @@ class ResultsButton(QToolButton):
     save_wanted = Signal(list)
     rename_wanted = Signal(object)
     reveal_wanted = Signal(object)
+    settings_wanted = Signal(object)
     discard_wanted = Signal(list)
 
     def __init__(self, shelf, parent=None):
@@ -92,7 +93,7 @@ class ResultsButton(QToolButton):
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
         self.popup.setStyleSheet(_STYLE)
-        self.popup.setFixedWidth(470)
+        self.popup.setFixedWidth(620)
         layout = QVBoxLayout(self.popup)
         layout.setContentsMargins(10, 10, 10, 10)
         self.hint = QLabel()
@@ -108,10 +109,13 @@ class ResultsButton(QToolButton):
         self.save_btn = self._button("Save", lambda item: self.save_wanted.emit([item]))
         self.rename_btn = self._button("Rename…", self.rename_wanted.emit)
         self.reveal_btn = self._button("Show in Folder", self.reveal_wanted.emit)
+        self.settings_btn = self._button("Use Its Settings", self.settings_wanted.emit)
+        self.settings_btn.setToolTip("Put the settings of this result into the sidebar")
         self.discard_btn = self._button(
             "Move to Trash", lambda item: self.discard_wanted.emit([item]))
         row = QHBoxLayout()
-        for button in (self.save_btn, self.rename_btn, self.reveal_btn, self.discard_btn):
+        for button in (self.save_btn, self.settings_btn, self.rename_btn, self.reveal_btn,
+                       self.discard_btn):
             row.addWidget(button)
         layout.addLayout(row)
 
@@ -188,28 +192,30 @@ class ResultsButton(QToolButton):
 
     def _refresh_buttons(self, *_):
         item = self.selected()
-        for button in (self.rename_btn, self.reveal_btn):
+        for button in (self.rename_btn, self.reveal_btn, self.settings_btn):
             button.setEnabled(item is not None)
         for button in (self.save_btn, self.discard_btn):
             button.setEnabled(item is not None and not item.saved)
 
 
 class KeepDialog(QDialog):
-    """Which unsaved results to keep.  The rest goes to the Trash."""
+    """Which unsaved results to keep.  The rest goes to the Trash, unless *trash* is off."""
 
-    def __init__(self, items, question, parent=None, go_on="Close"):
+    def __init__(self, items, question, parent=None, go_on="Close", trash=True):
         super().__init__(parent)
         self.setWindowTitle("Unsaved results")
         self.setStyleSheet(_STYLE)
         self.setMinimumWidth(520)
-        self._go_on = go_on
+        self._go_on, self._trash = go_on, trash
         layout = QVBoxLayout(self)
         title = QLabel(question)
         title.setStyleSheet("color: #e0e0e0; font-size: 14px; font-weight: bold;")
         title.setWordWrap(True)
         layout.addWidget(title)
         note = QLabel("Tick the ones to keep. The others go to the Trash, where you can still "
-                      "get them back. Pictures and videos in Captures always stay.")
+                      "get them back. Pictures and videos in Captures always stay." if trash else
+                      "The ones you tick are saved and come back with the session. The others "
+                      "stay in the list of results, not saved.")
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -268,5 +274,7 @@ class KeepDialog(QDialog):
         if not self._before:
             self._remember()
         kept, count = len(self.kept()), self.list.count()
-        steps = [f"Save {kept}"] * bool(kept) + [f"Trash {count - kept}"] * (kept < count)
-        self.accept_btn.setText(f"{', '.join(steps)} and {self._go_on}")
+        steps = [f"Save {kept}"] * bool(kept)
+        if self._trash and kept < count:
+            steps.append(f"Trash {count - kept}")
+        self.accept_btn.setText(f"{', '.join(steps)} and {self._go_on}" if steps else self._go_on)

@@ -59,9 +59,13 @@ from models.project_state import ProjectState
 from models.result import (
     picture_of, result_kind, result_mode, result_views, sampling_of, scene_id, tag_result,
 )
+from models import recipe
 from models.result_shelf import ResultShelf
 from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
+from ui.session_desk import SessionDesk
+from ui.settings_desk import SettingsDesk
+from ui.start_page import StartPage
 from ui.results_list import THUMBNAIL, KeepDialog, ResultsButton, readable_size
 from ui.sidebar.video_panel import VideoPanel
 from ui.sidebar.mode_selector import ModeSelector
@@ -78,7 +82,7 @@ from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
-from utils import unsaved
+from utils import recent, unsaved
 from utils.captures import capture_name, default_output
 from utils.crash_log import log_dir
 from utils.find_video import describe_video
@@ -113,8 +117,11 @@ class MainWindow(QMainWindow):
 
         self._load_stylesheet()
         self._build_ui()
+        self.settings_desk = SettingsDesk(self)
+        self.session_desk = SessionDesk(self)
         self._build_menus()
         self._connect_signals()
+        self.setAcceptDrops(True)
 
     @property
     def _last_result(self):
@@ -266,11 +273,9 @@ class MainWindow(QMainWindow):
         # Stacked widget: page 0 = placeholder, page 1 = frame viewer
         self.preview_stack = QStackedWidget()
 
-        # Page 0: placeholder
-        placeholder = QLabel("Open a video file to begin")
-        placeholder.setAlignment(Qt.AlignCenter)
-        placeholder.setStyleSheet("color: #666666; font-size: 18px;")
-        self.preview_stack.addWidget(placeholder)  # index 0
+        # Page 0: the ways to begin
+        self.start_page = StartPage()
+        self.preview_stack.addWidget(self.start_page)  # index 0
 
         # Page 1: frame viewer
         self.frame_viewer = FrameViewer()
@@ -351,6 +356,8 @@ class MainWindow(QMainWindow):
         self.slittear_controls.undo_requested.connect(self._on_slittear_undo)
         self.slittear_controls.clear_requested.connect(self._on_slittear_clear)
         self._drawing_canvas.lines_changed.connect(self._on_slittear_lines_changed)
+        self.settings_desk.watch()
+        self.settings_desk.history.changed.connect(self.session_desk.refresh_title)
 
         # FrameViewer drag signals → update sidebar spinboxes
         self.frame_viewer.slit_dragged.connect(self.slice_controls.set_position_from_drag)
@@ -358,6 +365,11 @@ class MainWindow(QMainWindow):
         self.frame_viewer.cuboid_border_dragged.connect(self.cuboid_controls.set_borders_from_drag)
         self.frame_viewer.slitscan_border_dragged.connect(
             self.slitscan_controls.set_borders_from_drag)
+        self.frame_viewer.cylinder_center_dragged.connect(
+            self.cylinder_controls.set_center_from_drag)
+        self.frame_viewer.cylinder_radius_dragged.connect(
+            self.cylinder_controls.set_radius_from_drag)
+        self.frame_viewer.rings_center_dragged.connect(self.rings_controls.set_center_from_drag)
 
         # Eyedropper: cuboid chroma color picker
         self.cuboid_controls.eyedropper_requested.connect(
@@ -385,11 +397,13 @@ class MainWindow(QMainWindow):
 
         # The results of the session
         self.shelf.changed.connect(self._refresh_save_button)
+        self.shelf.changed.connect(self.session_desk.refresh_title)
         self._btn_save.clicked.connect(lambda: self._save_results([self.shelf.current]))
         self._btn_results.chosen.connect(self._open_shelved)
         self._btn_results.save_wanted.connect(self._save_results)
         self._btn_results.rename_wanted.connect(self._rename_result)
         self._btn_results.reveal_wanted.connect(lambda item: self._reveal(item.folder))
+        self._btn_results.settings_wanted.connect(self._use_settings_of)
         self._btn_results.discard_wanted.connect(self._discard_results)
 
         # Preview toggle buttons
@@ -402,6 +416,10 @@ class MainWindow(QMainWindow):
         self.video_panel.preview_loaded.connect(self._on_preview_loaded)
 
     def _build_menus(self):
+        self.session_desk.build_menu(self.menuBar().addMenu("&File"))
+        edit_menu = self.menuBar().addMenu("&Edit")
+        edit_menu.addAction(self.settings_desk.undo_action)
+        edit_menu.addAction(self.settings_desk.redo_action)
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction("Guide to the Lab", self._show_lab_guide)
         help_menu.addSeparator()
@@ -439,9 +457,37 @@ class MainWindow(QMainWindow):
         if self.state.current_mode == "Slit-tear":
             self.frame_viewer.set_drawing_canvas(self._drawing_canvas)
         self._show_lab_cuts()
+        self.settings_desk.history.begin()
+        recent.add(recent.FILM, video_source.file_path)
+        self.session_desk.refresh_title()
 
     def _on_view_changed(self, *_):
-        self.playback.set_active(self.preview_stack.currentWidget() is self.frame_viewer)
+        shown = self.preview_stack.currentWidget()
+        self.playback.set_active(shown is self.frame_viewer)
+        in_lab = self._lab is not None and shown is self._lab
+        self.settings_desk.set_keys(not in_lab)
+        self.session_desk.set_keys(not in_lab)
+
+    def is_generating(self):
+        return self._generating_mode is not None
+
+    def current_view(self):
+        """``frame``, ``2d``, ``3d`` or ``lab``."""
+        return ("frame", "2d", "3d", "lab")[max(0, self._preview_btn_group.checkedId())]
+
+    def show_lab(self):
+        """Go to the Lab and return it."""
+        self._btn_lab.click()
+        return self._lab
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls() and not self.is_generating():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        # After the drop, which must end first: there may be a question.
+        QTimer.singleShot(0, lambda: self.session_desk.drop(paths))
 
     def _on_frame_shown(self, frame_index):
         self.state.current_frame_index = frame_index
@@ -533,6 +579,7 @@ class MainWindow(QMainWindow):
         self.generate_panel.start_with_processor(processor)
 
     def _on_generation_finished(self, result):
+        mode, self._generating_mode = self._generating_mode, None
         self._set_controls_enabled(True)
 
         if not result:
@@ -540,8 +587,7 @@ class MainWindow(QMainWindow):
 
         # The result remembers its own mode and source: everything below, and
         # every later preview or export, depends on that and not on the sidebar.
-        result = tag_result(result, self._generating_mode or self.state.current_mode)
-        self._generating_mode = None
+        result = tag_result(result, mode or self.state.current_mode)
         result["sampling"] = sampling_of(self.state, result_mode(result))
         result["frame_range"] = f"{self.state.initial_frame}-{self.state.last_frame}"
         vs = self.state.video_source
@@ -551,7 +597,7 @@ class MainWindow(QMainWindow):
         self._last_result = result
 
         # Persist metadata so this output folder can be fully restored later
-        # by "Load Preview" without needing the original video file.
+        # by "Open Result Folder" without needing the original video file.
         # Non-fatal: a warning is printed if serialisation fails.
         try:
             from utils.export_metadata import save_export_metadata
@@ -709,7 +755,8 @@ class MainWindow(QMainWindow):
             f"Folder: {folder}\n\nThe generated images aren't affected.")
 
     def closeEvent(self, event):
-        if self._lab is not None and not self._lab.may_leave():
+        if (self._lab is not None and not self._lab.may_leave()) or (
+                not self.session_desk.may_leave()):
             self._closing_after_exports = False
             event.ignore()
             return
@@ -736,6 +783,9 @@ class MainWindow(QMainWindow):
         self._clear_away_the_rest()
         self._throw_away(self._to_discard)
         self._to_discard = []
+        self.session_desk.remember_last()
+        if self.state.video_source is not None:
+            self.state.video_source.close()
         super().closeEvent(event)
 
     def _ask_about_exports(self):
@@ -783,10 +833,25 @@ class MainWindow(QMainWindow):
         item = self.shelf.current
         self._btn_save.setVisible(item is not None and not item.saved)
 
-    def _open_shelved(self, item):
+    def _use_settings_of(self, item):
+        """Give the sidebar the settings that a result was made with."""
+        from PySide6.QtWidgets import QMessageBox
+        from utils.export_metadata import load_export_metadata
+        try:
+            made = recipe.from_metadata(load_export_metadata(item.folder))
+            if made is None:
+                raise ValueError("This result doesn't say how it was made.")
+            self.settings_desk.apply(made)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Settings not used", str(error))
+            return
+        self._btn_mask.click()
+        self.statusBar().showMessage(f"The settings of {item.name} are in the sidebar.", 6000)
+
+    def _open_shelved(self, item, view=None):
         """Go back to a result of this session, in the view that is open now."""
         self.playback.pause()
-        view = "2d" if self._btn_2d.isChecked() else None
+        view = view or ("2d" if self._btn_2d.isChecked() else None)
         if not os.path.isdir(item.folder):
             self.statusBar().showMessage(f"{item.name} isn't in its place any more.", 8000)
             return
@@ -949,9 +1014,10 @@ class MainWindow(QMainWindow):
                 pass  # it was never finished
         if found:
             self.shelf.changed.emit()
-            what = "1 result" if len(found) == 1 else f"{len(found)} results"
             self.statusBar().showMessage(
-                f"{what} of last time weren't saved. They are in the list under Results.", 15000)
+                "1 result of last time wasn't saved. It is in the list under Results."
+                if len(found) == 1 else f"{len(found)} results of last time weren't saved. "
+                "They are in the list under Results.", 15000)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1106,6 +1172,8 @@ class MainWindow(QMainWindow):
             self._lab = LabWorkspace()
             self._lab.cuts_changed.connect(self._show_lab_cuts)
             self.preview_stack.addWidget(self._lab)
+            if self.session_desk.lab_path:
+                self._lab.open(self.session_desk.lab_path)
         return self._lab
 
     def _show_lab_cuts(self):
@@ -1473,7 +1541,7 @@ class MainWindow(QMainWindow):
 
         vs = self.state.video_source
         # Fall back to dimensions from the result when no video is loaded
-        # (e.g. when restoring via "Load Preview").
+        # (e.g. when restoring via "Open Result Folder").
         frame_w = result.get("frame_width") or (vs.width if vs else None)
         frame_h = result.get("frame_height") or (vs.height if vs else None)
         if frame_w is None or frame_h is None:
@@ -1502,7 +1570,7 @@ class MainWindow(QMainWindow):
 
         vs = self.state.video_source
         # Fall back to frame dimensions stored in the result dict when no
-        # video is loaded (e.g. when restoring via "Load Preview").
+        # video is loaded (e.g. when restoring via "Open Result Folder").
         frame_w = result.get("frame_width") or (vs.width if vs else None)
         frame_h = result.get("frame_height") or (vs.height if vs else None)
         if frame_w is None or frame_h is None:
@@ -1628,3 +1696,4 @@ class MainWindow(QMainWindow):
         self.export_controls.setEnabled(enabled)
         self.frame_scrubber.setEnabled(enabled)
         self.playback.update_shortcuts()
+        self.settings_desk.refresh()

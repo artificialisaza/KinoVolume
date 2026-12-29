@@ -59,7 +59,10 @@ def test_closing_stops_a_running_generation(window):
 
 def test_generate_is_off_for_a_single_frame(window):
     class OneFrame:
-        frame_count, width, height, fps = 1, 32, 32, 25.0
+        frame_count, width, height, fps, file_path = 1, 32, 32, 25.0, ""
+
+        def close(self):
+            pass
     window.state.set_video_source(OneFrame())
     assert not window.generate_panel.generate_btn.isEnabled()
     assert "one frame" in window.generate_panel.status_label.text()

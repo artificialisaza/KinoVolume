@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.sidebar.quiet import quiet
+
 
 class SlitscanControls(QGroupBox):
     """Sidebar panel for Slit-scan (spatial-temporal scan) mode."""
@@ -230,14 +232,7 @@ class SlitscanControls(QGroupBox):
     def _on_mask_type_changed(self):
         mask_type = self.mask_type_combo.currentText()
 
-        # Update scan direction combo options
-        self.scan_dir_combo.blockSignals(True)
-        self.scan_dir_combo.clear()
-        if mask_type == "Vertical":
-            self.scan_dir_combo.addItems(["L→R", "R→L"])
-        else:
-            self.scan_dir_combo.addItems(["T→B", "B→T"])
-        self.scan_dir_combo.blockSignals(False)
+        self._offer_directions(mask_type)
 
         # Update sampling combo
         self.sampling_combo.blockSignals(True)
@@ -255,6 +250,37 @@ class SlitscanControls(QGroupBox):
         # Show/hide controls based on mask type and sampling mode
         self._update_control_visibility()
         self._on_setting_changed()
+
+    def _offer_directions(self, mask_type):
+        """The two directions that a slit of this type can travel."""
+        with quiet(self.scan_dir_combo):
+            self.scan_dir_combo.clear()
+            self.scan_dir_combo.addItems(
+                ["L→R", "R→L"] if mask_type == "Vertical" else ["T→B", "B→T"])
+
+    def show_settings(self):
+        """Show what the state says, without announcing a change."""
+        s = self._state
+        vs = s.video_source
+        with quiet(self.mask_type_combo, self.sampling_combo, self.scan_dir_combo,
+                   self.width_spin, self.plane_pos_spin, self.left_spin, self.right_spin,
+                   self.top_spin, self.bottom_spin, self.reverse_check):
+            self.mask_type_combo.setCurrentText(s.slitscan_mask_type)
+            self._offer_directions(s.slitscan_mask_type)
+            self.scan_dir_combo.setCurrentText(s.slitscan_scan_direction)
+            self.sampling_combo.setCurrentText(s.slitscan_sampling_mode)
+            self.width_spin.setValue(s.slitscan_slit_width)
+            if vs is not None:
+                self.plane_pos_spin.setRange(
+                    0, (vs.width if s.slitscan_mask_type == "Vertical" else vs.height) - 1)
+            self.plane_pos_spin.setValue(s.slitscan_plane_position)
+            self.left_spin.setValue(s.slitscan_border_left)
+            self.right_spin.setValue(s.slitscan_border_right)
+            self.top_spin.setValue(s.slitscan_border_top)
+            self.bottom_spin.setValue(s.slitscan_border_bottom)
+            self.reverse_check.setChecked(s.slitscan_reverse_time)
+        self._update_control_visibility()
+        self._update_info()
 
     def _on_sampling_changed(self):
         """Handle sampling mode change - update visibility and settings."""

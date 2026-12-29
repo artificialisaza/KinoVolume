@@ -196,7 +196,7 @@ DMG-only packaging (no rebuild):
   </a>
 </div>
 
-1. Click **Open Video** and choose a source clip.
+1. Click **Open Film…** and choose a source clip, or drop it on the window.
 2. Use the frame scrubber to choose the frame range you want to process.
 3. Adjust the sampling rate to skip frames when you want a lighter, faster run.
 4. Choose a visualization mode from the sidebar.
@@ -205,7 +205,7 @@ DMG-only packaging (no rebuild):
 7. Click **Generate**.
 8. Switch between **Mask Selection**, **2D Preview**, and **3D Preview** after generation.
 9. Press **Save Result** if you want to keep it. **Results** at the top right lists everything you made in this session; see [Results you keep](#results-you-keep).
-10. If needed, use **Load Preview...** later to reopen a previously generated output folder.
+10. If needed, use **Open Result Folder…** later to reopen a previously generated output folder.
 
 Useful workflow tip: the frame scrubber includes **Prev Cut** and **Next Cut** helpers for quickly finding likely hard cuts when you want to isolate a shot manually.
 
@@ -222,6 +222,15 @@ If you are new to the app, start with a short frame range and a higher sampling 
 | Preview buttons | Toggle between mask, 2D result, and 3D result | Helps you validate settings before committing to another run |
 | Auto-name subfolder | Creates `{video}_{mode}_{timestamp}` | Keeps experimental runs separated and easier to revisit |
 | Unsaved results | Ask when you close, ask before the next one, or save every one | Tries don't pile up in your folder |
+
+### Undo, presets and sessions
+
+- **Undo** (⌘Z, Edit menu) takes back changes of settings and of the marks, one at a time, up to 200. The menu says what would be undone. In the Lab the same keys belong to the Lab.
+- **Presets**, under the mode, are settings with a name. Some are built in; "Save These Settings…" adds your own. Places and borders follow the size of the frame, so a preset made on one film fits another. The marked stretch stays as it is.
+- **Use Its Settings**, in the Results list, puts the settings of an earlier result back into the sidebar, also from results of older versions.
+- **Save Session** (⌘S) writes a small `.kinovolume` file: the film, all settings, the frame you're at, the results and the Lab project. It's a list, not a copy: the film and the results stay in their folders. If you move everything together, it still opens.
+- Without a session file you can still **Go On** at the next start: the first page offers what was open the last time, and your recent films and sessions.
+- You can drop a film, a session, a Lab project or a result folder on the window.
 
 ## Mode guide
 

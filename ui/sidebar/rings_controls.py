@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from config import RINGS_MAX_OUTPUT_DIAMETER
+from ui.sidebar.quiet import quiet
 
 
 class RingsControls(QGroupBox):
@@ -113,12 +114,28 @@ class RingsControls(QGroupBox):
 
     def _on_sampling_changed(self):
         """Show/hide max resolution spinbox based on sampling mode."""
+        self._update_control_visibility()
+        self._on_setting_changed()
+
+    def _update_control_visibility(self):
         mode = self.sampling_combo.currentText()
         show_res = mode in ("All frames (scaled)", "Equal-area")
         for w in self._res_row_widgets:
             w.setVisible(show_res)
         self.max_res_spin.setVisible(show_res)
-        self._on_setting_changed()
+
+    def show_settings(self):
+        """Show what the state says, without announcing a change."""
+        s = self._state
+        with quiet(self.cx_spin, self.cy_spin, self.sampling_combo, self.max_res_spin,
+                   self.reverse_check):
+            self.cx_spin.setValue(s.rings_center_x)
+            self.cy_spin.setValue(s.rings_center_y)
+            self.sampling_combo.setCurrentText(s.rings_sampling_mode)
+            self.max_res_spin.setValue(s.rings_max_output)
+            self.reverse_check.setChecked(s.rings_reverse_time)
+        self._update_control_visibility()
+        self._update_info()
 
     def _on_video_changed(self):
         vs = self._state.video_source

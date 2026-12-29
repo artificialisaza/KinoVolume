@@ -1,6 +1,6 @@
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QStandardItemModel
-from PySide6.QtWidgets import QComboBox, QGroupBox, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QGroupBox, QLabel, QPushButton, QVBoxLayout
 
 
 MODE_DESCRIPTIONS = {
@@ -52,6 +52,12 @@ class ModeSelector(QGroupBox):
         self.description_label.setWordWrap(True)
         self.description_label.setObjectName("infoLabel")
         layout.addWidget(self.description_label)
+
+        # The menu comes from ui/settings_desk.py
+        self.preset_button = QPushButton("Presets")
+        self.preset_button.setToolTip(
+            "Settings of this mode under a name: use some, or save those you have now")
+        layout.addWidget(self.preset_button)
 
     def _on_mode_changed(self, mode: str):
         self.description_label.setText(MODE_DESCRIPTIONS.get(mode, ""))
