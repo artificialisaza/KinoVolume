@@ -181,8 +181,11 @@ class Block:
             painter.fillRect(part, color)
             painter.setTransform(before)
 
-    def locate(self, axis, at, place):
-        """The film place in a plane that is under a place on the screen, or None."""
+    def locate(self, axis, at, place, beyond=False):
+        """The film place in a plane that is under a place on the screen, or None.
+
+        *beyond*: also where the plane would go on past the edge of the block.
+        """
         transform = self._transform(axis, at)
         if transform is None:
             return None
@@ -191,7 +194,7 @@ class Block:
         found = {axis: at, first: inside.x(), second: inside.y()}
         for name in (first, second):
             low, high = self.limits(name)
-            if not low <= found[name] < high:
+            if not (beyond or low <= found[name] < high):
                 return None
         return tuple(found[name] for name in "txy")
 
@@ -306,15 +309,22 @@ def draw_crossing(painter, block, pictures, frame, x, y, smooth=True):
     return planes
 
 
-def place_under(block, planes, pointer):
-    """``(frame, x, y)`` of the nearest drawn plane under the pointer, or None."""
+def plane_under(block, planes, pointer):
+    """The nearest drawn plane under the pointer, ``(axis, at, part)``, or None."""
     for axis, at, part in reversed(planes):
         found = block.locate(axis, at, pointer)
-        if found is None:
-            continue
-        across, down = (found["txy".index(name)] for name in _NEXT[axis])
-        if part.left() <= across < part.right() and part.top() <= down < part.bottom():
-            limits = [block.limits(name) for name in "txy"]
-            return tuple(min(max(int(value), low), high - 1)
-                         for value, (low, high) in zip(found, limits))
+        if found is not None:
+            across, down = (found["txy".index(name)] for name in _NEXT[axis])
+            if part.left() <= across < part.right() and part.top() <= down < part.bottom():
+                return axis, at, part
     return None
+
+
+def place_under(block, planes, pointer):
+    """``(frame, x, y)`` of the nearest drawn plane under the pointer, or None."""
+    plane = plane_under(block, planes, pointer)
+    if plane is None:
+        return None
+    limits = [block.limits(name) for name in "txy"]
+    return tuple(min(max(int(value), low), high - 1)
+                 for value, (low, high) in zip(block.locate(*plane[:2], pointer), limits))

@@ -9,7 +9,8 @@ from lab import coding
 from lab.model import Annotation
 from tests.lab_ui.conftest import with_shots
 from ui.lab import actions
-from ui.lab.film_view import WORD, Tools
+from ui.lab.film_view import Tools
+from ui.lab.on_volume import WORD
 from ui.lab.side_panel import TrackList
 from ui.lab.timeline import GUTTER, Timeline
 
@@ -59,10 +60,10 @@ def drop(timeline, word, frame, kind="track"):
     place = QPointF(spot(timeline, frame, kind))
     move = QDragMoveEvent(place.toPoint(), Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier)
     timeline.dragMoveEvent(move)
-    ghost = timeline._ghost
+    ghost = timeline.ghost and (timeline.ghost[0], timeline.ghost[1][1:])
     timeline.grab()                         # with the word that is being dragged
     timeline.dropEvent(QDropEvent(place, Qt.CopyAction, data, Qt.LeftButton, Qt.NoModifier))
-    assert timeline._ghost is None
+    assert timeline.ghost is None
     return ghost and ghost[1]
 
 

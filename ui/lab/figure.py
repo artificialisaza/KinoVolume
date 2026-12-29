@@ -17,7 +17,7 @@ from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPolygonF
 from config import APP_NAME, APP_VERSION
 from lab import LabError
 from lab.sections import Window, read_sides
-from lab.units import clock
+from lab.units import clock, seconds
 from models.video_source import VideoSource
 from ui.lab import style
 from ui.lab.boxes import VIEWS, Look
@@ -34,6 +34,9 @@ _LEGEND_MARGIN = _MARGIN
 _TITLE_SIZE = 18
 _TITLE_ROOM = 40
 _DOTS_PER_INCH = 96             # at which a figure is as large as the view on the screen
+_CAPTION = 24                   # room for the line above each volume of a sheet
+_GAP = 8                        # between them
+_MOST_PIXELS = 16000            # of a side of a sheet
 _SWING = 30.0                   # degrees to each side
 
 STILL, TURN, SWING = "Stays where it is", "Turns once around", "Swings to both sides"
@@ -306,10 +309,14 @@ def save_still(path, folder, name, view, times, progress=lambda done, total: Non
     view = view.settled()
     with SharpPictures(path, view, [view.look], times, progress) as pictures:
         image, _ = draw_still(view, times, pictures)
+    return _write(image, folder, name, times, describe(view.scene))
+
+
+def _write(image, folder, name, times, about):
     dots = round(_DOTS_PER_INCH * times / 0.0254)
     image.setDotsPerMeterX(dots)
     image.setDotsPerMeterY(dots)
-    image.setText("Description", describe(view.scene))
+    image.setText("Description", about)
     image.setText("Software", f"{APP_NAME} {APP_VERSION}")
     target = free_name(os.path.join(folder, name + ".png"))
     if not image.save(target, "PNG"):
@@ -348,8 +355,11 @@ class Move:
                        zoom=look.zoom * (1 / look.zoom) ** share,
                        shift=tuple(side * (1 - share) for side in look.shift))
 
-    def at(self, view, number):
-        """The view in the picture with this number."""
+    def at(self, view, number, faster=1.0):
+        """The view in the picture with this number.
+
+        *faster*: how many times sooner than the video the film ends, and waits there.
+        """
         last = max(1, self.count - 1)
         # A turn ends one step before its beginning, so that it can be played in a loop
         around = self.camera in (TURN, SWING)
@@ -357,7 +367,7 @@ class Move:
         scene = view.scene
         if self.scan:
             start, end = scene.span
-            frame = start + round((end - 1 - start) * number / last)
+            frame = start + round((end - 1 - start) * min(1.0, faster * number / last))
             scene = replace(scene, place=(frame, *scene.place[1:]))
         return replace(view, scene=scene, look=look)
 
@@ -388,6 +398,195 @@ def fitted(view, move, pixels):
     return replace(view, sheet=sheet), times, entries
 
 
+# -- several volumes on one sheet -------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Sheet:
+    """Several volumes from the same side in the same scale, each with a line of text.
+
+    The views share look, size, ground and the ``reach`` of their scenes.
+    """
+
+    views: tuple
+    captions: tuple
+    columns: int = 0                    # 0: as many as look best
+    title: str = ""
+    legend: bool = False
+    shape: float | None = None
+
+    @property
+    def ground(self):
+        return self.views[0].ground
+
+    def settled(self):
+        """All from as far as the one that needs it most, so that the scale stays common."""
+        settled = [view.settled() for view in self.views]
+        far = next((view.look for old, view in zip(self.views, settled) if view is not old), None)
+        if far is None:
+            return self
+        return replace(self, views=tuple(replace(view, look=far) for view in self.views))
+
+    def at(self, move, number):
+        """All volumes run together; the shorter ones wait at their end."""
+        times = [float(seconds(view.scene.span[1] - view.scene.span[0], view.scene.source.fps))
+                 for view in self.views]
+        longest = max(times)
+        return replace(self, views=tuple(
+            move.at(view, number, longest / time if time else 1.0)
+            for view, time in zip(self.views, times)))
+
+    def legend_entries(self):
+        entries = []
+        for view in self.views if self.legend else ():
+            entries += [entry for entry in view.outline().legend if entry not in entries]
+        return entries
+
+
+@dataclass(frozen=True)
+class SheetPlan:
+    """Where everything on a sheet goes, in pixels of the screen."""
+
+    cell: QRectF                        # the part of every view that is drawn
+    columns: int
+    size: tuple
+    corner: tuple                       # of the first cell
+    entries: tuple                      # of the legend
+
+
+def plan_sheet(sheet, sheets=None, shape=None):
+    """Lay out a sheet; *sheets* are all states of it that must fit, for a video."""
+    cell = QRectF()
+    for state in sheets or [sheet]:
+        for view in state.views:
+            cell = cell.united(view.needed())
+    wide, high = cell.width() + _GAP, cell.height() + _CAPTION + _GAP
+    shape = shape or sheet.shape
+    count = len(sheet.views)
+    columns = min(sheet.columns, count) or min(
+        range(1, count + 1),
+        key=lambda number: _unlike(number * wide / (-(-count // number) * high), shape or 1.5))
+    rows, entries = -(-count // columns), sheet.legend_entries()
+    inner = columns * wide - _GAP, rows * high - _GAP
+    width, top = inner[0], title_height(sheet)
+    height = inner[1] + top + legend_height(entries, width)
+    if shape:
+        for _ in range(3):              # a wider sheet can need fewer rows for the legend
+            around = top + legend_height(entries, width)
+            width = max(inner[0], (inner[1] + around) * shape)
+            height = max(width / shape, inner[1] + top + legend_height(entries, width))
+    left = (width - inner[0]) / 2
+    spare = height - inner[1] - top - legend_height(entries, width)
+    return SheetPlan(cell, columns, (width, height), (left, top + spare / 2), tuple(entries))
+
+
+def _unlike(shape, wanted):
+    return abs(math.log(shape / wanted))
+
+
+def draw_sheet(sheet, plan, pixels, times, pictures):
+    """An image of *pixels*.  *pictures* has one entry for each volume, or None."""
+    image = QImage(*pixels, QImage.Format_ARGB32_Premultiplied)
+    if image.isNull():
+        raise LabError("There isn't enough memory for a picture of this size")
+    inks, cell, drawing = sheet.ground.inks, plan.cell, None
+    image.fill(sheet.ground.color or Qt.transparent)
+    with QPainter(image) as painter:
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.TextAntialiasing)
+        painter.scale(times, times)
+        if title_height(sheet):
+            _draw_title(painter, sheet, plan.size[0])
+        for index, (view, caption, planes) in enumerate(
+                zip(sheet.views, sheet.captions, pictures)):
+            row, column = divmod(index, plan.columns)
+            painter.save()
+            painter.translate(plan.corner[0] + column * (cell.width() + _GAP),
+                              plan.corner[1] + row * (cell.height() + _CAPTION + _GAP))
+            painter.setFont(style.small(12, True))
+            painter.setPen(inks.ink)
+            room = QRectF(_MARGIN / 2, 2, cell.width() - _MARGIN, _CAPTION - 2)
+            painter.drawText(room, Qt.AlignVCenter | Qt.AlignLeft, painter.fontMetrics(
+                ).elidedText(caption, Qt.ElideRight, int(room.width())))
+            painter.translate(-cell.x(), _CAPTION - cell.y())
+            painter.setClipRect(cell)
+            drawing = VolumeDrawing(view.scene, view.block(), cell, inks)
+            drawing.draw(painter, planes)
+            painter.restore()
+        below = legend_height(plan.entries, plan.size[0])
+        _draw_legend(painter, plan.entries, plan.size[0], plan.size[1] - below, inks)
+    return image, drawing
+
+
+def sheet_pixels(plan, times):
+    return tuple(max(1, round(side * times)) for side in plan.size)
+
+
+class _ManyPictures:
+    """The planes of all volumes of a sheet; closes what was opened if one can't be read."""
+
+    def __init__(self, paths, sheet, looks, times, progress):
+        self.all = []
+        try:
+            for index, (path, view) in enumerate(zip(paths, sheet.views)):
+                self.all.append(SharpPictures(
+                    path, view, looks, times, lambda done, total, index=index: progress(
+                        index * total + done, total * len(paths))))
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        for pictures in self.all:
+            pictures.close()
+
+    def __enter__(self):
+        return self.all
+
+    def __exit__(self, *_):
+        self.close()
+
+
+def save_sheet(paths, folder, name, sheet, times, progress=lambda done, total: None):
+    """Save several volumes as one PNG and return its name."""
+    sheet = sheet.settled()
+    plan = plan_sheet(sheet)
+    pixels = sheet_pixels(plan, times)
+    if max(pixels) > _MOST_PIXELS:
+        times *= _MOST_PIXELS / max(pixels)
+        pixels = sheet_pixels(plan, times)
+    with _ManyPictures(paths, sheet, [sheet.views[0].look], times, progress) as pictures:
+        image, _ = draw_sheet(sheet, plan, pixels, times, pictures)
+    return _write(image, folder, name, times,
+                  "; ".join(describe(view.scene) for view in sheet.views))
+
+
+def fitted_sheet(sheet, move, pixels):
+    """``(sheet, plan, times)`` for a video of exactly this many *pixels*."""
+    sheet, count = sheet.settled(), min(move.count, _MOST_LOOKS)
+    numbers = {round(index * (move.count - 1) / max(1, count - 1)) for index in range(count)}
+    if move.camera == STILL:
+        numbers = {0}
+    plan = plan_sheet(sheet, [sheet.at(move, number) for number in sorted(numbers)],
+                      pixels[0] / pixels[1])
+    return sheet, plan, min(pixels[0] / plan.size[0], pixels[1] / plan.size[1])
+
+
+def save_sheet_video(paths, folder, name, sheet, move, pixels, kind=MP4,
+                     progress=lambda done, total: None):
+    """A video of several volumes that run together; returns its name."""
+    pixels = even(pixels)
+    sheet, plan, times = fitted_sheet(sheet, move, pixels)
+    looks, reading = move.looks(sheet.views[0]), move.count
+
+    def read(done, count):
+        progress(round(reading * done / count), reading + move.count)
+    with _ManyPictures(paths, sheet, looks, times, read) as pictures:
+        def picture(number):
+            return draw_sheet(sheet.at(move, number), plan, pixels, times, pictures)[0]
+        return _record(folder, name, pixels, move, kind, picture,
+                       lambda number: progress(reading + number, reading + move.count))
+
+
 def pixels_of(image, transparent):
     """The rows of an image as the recorder wants them."""
     kind, channels = ((QImage.Format_RGBA8888, 4) if transparent else (QImage.Format_RGB888, 3))
@@ -401,7 +600,6 @@ def pixels_of(image, transparent):
 def save_video(path, folder, name, view, move, pixels, kind=MP4,
                progress=lambda done, total: None):
     """Draw every picture of a move and save them as a video; returns its name."""
-    transparent = is_transparent(kind)
     pixels = even(pixels)
     view, times, entries = fitted(view, move, pixels)
     window = view.scene.span[1] - view.scene.span[0]
@@ -411,14 +609,22 @@ def save_video(path, folder, name, view, move, pixels, kind=MP4,
     def read(done, count):
         progress(round(reading * done / count), total)
     with SharpPictures(path, view, move.looks(view), times, read) as pictures:
-        ending = {MP4: ".mp4", PRORES: ".mov"}.get(kind, "")
-        recorder = VideoRecorder(os.path.join(folder, name + ending), pixels, move.fps, kind)
-        try:
-            for number in range(move.count):
-                progress(reading + number, total)
-                image, _ = draw(move.at(view, number), pixels, times, pictures, entries)
-                recorder.add(pixels_of(image, transparent))
-            return recorder.finish()
-        except BaseException:
-            recorder.cancel()
-            raise
+        def picture(number):
+            return draw(move.at(view, number), pixels, times, pictures, entries)[0]
+        return _record(folder, name, pixels, move, kind, picture,
+                       lambda number: progress(reading + number, total))
+
+
+def _record(folder, name, pixels, move, kind, picture, progress):
+    """Write the pictures that *picture* gives for each number."""
+    transparent = is_transparent(kind)
+    ending = {MP4: ".mp4", PRORES: ".mov"}.get(kind, "")
+    recorder = VideoRecorder(os.path.join(folder, name + ending), pixels, move.fps, kind)
+    try:
+        for number in range(move.count):
+            progress(number)
+            recorder.add(pixels_of(picture(number), transparent))
+        return recorder.finish()
+    except BaseException:
+        recorder.cancel()
+        raise

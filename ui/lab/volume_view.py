@@ -18,6 +18,7 @@ from ui.lab import style
 from ui.lab.boxes import VIEWS, BoxCamera, Pictures, clamp_zoom, place_under
 from ui.lab.canvas import image_of
 from ui.lab.marks_list import MarksButton
+from ui.lab.on_volume import Marker, MarkingButton, WordTarget
 from ui.lab.volume_drawing import EVERYTHING, Scene, VolumeDrawing, measured
 from ui.preview.navigation import Navigation, NavigationSettings
 
@@ -46,7 +47,7 @@ class Hand(Navigation):
         return super().eventFilter(watched, event)
 
 
-class VolumeCanvas(QWidget):
+class VolumeCanvas(WordTarget, QWidget):
     activated = Signal(str)
 
     def __init__(self, session, tools, service, parent=None):
@@ -66,6 +67,8 @@ class VolumeCanvas(QWidget):
         self.hand = Hand(self, self.camera, NavigationSettings(), self)
         self.hand.clicked.connect(self._on_click)
         self.hand.picked.connect(self._on_double_click)
+        self.hand.grabber = Marker(self, tools)
+        self.setAcceptDrops(True)
         self.camera.changed.connect(self.update)
         for signal in (session.changed, session.film_changed, session.replaced,
                        session.cursor.moved, session.selection_changed, session.marks_changed,
@@ -92,14 +95,19 @@ class VolumeCanvas(QWidget):
 
     # -- the mouse --------------------------------------------------------------------
 
+    def volume_at(self, _place):
+        return (self.session.source_id, self.block(), self._planes) if self._planes else None
+
+    def stretch_under(self, word_id, place):
+        found = place_under(self.block(), self._planes, place) if self._planes else None
+        if found is None:
+            return None
+        shot = self.session.shot_at(found[0])
+        return self.session.stretch_for(word_id, self.session.source_id, found[0],
+                                        (shot.start, shot.end) if shot else None)
+
     def item_at(self, place):
-        best, nearest = None, _REACH
-        here = np.array([place.x(), place.y()])
-        for item_id, points in self._targets:
-            distance = _to_lines(here, points)
-            if distance < nearest:
-                best, nearest = item_id, distance
-        return best
+        return target_at(self._targets, place)
 
     def _on_click(self, place, several):
         item, chosen = self.item_at(place), self.session.selection
@@ -127,7 +135,8 @@ class VolumeCanvas(QWidget):
             (min(max(cursor.frame, start), end - 1), cursor.x, cursor.y), self.solid, self.depth,
             session.cut_frames(), frozenset(session.highlight), session.selection,
             session.selection, self.tools.hidden, self.tools.shows,
-            frozenset(session.selection) if self.tools.only else None)
+            frozenset(session.selection) if self.tools.only else None,
+            marks=session.marks, ghost=ghost_of(session.project, self.ghost))
 
     def block(self):
         return self.scene().block(self.camera, self.width(), self.height())
@@ -182,6 +191,25 @@ class VolumeCanvas(QWidget):
         painter.drawText(QRectF(6, 0, width, 18), Qt.AlignVCenter, title)
 
 
+def target_at(targets, place):
+    """The id of the item whose lines are nearest to a place on the screen, or None."""
+    best, nearest = None, _REACH
+    here = np.array([place.x(), place.y()])
+    for item_id, points in targets:
+        distance = _to_lines(here, points)
+        if distance < nearest:
+            best, nearest = item_id, distance
+    return best
+
+
+def ghost_of(project, ghost):
+    """What is dragged over a volume, as its ``Scene`` wants it."""
+    if ghost is None:
+        return None
+    word_id, (_, start, end) = ghost
+    return project.categories[word_id].color, (start, end)
+
+
 def _to_lines(place, points):
     """The distance of a place from the nearest of some lines through *points*."""
     if len(points) == 1:
@@ -212,6 +240,7 @@ class VolumeView(QWidget):
                               "Off: three planes that cross at the crosshair")
         self.solid.toggled.connect(self.canvas.set_solid)
         self.marks = MarksButton(session, tools)
+        self.marking = MarkingButton(tools)
         self.depth = QSlider(Qt.Horizontal)
         self.depth.setRange(30, 800)
         self.depth.setValue(200)
@@ -224,7 +253,8 @@ class VolumeView(QWidget):
         bar = QHBoxLayout()
         bar.setContentsMargins(6, 2, 6, 2)
         bar.setSpacing(6)
-        for widget in (self.view, self.solid, self.marks, self.depth_name, self.depth):
+        for widget in (self.view, self.solid, self.marks, self.marking, self.depth_name,
+                       self.depth):
             bar.addWidget(widget)
         bar.addStretch(1)
         self.save = QToolButton()

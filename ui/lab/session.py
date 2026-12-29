@@ -5,6 +5,7 @@ All numbers come from ``lab/``.
 """
 
 import logging
+import math
 import os
 from functools import partial
 
@@ -411,6 +412,35 @@ class LabSession(QObject):
         shot = self.shot_at()
         return ("shot", shot) if shot else None
 
+    def stretch_for(self, word_id, source_id, frame, otherwise):
+        """Where a word goes that is let go on a frame: ``(source id, start, end)`` or None.
+
+        The marks if they hold the frame, else *otherwise*, a ``(start, end)`` or None, else a
+        section of the same track that is there, else some free room around the frame.
+        """
+        project = self.project
+        track, source = project.track_of(word_id), project.sources.get(source_id)
+        if track is None or source is None:
+            return None
+        marks = self.marks if source_id == self.source_id else None
+        if marks and marks[0] <= frame < marks[1]:
+            return (source_id, *marks)
+        if otherwise is not None:
+            return (source_id, *otherwise)
+        before, after = 0, source.frame_count
+        for item in project.in_source("annotations", source_id):
+            if item.track != track.id:
+                continue
+            if item.start <= frame < item.end:
+                return source_id, item.start, item.end
+            if item.end <= frame:
+                before = max(before, item.end)
+            elif item.start > frame:
+                after = min(after, item.start)
+        first, last = self.window if source_id == self.source_id else (0, source.frame_count)
+        half = max(math.ceil((last - first) / 16), 4)
+        return source_id, max(before, frame - half), min(after, frame + half)
+
     def goal_text(self):
         """The same in words."""
         goal = self.goal()
@@ -653,9 +683,10 @@ class LabSession(QObject):
             self.message.emit(f"Cuts found: {changes.found}{kept}")
         return changes
 
-    def cut_frames(self):
-        """The first frames of the shots of the film that is shown."""
-        return tuple(shot.start for shot in shots.starts_with_cut(self.project, self.source_id))
+    def cut_frames(self, source_id=""):
+        """The first frames of the shots of a film, or of the one that is shown."""
+        return tuple(shot.start for shot in shots.starts_with_cut(
+            self.project, source_id or self.source_id))
 
     def known_cuts(self):
         """The cuts for the app's own timeline, or None without shots."""

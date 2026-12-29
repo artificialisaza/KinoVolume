@@ -65,8 +65,8 @@ def ruler(first, last, room):
     """``(seconds, text)`` for round times that are at least *room* seconds apart."""
     step = next((tick for tick in _STEPS if tick >= room), _STEPS[-1])
     for index in range(math.ceil(first / step), math.floor(last / step) + 1):
-        minutes, rest = divmod(round(index * step * 100), 6000)
-        text = f"{minutes // 60}:{minutes % 60:02d}:{rest // 100:02d}"
+        minutes, rest = divmod(abs(round(index * step * 100)), 6000)
+        text = f"{'−' if index < 0 else ''}{minutes // 60}:{minutes % 60:02d}:{rest // 100:02d}"
         yield index * step, text if step >= 1 else f"{text}.{rest % 100:02d}"
 
 

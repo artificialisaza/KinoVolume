@@ -25,7 +25,6 @@ from ui.lab.volume_drawing import EVERYTHING
 
 _REACH = 7                  # pixels from which something can be taken
 _DRAG = 4                   # pixels after which a press is a drag
-WORD = "application/x-kinovolume-word"      # a word that is dragged: its id
 _drags = count()
 
 
@@ -42,6 +41,7 @@ class Tools(QObject):
         self.hidden = frozenset()       # ids of tracks, words, groups, measurements
         self.shows = EVERYTHING         # kinds of marks in the volumes
         self.only = False               # volumes show only what is chosen
+        self.marking = False            # dragging on a volume marks a stretch
 
     def take(self, name):
         if TOOLS[name] is not self.current:
@@ -51,6 +51,11 @@ class Tools(QObject):
     def set_snapping(self, on):
         self.snapping = on
         self.changed.emit()
+
+    def set_marking(self, on):
+        if bool(on) != self.marking:
+            self.marking = bool(on)
+            self.changed.emit()
 
     def hide(self, ids):
         self.show(self.shows, ids, self.only)

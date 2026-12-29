@@ -64,6 +64,10 @@ class Scene:
     only: frozenset | None = None       # ids of the sections and measurements to draw
     bar: bool = False                   # a length with its number of seconds
     roomy: bool = False                 # rows far enough apart for names along them
+    marks: tuple | None = None          # a marked stretch, tinted
+    ghost: tuple | None = None          # (colour, (start, end)) of a word that is dragged here
+    cursor: int | None = None           # a frame to outline besides the shown one
+    reach: float | None = None          # the diagonal that fits, for one scale in many views
 
     @property
     def source(self):
@@ -78,7 +82,7 @@ class Scene:
         source = self.source
         wide = source.width * float(source.pixel_aspect) / source.height
         size = wide, 1.0, self.depth
-        scale = 0.92 * min(width, height * 1.15) / np.linalg.norm(size)
+        scale = 0.92 * min(width, height * 1.15) / (self.reach or np.linalg.norm(size))
         middle = width / 2 + camera.shift[0], height / 2 + camera.shift[1]
         return Block(camera, middle, scale * camera.zoom, size, (source.width, source.height),
                      self.span)
@@ -135,6 +139,10 @@ class VolumeDrawing:
                 self.planes = draw_crossing(painter, block, pictures, frame, x, y, smooth)
             if scene.highlight:
                 self._veil(painter, frame if scene.solid else block.span[0])
+            if scene.marks:
+                self._tint(painter, scene.marks, style.MARKED)
+            if scene.ghost:
+                self._tint(painter, scene.ghost[1], style.color_of(scene.ghost[0], 150))
         if "cuts" in scene.shows:
             self._draw_cuts(painter)
         names = [*self._draw_sections(painter), *self._draw_measurements(painter)]
@@ -165,14 +173,37 @@ class VolumeDrawing:
                 if not piece.isEmpty():
                     block.fill_plane(painter, axis, at, piece, style.VEIL)
 
+    def _tint(self, painter, span, color):
+        """Lay a colour over a stretch, and lines around its ends."""
+        block = self.block
+        start, end = max(span[0], block.span[0]), min(span[1], block.span[1])
+        if start >= end:
+            return
+        for axis, at, part in self.planes:
+            if axis == "t":
+                if start <= self.scene.place[0] < end:
+                    block.fill_plane(painter, axis, at, part, color)
+                continue
+            piece = part.intersected(QRectF(start, 0, end - start, part.bottom()))
+            if not piece.isEmpty():
+                block.fill_plane(painter, axis, at, piece, color)
+        for frame in (start, end):
+            self._outline(painter, frame, self.inks.ink)
+
     def _draw_front(self, painter):
         """The frame that is shown, as a thin outline in the volume."""
-        block, frame = self.block, self.scene.place[0]
+        cursor, (low, high) = self.scene.cursor, self.block.span
+        if cursor is not None and low <= cursor < high:
+            self._outline(painter, cursor, style.ACCENT)
+        self._outline(painter, self.scene.place[0], style.ACCENT)
+
+    def _outline(self, painter, frame, color):
+        block = self.block
         width, height = block.picture
         corners = [(frame, 0, 0), (frame, width, 0), (frame, width, height), (frame, 0, height)]
         draw_lines(painter, block, [pair for index in range(4) for pair in
                                     (corners[index], corners[(index + 1) % 4])],
-                   style.ACCENT, 1.2, dark=False)
+                   color, 1.2, dark=False)
 
     def side(self):
         """The column at whose edge the brackets hang: the one nearer to the viewer."""

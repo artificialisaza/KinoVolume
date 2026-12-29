@@ -57,7 +57,7 @@ class LabWorkspace(QWidget):
         self.session.view_state = self.state
         self.page = FilmPage(self.session)
         self.strips = StripsView(self.session)
-        self.sections = SectionsView(self.session)
+        self.sections = SectionsView(self.session, self.page.tools)
         self.charts = ChartsPanel(self.session)
         self.tables = TablesPanel(self.session)
         self.inspector = Inspector(self.session)
@@ -90,7 +90,8 @@ class LabWorkspace(QWidget):
         self.charts.export_wanted.connect(lambda: self.export(CHARTS))
         self.charts.method_wanted.connect(self.explain)
         self.tables.export_wanted.connect(lambda: self.export(TABLES))
-        self.page.volume.figure_wanted.connect(self.save_view)
+        for view in (self.page.volume, self.sections):
+            view.figure_wanted.connect(self.save_view)
         self.inspector.method_wanted.connect(self.explain)
         self.session.message.connect(self.tell)
         self.session.saved_changed.connect(self._show_title)
@@ -128,6 +129,7 @@ class LabWorkspace(QWidget):
         self._left.setMinimumWidth(180)
         self._right = QTabWidget()
         self._right.setDocumentMode(True)
+        self._right.tabBar().setDrawBase(False)
         self._right.addTab(self.inspector, "Details")
         self._right.addTab(self.groups, "Groups")
         self._right.setMinimumWidth(260)
@@ -351,7 +353,14 @@ class LabWorkspace(QWidget):
         self._open_saving(dialog)
 
     def save_view(self):
-        """Ask how to save the 3D view of the film that is shown."""
+        """Ask how to save the volumes of the page Sections, or else that of the film."""
+        if self.pages.currentWidget() is self.sections:
+            dialog = self.sections.figure_dialog(self)
+            if dialog is None:
+                self.tell("Choose what to show first; it can be saved if the film is found")
+            else:
+                self._open_saving(dialog)
+            return
         if self.session.source is None or not self.session.file_of(self.session.source_id):
             self.tell("The 3D view can be saved when a film is open and its file is found")
             return

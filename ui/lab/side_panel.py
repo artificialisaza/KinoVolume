@@ -13,7 +13,7 @@ from lab import coding, codebooks, films
 from lab.model import Category, Track
 from lab.units import clock
 from ui.lab import actions, style
-from ui.lab.film_view import WORD
+from ui.lab.on_volume import WORD
 from ui.locate_video import confirm_other_film
 
 _ID = Qt.UserRole
@@ -197,7 +197,7 @@ class FilmList(QWidget):
 
 
 class _WordTree(QTreeWidget):
-    """Its words can be dragged to the timeline."""
+    """Its words can be dragged to the timeline and to a volume."""
 
     is_word = staticmethod(lambda item_id: False)
 

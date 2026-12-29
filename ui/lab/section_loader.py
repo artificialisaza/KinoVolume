@@ -14,15 +14,17 @@ logger = logging.getLogger(__name__)
 
 LAYERS = 150                    # a section is a few hundred pixels long at most
 WIDTH = 160
+FINE = 320, 360                 # layers and width of the one that fills the page
 _KEEP = 24                      # about 6 MB each
+_KEEP_FINE = 3                  # about 60 MB each
 _TELL_EVERY = 0.1
 _JOIN_SECONDS = 3.0
 
 
 class _Entry:
-    def __init__(self, path, size, span):
+    def __init__(self, path, size, span, layers=LAYERS, width=WIDTH):
         self.path = path
-        self.volume = SmallVolume(Window.of(*span, LAYERS), size, WIDTH)
+        self.volume = SmallVolume(Window.of(*span, layers), size, width)
         self.left = self.volume.window.order()  # the thread takes them away
 
 
@@ -43,7 +45,10 @@ class SectionLoader(QObject):
         self._thread.start()
 
     def want(self, places):
-        """Load these ``(path, size, span)``, the first ones first.  Others can wait."""
+        """Load these ``(path, size, span)``, the first ones first.  Others can wait.
+
+        ``(path, size, span, *FINE)`` is the same with more to see from near.
+        """
         entries = []
         for place in places:
             if place not in self._entries:
@@ -52,6 +57,9 @@ class SectionLoader(QObject):
             entries.append(self._entries[place])
         while len(self._entries) > max(_KEEP, len(entries)):
             self._entries.popitem(last=False)
+        fine = [place for place in self._entries if len(place) > 3]
+        for place in fine[:-_KEEP_FINE]:
+            del self._entries[place]
         with self._condition:
             self._wanted = entries
             self._condition.notify()

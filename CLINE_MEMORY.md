@@ -201,6 +201,10 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - `ui/lab/volume_drawing.py` draws the 3D view from a plain `Scene`, for the screen and for
   files. `ui/lab/figure.py` saves pictures and videos with it, in the background, and reads
   the planes from the film in full size. The scale bar must keep the length of the time map.
+- `ui/lab/on_volume.py` has what volumes and timelines share when words are dropped on them
+  or a stretch is marked (`WordTarget`, `Marker`). `session.stretch_for` alone decides where
+  a word goes: marks, then what is under the pointer, then free room.
+- Page Sections: `Scene.reach` keeps one scale for all volumes of a page or sheet.
 - Charts: `lab/charts.py` prepares numbers, `lab/figures.py` draws with matplotlib. Import
   `figures` only when needed (0.5 s). A saved chart holds its settings, never a picture.
 - `macos.spec` names matplotlib's SVG and PDF parts and copies the libraries' version

@@ -550,6 +550,7 @@ class TablesPanel(QTabWidget):
         self.session = session
         self.setAccessibleName("Tables")
         self.setDocumentMode(True)
+        self.tabBar().setDrawBase(False)
         export = QToolButton()
         export.setText("Export…")
         export.setToolTip("Save tables for a spreadsheet or a statistics program")

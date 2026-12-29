@@ -12,7 +12,6 @@ from PySide6.QtCore import QLineF, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy
 
-from lab import coding
 from lab.coding import is_hidden, theme_spans
 from lab.features import FEATURES
 from lab.measure import SERIES
@@ -21,7 +20,8 @@ from lab.units import seconds
 from lab.wording import number
 from ui.lab import style
 from ui.lab.canvas import veil
-from ui.lab.film_view import _DRAG, WORD, FilmView, _far, zoom_time
+from ui.lab.film_view import _DRAG, FilmView, _far, zoom_time
+from ui.lab.on_volume import WordTarget
 
 GUTTER = 108                    # for the names of the rows
 _RULER, _OVERVIEW, _ROW, _THEME, _CURVE = 20, 22, 24, 11, 44
@@ -43,7 +43,7 @@ class _Row:
     ends: object = None
 
 
-class Timeline(FilmView):
+class Timeline(WordTarget, FilmView):
     view = "timeline"
 
     def __init__(self, session, tools, parent=None):
@@ -53,7 +53,6 @@ class Timeline(FilmView):
         self.features = ["brightness", "change_brightness"]     # shown as curves
         self._rows = None
         self._curves = {}
-        self._ghost = None          # (word, span) that is being dragged over the timeline
         self.setAcceptDrops(True)
         self._overview = None       # how the overview is being dragged, see _take_overview
         session.window_changed.connect(self._on_window)
@@ -271,69 +270,18 @@ class Timeline(FilmView):
 
     # -- words that are dropped here --------------------------------------------------
 
-    def _span_for(self, word_id, place):
-        """Where a word goes that is let go at this place: ``(start, end)`` or None."""
-        session, project = self.session, self.session.project
-        row, track = self.row_at(place.y()), project.track_of(word_id)
-        if session.source is None or track is None or row is None or place.x() < GUTTER:
+    def stretch_under(self, word_id, place):
+        session = self.session
+        row = self.row_at(place.y())
+        if session.source is None or row is None or place.x() < GUTTER:
             return None
-        count = session.source.frame_count
-        frame = min(max(math.floor(self.to_film(place)[0]), 0), count - 1)
-        if session.marks and session.marks[0] <= frame < session.marks[1]:
-            return session.marks
-        if row.kind == "shots":
-            shot = session.shot_at(frame)
-            if shot is not None:
-                return shot.start, shot.end
-        before, after = 0, count
-        for item in project.in_source("annotations", session.source_id):
-            if item.track != track.id:
-                continue
-            if item.start <= frame < item.end:
-                return item.start, item.end
-            if item.end <= frame:
-                before = max(before, item.end)
-            elif item.start > frame:
-                after = min(after, item.start)
-        first, last = session.window
-        half = max(math.ceil((last - first) / 16), 4)
-        return max(before, frame - half), min(after, frame + half)
-
-    @staticmethod
-    def _word_in(event):
-        data = event.mimeData()
-        return bytes(data.data(WORD)).decode() if data.hasFormat(WORD) else ""
-
-    def dragEnterEvent(self, event):
-        if self._word_in(event):
-            event.acceptProposedAction()
-
-    def dragMoveEvent(self, event):
-        word = self._word_in(event)
-        span = self._span_for(word, event.position()) if word else None
-        self._ghost = (word, span) if span else None
-        self.update()
-        event.setAccepted(span is not None)
-
-    def dragLeaveEvent(self, _event):
-        self._ghost = None
-        self.update()
-
-    def dropEvent(self, event):
-        word, self._ghost = self._word_in(event), None
-        span = self._span_for(word, event.position()) if word else None
-        if span is not None:
-            session = self.session
-            made = session.attempt(coding.code_spans, session.history,
-                                   session.project.track_of(word).id,
-                                   [(session.source_id, *span)], word)
-            if made:
-                session.select(*(item.id for item in made))
-            event.acceptProposedAction()
-        self.update()
+        frame = min(max(math.floor(self.to_film(place)[0]), 0), session.source.frame_count - 1)
+        shot = session.shot_at(frame) if row.kind == "shots" else None
+        return session.stretch_for(word_id, session.source_id, frame,
+                                   (shot.start, shot.end) if shot else None)
 
     def _draw_ghost(self, painter, rows):
-        word_id, (start, end) = self._ghost
+        word_id, (_, start, end) = self.ghost
         project = self.session.project
         word, track = project.categories.get(word_id), project.track_of(word_id)
         row = next((row for row in rows if row.id == track.id), None) if word else None
@@ -457,7 +405,7 @@ class Timeline(FilmView):
             veil(painter, self, self.session, self.shown_area())
         self._draw_marks(painter, rows)
         self._draw_chosen(painter, rows)
-        if self._ghost is not None:
+        if self.ghost is not None:
             self._draw_ghost(painter, rows)
         self._draw_cursor(painter)
         painter.restore()
