@@ -47,8 +47,11 @@ class FilmPart:
         return cls(TimeMap.from_result(result), crop, kind == "cylinder",
                    result.get("source_video") or {}, result.get("output_dir") or "")
 
-    def cut(self, picture):
-        """The part of a film frame that belongs in the volume, made smaller."""
+    def cut(self, picture, largest=_MAX_SIDE):
+        """The part of a film frame that belongs in the volume, made smaller.
+
+        *largest* is its longest side in pixels.
+        """
         if self.crop is not None:
             x, y, width, height = self.crop
             rows, columns = picture.shape[:2]
@@ -58,7 +61,7 @@ class FilmPart:
                 picture = picture[np.clip(np.arange(y, y + height), 0, rows - 1)][
                     :, np.clip(np.arange(x, x + width), 0, columns - 1)]
         height, width = picture.shape[:2]
-        scale = _MAX_SIDE / max(width, height)
+        scale = largest / max(width, height)
         if scale < 1:
             picture = cv2.resize(picture, (max(1, round(width * scale)),
                                            max(1, round(height * scale))),

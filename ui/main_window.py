@@ -422,7 +422,10 @@ class MainWindow(QMainWindow):
         self.video_panel.preview_loaded.connect(self._on_preview_loaded)
 
     def _build_menus(self):
-        self.session_desk.build_menu(self.menuBar().addMenu("&File"))
+        file_menu = self.menuBar().addMenu("&File")
+        self.session_desk.build_menu(file_menu)
+        file_menu.addSeparator()
+        file_menu.addAction("Save for Blender…", self._save_for_blender)
         edit_menu = self.menuBar().addMenu("&Edit")
         edit_menu.addAction(self.settings_desk.undo_action)
         edit_menu.addAction(self.settings_desk.redo_action)
@@ -430,6 +433,17 @@ class MainWindow(QMainWindow):
         help_menu.addAction("Guide to the Lab", self._show_lab_guide)
         help_menu.addSeparator()
         help_menu.addAction("Open Log Folder", self._open_log_folder)
+
+    def _save_for_blender(self):
+        """The volume on screen and its camera move as a Blender scene."""
+        view = self._preview_3d
+        if self.current_view() != "3d" or view is None or view.scene() is None:
+            self.statusBar().showMessage("First open a result as a volume, with “3D”.", 6000)
+            return
+        from ui.preview.blender_job import BLENDER
+
+        view.set_moves(True)
+        view.moves_panel.open_dialog(BLENDER)
 
     def _show_lab_guide(self):
         """The guide lies beside the Lab that it speaks of."""

@@ -674,6 +674,14 @@ There are two ways, both in the 3D toolbar. Videos are saved in the `Captures` f
 
 The thin frame in the view is what the video will show. Files can be MP4 (H.264, opens in QuickTime), numbered PNGs, or PNGs with a transparent background. If `ffmpeg` is already on your computer, ProRes 4444 with transparency is offered too; the app doesn't include it.
 
+### Going on in Blender
+
+"File > Save for Blender…" (or "Blender scene" as the kind of file in "Render video…") saves the volume on screen together with its move: the camera, the scan, the opacity, the spacing and what "Show" leaves visible, with one key for each picture. [Blender](https://www.blender.org/) is a free 3D program. If it's on your computer, KinoVolume lets it build the `.blend` file, and a double click opens it. If not, you get a folder with the pictures and a note on how to open it later.
+
+- The scene looks like the view, compared picture by picture in Blender 4.4 and 5.3. Where many see-through frames overlap it's a little brighter.
+- The pictures shine by themselves. To light them with lamps, set "Lamps" to 1 in the node group "KinoVolume".
+- Lines, frame numbers, titles, fades and blends other than Standard aren't part of it. The read-me beside each file tells you what applies.
+
 ## The Lab
 
 The Lab is a third tab beside Mask Selection and the previews. It is for studying films: find the shots, label sections, measure, compare several films and publish the numbers. When you open it, it offers to take in the film and the result you were working on; "Add…" brings in other films.

@@ -234,11 +234,17 @@ class VolumeScan(QObject):
 
     def halved(self):
         """Actors of the planes that are cut in half."""
-        if not self.on or self._part is not None or self.look.policy() != "cut":
+        cut = self.cut_planes()
+        if cut is None:
             return ()
-        cut = scan_model.is_cut(self.player.n, self.player.position, self._first_in_front)
         frames = np.asarray(self._layout.frame_indices)[cut]
         return set(self._fill.actors_of(frames.tolist()))
+
+    def cut_planes(self):
+        """Which planes are cut in half, as an array of bools, or None."""
+        if not self.on or self._part is not None or self.look.policy() != "cut":
+            return None
+        return scan_model.is_cut(self.player.n, self.player.position, self._first_in_front)
 
     def sorts_planes(self):
         """The planes must be drawn from far to near, whichever blend is chosen."""
@@ -283,6 +289,34 @@ class VolumeScan(QObject):
     def _fanned(self):
         return scan_model.fan(self._z, self.player.position, self.look.fan)
 
+    def arrangement(self):
+        """Where the planes of a Fill volume stand: ``(x, z)``, an array for each."""
+        if not self.on:
+            return np.zeros(len(self._z)), self._z
+        lift = scan_model.lift(len(self._z), self.player.position, self.look.lift)
+        return lift * self._dims[0], self._fanned()
+
+    def whole_plane(self):
+        """The plane that shows everything although only parts are visible, or None."""
+        if not self.on or not self.shows_parts() or not self.look.whole:
+            return None
+        return nearest_plane(self.player.position)
+
+    def film_plane(self):
+        """``(film frame, x, z)`` of the frame that travels in place of planes, or None.
+
+        That is the wanted one, even if it isn't on screen yet.
+        """
+        if not self.on or self._film_path is None:
+            return None
+        place = nearest_plane(self.player.position)
+        x = scan_model.lift(1, 0, self.look.lift)[0] * self._dims[0]
+        return self._part.time_map.start + place, x, float(self._z[place])
+
+    def film(self):
+        """``(path, FilmPart)`` of the film that the travelling frame comes from."""
+        return self._film_path, self._part
+
     def _moving_z(self):
         return float(np.interp(self.player.position, np.arange(len(self._z)), self._z))
 
@@ -292,8 +326,7 @@ class VolumeScan(QObject):
         handle = self._moving_z()
         width = self._dims[0]
         if self._part is None:
-            x = scan_model.lift(len(self._z), position, look.lift) * width
-            z = self._fanned()
+            x, z = self.arrangement()
             if look.lift or look.fan:
                 self._fill.rearrange(x, z)
             else:
@@ -332,9 +365,18 @@ class VolumeScan(QObject):
         place = nearest_plane(self.player.position)
         if self._part is not None:
             return self._part.time_map.start + place
-        if self._layout is None or (self._result or {}).get("source_start") is None:
+        if not self._knows_frames():
             return None
         return self._source_frame(place)
+
+    def plane_frames(self):
+        """The film frame of each plane of a Fill volume; None if nobody knows."""
+        if not self._knows_frames():
+            return None
+        return [int(self._source_frame(plane)) for plane in range(len(self._z))]
+
+    def _knows_frames(self):
+        return self._layout is not None and (self._result or {}).get("source_start") is not None
 
     def _source_frame(self, plane):
         """The film frame of a plane of a Fill volume."""

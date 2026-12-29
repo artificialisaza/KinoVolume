@@ -95,7 +95,7 @@ class MovesPanel(QWidget):
         row.addWidget(self.frame)
         self.render_button = QPushButton("Render video…")
         self.render_button.setFocusPolicy(Qt.NoFocus)
-        self.render_button.clicked.connect(self.open_dialog)
+        self.render_button.clicked.connect(lambda: self.open_dialog())
         row.addWidget(self.render_button)
 
         self.timeline = MoveTimeline()
@@ -497,10 +497,12 @@ class MovesPanel(QWidget):
 
     # --- video ------------------------------------------------------------------------------------------------
 
-    def open_dialog(self):
+    def open_dialog(self, kind=None):
+        """Ask what to render; *kind* is a kind of file to begin with."""
         spinning, scanning = self._view.camera.is_spinning(), self._view.scan.player.is_playing()
         self.pause()
-        self.dialog = RenderDialog(self._view, self._director, self, spinning, scanning)
+        self.dialog = RenderDialog(self._view, self._director, self, spinning, scanning,
+                                   kind)
         self.dialog.finished.connect(self._dialog_closed)
         self.dialog.open()  # the timers behind it go on
 

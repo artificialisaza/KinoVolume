@@ -2,13 +2,14 @@
 
 import os
 import re
-import sys
 
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import (
     QColor, QDesktopServices, QImage, QTextCharFormat, QTextCursor, QTextDocument)
 from PySide6.QtWidgets import (
     QDialog, QLineEdit, QSplitter, QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+
+from utils.paths import resource_path
 
 LANGUAGE = "en"
 _BLOCK = Qt.UserRole
@@ -18,8 +19,7 @@ _LEVELS = 3                     # headings that the contents have
 
 def folder(language=LANGUAGE):
     """Where the guides are; English where a language has none."""
-    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    here = os.path.join(base, "resources", "guide")
+    here = resource_path("guide")
     found = os.path.join(here, language)
     return found if os.path.isdir(found) else os.path.join(here, "en")
 

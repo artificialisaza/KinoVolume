@@ -81,6 +81,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/scene_director.py` | puts a moment of a film into the 3D view, and everything back afterwards |
 | `ui/preview/video_recorder.py` | writes MP4, PNGs or ProRes on a thread; whole or not at all |
 | `ui/preview/render_video.py`, `render_dialog.py` | renders a film picture by picture; its settings |
+| `ui/preview/blender_job.py`, `export/blender_scene.py`, `resources/blender/open_in_blender.py` | asks the view for every moment of a film; writes pictures and `scene.json` and starts Blender; builds the scene inside Blender |
 | `ui/preview/record_panel.py` | records the view live |
 | `ui/preview/captions.py` | title, credit, timecode, time ruler and fades, drawn on a picture |
 | `ui/preview/moves_panel.py`, `safe_frame.py`, `ui/widgets/move_timeline.py` | the strip for camera moves, and the frame of the video |
@@ -210,6 +211,19 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   is only the fallback. It works in the packaged app (checked with PyInstaller 6.21).
 - Read the window with `read_window`. Three channels take the graphics card about four
   times as long as four.
+
+### Blender scenes
+
+- `BlenderJob` has the signals and attributes of `VideoJob`; `by_hand` says why Blender still has
+  to build the scene. `scene.json` and the script share a `version`.
+- View (x, y, z) becomes (-(x - W/2), z - D/2, y - H/2) / longest side: a turn, not a mirror.
+- Spacing is the scale of the empty "Volume" along time; planes keep their part of the depth.
+- EEVEE sorts see-through objects by their origin. `_mix` picks "sorted" only where that is the
+  true order at every moment, otherwise "scattered" (dithered).
+- The opacity sum of "Show" is now in three places: the shader, `processing/visible_parts.py` and
+  the node group. Change all or none.
+- A new kind of surface in the view has to appear in `Preview3D.surfaces()`.
+- To compare, render the same moment in both with "Standard" view transform (the script sets it).
 
 ## The Lab
 

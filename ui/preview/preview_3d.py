@@ -402,6 +402,7 @@ class Preview3D(QWidget):
 
         self._dims = None
         self._mesh_actors = []
+        self._surfaces = []          # (name, actor) of those that show a picture
         self._scene_kind = None  # "fill", "orthogonal" or None for the others
         self._bg_transparent = False  # track transparent background for captures
         self._background = None       # as in a look: a name, "clear" or None
@@ -620,10 +621,11 @@ class Preview3D(QWidget):
         return self._fit(img, max_width=limit, max_height=limit)
 
     def _add_textured_surface(self, position, img, us=(0.0, 1.0), vs=(0.0, 1.0),
-                              **mesh_options):
+                              name="Slice", **mesh_options):
         """Add a surface showing *img*, in several pieces if it's very large.
 
         ``position(u, v)`` gives the 3D points; *us* and *vs* are grid lines.
+        *name* is what the surface is called in a Blender scene.
         """
         for tile in split_for_texture(img, self.texture_limit()):
             tile_us, tile_vs = us, vs
@@ -638,7 +640,12 @@ class Preview3D(QWidget):
             actor = self.plotter.add_mesh(
                 mesh, texture=pv.numpy_to_texture(np.ascontiguousarray(tile.image)),
                 smooth_shading=False, **mesh_options)
-            self._mesh_actors.append(actor)
+            self._add_surface(name, actor)
+
+    def _add_surface(self, name, actor):
+        """*actor* is a part of the volume that shows a picture."""
+        self._mesh_actors.append(actor)
+        self._surfaces.append((name, actor))
 
     def _add_textured_quad(self, corners, coordinates, img, **mesh_options):
         """Add a flat face from four corners and their (u, v)."""
@@ -780,6 +787,7 @@ class Preview3D(QWidget):
         self._frames.clear()
         self.plotter.clear()
         self._mesh_actors.clear()
+        self._surfaces.clear()
         self._largest_texture = None
         self.navigation.enabled = True
         self._scene_kind = kind
@@ -943,7 +951,8 @@ class Preview3D(QWidget):
         }
 
         for name, fdef in face_defs.items():
-            self._add_textured_quad(fdef["verts"], fdef["uvs"], scaled[name])
+            self._add_textured_quad(fdef["verts"], fdef["uvs"], scaled[name],
+                                    name=name.capitalize())
 
         self._finish_scene()
 
@@ -1255,6 +1264,19 @@ class Preview3D(QWidget):
         self._opacity_slider.blockSignals(False)
         self._opacity_label.setText(f"{percent} %")
         self._exact_opacity = opacity
+
+    def surfaces(self):
+        """``(name, actor)`` of what shows a picture, apart from the planes of a Fill volume."""
+        return self._surfaces + [(f"Frame {frame}", actor)
+                                 for frame, actor in self._frames.actors().items()]
+
+    def shown_opacities(self):
+        """How solid each plane of a Fill volume is now, with a scan if there is one."""
+        return self.scan.opacities(self._plane_opacities())
+
+    def picture_side(self):
+        """The longest side of a picture that the chosen quality allows; 0 for any."""
+        return self._current_max_tex
 
     def update_planes(self):
         """Opacity, order and cuts for the present camera and scan."""
@@ -1581,16 +1603,16 @@ class Preview3D(QWidget):
             ])
 
         self._add_textured_surface(
-            tube, surface_img, us=np.linspace(0.5, 1.5, n_seg + 1))
+            tube, surface_img, us=np.linspace(0.5, 1.5, n_seg + 1), name="Tube")
 
         # Front cap (z=0) — circular disc
-        self._add_cap_mesh(cap_front_img, radius, 0.0, n_seg, thetas)
+        self._add_cap_mesh(cap_front_img, radius, 0.0, n_seg, thetas, "Front")
         # Back cap (z=depth) — circular disc
-        self._add_cap_mesh(cap_back_img, radius, depth, n_seg, thetas)
+        self._add_cap_mesh(cap_back_img, radius, depth, n_seg, thetas, "Back")
 
         self._finish_scene()
 
-    def _add_cap_mesh(self, cap_img, radius, z, n_seg, thetas):
+    def _add_cap_mesh(self, cap_img, radius, z, n_seg, thetas, name):
         """Add a circular cap mesh at the given z position."""
         # Fan triangles from center to perimeter
         center = [radius, radius, z]
@@ -1622,7 +1644,7 @@ class Preview3D(QWidget):
         mesh.active_texture_coordinates = uvs
         texture = pv.numpy_to_texture(cap_img)
         actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=True)
-        self._mesh_actors.append(actor)
+        self._add_surface(name, actor)
 
     def display_slittear(self, full_image, rasterized_lines, pixel_counts,
                          depth, frame_width, frame_height):
@@ -1711,7 +1733,7 @@ class Preview3D(QWidget):
 
             self._add_textured_surface(
                 curtain, self._fit(line_texture),
-                vs=1.0 - np.array(sampled_indices) / (n - 1))
+                vs=1.0 - np.array(sampled_indices) / (n - 1), name=f"Line {line_idx + 1}")
 
         self._finish_scene()
 
@@ -1753,7 +1775,7 @@ class Preview3D(QWidget):
         # UV: u runs along Z (time), v runs along Y (height)
         self._add_textured_quad(
             [(vx, 0, 0), (vx, 0, D), (vx, H, D), (vx, H, 0)],
-            [(0, 0), (1, 0), (1, 1), (0, 1)], v_image)
+            [(0, 0), (1, 0), (1, 1), (0, 1)], v_image, name="Vertical slice")
 
         # — Horizontal plane (XZ plane at Y = ortho_pos) —
         # Y is flipped: frame y=0 is top, 3D y=H is top
@@ -1767,7 +1789,7 @@ class Preview3D(QWidget):
         # UV: u runs along X, v runs along Z (time)
         self._add_textured_quad(
             [(0, hy, 0), (W, hy, 0), (W, hy, D), (0, hy, D)],
-            [(0, 1), (1, 1), (1, 0), (0, 0)], np.fliplr(h_image))
+            [(0, 1), (1, 1), (1, 0), (0, 0)], np.fliplr(h_image), name="Horizontal slice")
 
         self._frames.start(W, H, D, time_map or TimeMap(layers=int(depth)))
 

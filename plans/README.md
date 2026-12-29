@@ -43,6 +43,7 @@ handed to an agent that has never seen this project.
 | [026](026-many-films.md) | Many films, one setting: a queue and comparison sheets | P1 | L | MED | 025 | DONE, screen check pending |
 | [027](027-only-what-moves.md) | Only what moves stays visible (Fill volumes) | P1 | M | MED | 012, 014 | DONE |
 | [028](028-looks.md) | Looks to keep and use again; volumes on comparison sheets | P1 | M | LOW | 012, 026, 027 | DONE |
+| [029](029-blender.md) | The volume and its camera move as a Blender scene | P2 | M | LOW | 013, 027 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -124,7 +125,6 @@ For artists:
 - Two films woven into one volume, or one film's motion shaping another.
 - Backgrounds with gradients, soft shadows, depth of field.
 - Sound: spin or scan following the film's loudness.
-- Blender package with the camera move included.
 
 For researchers:
 - Average image, difference image and motion heat map for a section.
@@ -139,7 +139,8 @@ For everyone:
 
 - `processing/rings_processor.py`, `processing/object_detector.py`,
   `ui/widgets/drawing_canvas.py` and the "Development Manual" weren't read closely.
-- Exported files in Blender, Preview or web viewers; only read back and rendered in tests.
+- Exported GLB and OBJ files in Blender, Preview or web viewers; only read back and rendered in
+  tests. (Blender scenes, 029, were compared in Blender.)
 - The packaged app, installers, Windows and Linux.
 - Real mouse and trackpad use, and the look of panels on screen.
 - Licences and security of dependencies.
