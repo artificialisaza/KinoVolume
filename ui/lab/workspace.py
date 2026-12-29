@@ -11,9 +11,9 @@ from PySide6.QtWidgets import (
     QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from lab import LabError, package, store
-from lab.features import FEATURES
 from lab.results import volume_values
 from lab.shots import Detection
+from lab.sound import MEASURES
 from ui.guide_window import GuideWindow
 from ui.lab.charts_panel import ChartsPanel
 from ui.lab.choices import open_section
@@ -32,6 +32,7 @@ from ui.lab.session import LabSession
 from ui.lab.side_panel import FilmList, TrackList
 from ui.lab.strips import StripsView
 from ui.lab.tables_panel import TablesPanel
+from ui.lab.timeline import TONES
 from ui.locate_video import ask_for_video
 from ui.widgets.export_status import ExportStatus
 from ui.widgets.short_label import ShortLabel
@@ -237,6 +238,7 @@ class LabWorkspace(QWidget):
                                         "(slower)"), lambda: self.analyse(motion=True))
         self._analyse_menu.addAction(tr("Only the stretch that is shown"),
                                      lambda: self.analyse(stretch=self.session.window))
+        self._analyse_menu.addAction(tr("Loudness and pitch"), self.listen)
         self._analyse_menu.addSeparator()
         for title, sensitivity in _SENSITIVITY:
             self._analyse_menu.addAction(
@@ -673,6 +675,16 @@ class LabWorkspace(QWidget):
                 session.find_shots(source_id)
         session.analyse(source_id, motion, stretch, then)
 
+    def listen(self):
+        """Loudness, pitch and tones of the film, and show them in the timeline."""
+        session, source_id = self.session, self.session.source_id
+        if not source_id:
+            self.tell(tr("Add a film first"))
+        elif session.is_analysing():
+            self.tell(tr("Something is being calculated already. It can be cancelled below"))
+        else:
+            session.listen(source_id, self.page.timeline.show_sound)
+
     def find_shots(self, settings=None):
         if not self.session.source_id:
             self.tell(tr("Add a film first"))
@@ -754,7 +766,8 @@ class LabWorkspace(QWidget):
     def _restore_views(self, state):
         curves = state.get("curves")
         if isinstance(curves, list):
-            self.page.timeline.show_curves([name for name in curves if name in FEATURES])
+            self.page.timeline.show_curves(
+                [name for name in curves if name in MEASURES or name == TONES])
         self.page.restore(state.get("film") or {})
         self.tables.restore(state.get("tables") or {})
         self.sections.restore(state.get("sections") or {})

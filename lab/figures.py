@@ -32,8 +32,8 @@ from matplotlib.transforms import ScaledTranslation
 from lab import LabError, stats, topics
 from lab.charts import (
     CLEAR, GROUPS, KINDS, PALETTES, VERSION, complete, measure_title, size_of)
-from lab.features import FEATURES
 from lab.measure import common, covered, merged
+from lab.sound import HEARD, MEASURES, REACH, TONES, picture, tone_of
 from lab.tables import is_number
 from lab.units import percent, seconds
 from lab.wording import number
@@ -917,7 +917,7 @@ def _bands(chart, sources):
 
 def _feature(chart):
     name = chart.spec["feature"]
-    feature = FEATURES.get(name)
+    feature = MEASURES.get(name)
     if feature is None:
         raise _NoChart(tr("There is no measure called “{name}”", name=name))
     chart.title = tr("{label} over time", label=feature.label)
@@ -925,18 +925,23 @@ def _feature(chart):
     curves = {source: _curve(chart, source, name) for source in chart.few_sources()}
     curves = {source: curve for source, curve in curves.items() if np.isfinite(curve[1]).any()}
     if not curves:
-        raise _NoChart(tr("“{label}” isn't known yet. Analyse the film first",
-                          label=feature.label) +
-                       (tr(", with movement") if name == "motion" else ""))
+        raise _NoChart(
+            _not_heard() if name in HEARD else
+            tr("“{label}” isn't known yet. Analyse the film first", label=feature.label) +
+            (tr(", with movement") if name == "motion" else ""))
     shots = _bands(chart, curves)
     found = chart.axes(len(curves), 1, sharey=True)[:, 0]
     every = np.concatenate([values for _, values in curves.values()])
     low, high = np.nanmin(every), np.nanmax(every)
-    if feature.unit != "a*" and feature.unit != "b*":
+    log = feature.unit == "Hz"                  # an octave is the same step everywhere
+    if feature.unit not in ("a*", "b*", "LUFS", "Hz"):
         low = 0.0
     room = (high - low or 1) * 0.05
     for axes, (source, (places, values)) in zip(found, curves.items()):
-        axes.set_ylim(low - room if low < 0 else low, high + room)
+        if log:
+            axes.set_ylim(low / 1.1, high * 1.1)
+        else:
+            axes.set_ylim(low - room if low < 0 else low, high + room)
         bottom, top = axes.get_ylim()
         if chart.spec["bands"]:
             chart.bars(axes, [(row["start_s"], row["end_s"], bottom, top)
@@ -944,10 +949,10 @@ def _feature(chart):
         for row in shots[source]:
             chart.mark(axes, row, (row["start_s"], row["end_s"], bottom, top), is_bar=True)
         axes.plot(places, values, color=chart.main("Curve"), linewidth=0.9 * chart.line)
-        if low < 0:
+        if low < 0 < high:
             axes.axhline(0, color=chart.ink, linewidth=0.5 * chart.line)
         chart.across(axes, *(chart.time(frame, source) for frame in chart.range_of(source)))
-        chart.upwards(axes, ticks=5 if len(curves) < 4 else 3)
+        chart.upwards(axes, log, ticks=5 if len(curves) < 4 else 3)
         chart.lanes(axes, source)
         chart.title_above(axes, source)
     chart.label(found[-1], tr("Time in the film"))
@@ -961,6 +966,88 @@ def _feature(chart):
         chart.count(shots)
     else:
         chart.where(list(curves))
+
+
+def _not_heard():
+    return tr("Nobody has listened to the film yet: “Analyse”, “Loudness and pitch”")
+
+
+_SHARPEST = 1600                # columns of the picture of the tones
+
+
+def _tones(chart):
+    """The strength of each semitone through time, and how loud all of them are together."""
+    sounds = chart.tables.get("tones") or {}
+    sources = [source for source in chart.few_sources() if source in sounds]
+    if not sources:
+        raise _NoChart(_not_heard())
+    shots = _bands(chart, sources)
+    loud = chart.spec["loudness"]
+    found = chart.axes((1 + loud) * len(sources), 1,
+                       gridspec_kw={"height_ratios": [4, 1][:1 + loud] * len(sources)})[:, 0]
+    for place, source in enumerate(sources):
+        axes, *below = found[(1 + loud) * place:(1 + loud) * (place + 1)]
+        first, last = chart.range_of(source)
+        start, end = (chart.time(frame, source) for frame in (first, last))
+        sound = sounds[source]
+        axes.imshow(picture(sound.tones, first, last, _SHARPEST), cmap=chart.map, vmin=0, vmax=1,
+                    aspect="auto", interpolation="bilinear" if last - first < 400 else "none",
+                    extent=(start, end, -0.5, TONES - 0.5), zorder=0)
+        for row in shots[source]:
+            chart.mark(axes, row, (row["start_s"], row["end_s"], -0.5, TONES - 0.5), is_bar=True)
+            if chart.spec["cuts"] and start < row["start_s"] < end:
+                for each in (axes, *below):
+                    each.axvline(row["start_s"], color=chart.ink, linewidth=0.4 * chart.line)
+        for each in (axes, *below):
+            chart.across(each, start, end)
+        if chart.spec["pitch"]:
+            places, values = _sound_curve(chart, source, sound.values["pitch"], 400)
+            for size, color in ((7, chart.paper), (3.2, chart.main("Curve"))):
+                axes.plot(places, tone_of(values), ".", color=color, markeredgewidth=0,
+                          markersize=size * chart.line)
+        for each in below:
+            places, values = _sound_curve(chart, source, sound.values["loudness"], 800)
+            each.fill_between(places, _QUIET, np.maximum(values, _QUIET), linewidth=0,
+                              color=chart.main("Curve"))
+            each.set_ylim(_QUIET, 0)
+            each.yaxis.set_major_locator(FixedLocator([_QUIET, _QUIET / 2, 0]))
+            axes.tick_params(labelbottom=False)
+            axes.spines["bottom"].set_visible(False)
+        axes.set_ylim(-0.5, TONES - 0.5)
+        steps = _OCTAVES if len(sources) < 3 else _OCTAVES[::2]
+        axes.yaxis.set_major_locator(FixedLocator([float(tone_of(hertz)) for hertz in steps]))
+        axes.yaxis.set_major_formatter(FuncFormatter(
+            lambda _, place, steps=steps: number(steps[place or 0], 0)))
+        chart.lanes(axes, source)
+        chart.title_above(axes, source)
+    chart.label(found[-1], tr("Time in the film"))
+    for axes, name in zip(found, (tr("Hz"), "LUFS")[:1 + loud] * len(sources)):
+        chart.label(axes, y=name)
+    chart.figure.align_ylabels(found)
+    chart.notes.append(tr("One row for each semitone; the colour is its strength, over {reach} "
+                          "decibels", reach=round(REACH)))
+    if chart.spec["pitch"]:
+        chart.notes.append(tr("The dots are the pitch of the clearest tone"))
+    if any(shots.values()):
+        chart.count(shots)
+    else:
+        chart.where(sources)
+
+
+_OCTAVES = (100, 200, 400, 800, 1600, 3200, 6400)
+_QUIET = -60                    # LUFS at the bottom of the loudness
+
+
+def _sound_curve(chart, source, values, columns):
+    """The times and means of so many equal parts of the film, NaN where nothing is known."""
+    first, last = chart.range_of(source)
+    edges = np.linspace(first, last, min(columns, last - first) + 1).astype(int)
+    part = np.asarray(values[first:last], float)
+    known = np.isfinite(part)
+    sums, counts = (np.add.reduceat(data, edges[:-1] - first)
+                    for data in (np.where(known, part, 0), known.astype(int)))
+    middles = [chart.time(frame, source) for frame in (edges[:-1] + edges[1:]) / 2]
+    return middles, np.divide(sums, counts, out=np.full(len(sums), np.nan), where=counts > 0)
 
 
 def _step_of(curves):
@@ -1252,7 +1339,7 @@ def _scatter(chart):
     axes.xaxis.set_major_formatter(FuncFormatter(lambda value, _: _tick(value)))
     chart.label(axes, measure_title(spec["x"]), measure_title(spec["y"]))
     up, along = (measure_title(spec[name]).rsplit(" (", 1)[0] for name in "yx")
-    if spec["x"] == "duration_s" or spec["x"] in FEATURES:
+    if spec["x"] == "duration_s" or spec["x"] in MEASURES:
         along = along[:1].lower() + along[1:]
     chart.title = tr("{up} and {along}", up=up, along=along)
     if len(rows) > 1:
@@ -1816,6 +1903,6 @@ def _rhythm(chart):
 
 
 _DRAW = {"shot_lengths": _shot_lengths, "lengths": _lengths, "groups": _groups,
-         "feature": _feature, "ribbon": _ribbon, "categories": _categories,
+         "feature": _feature, "tones": _tones, "ribbon": _ribbon, "categories": _categories,
          "together": _together, "scatter": _scatter, "rhythm": _rhythm,
          "amounts": _amounts, "connected": _connected, "values": _values}

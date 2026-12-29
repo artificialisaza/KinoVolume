@@ -11,7 +11,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from lab.features import FEATURES, shrink
+from lab.features import shrink
+from lab.sound import MEASURES
 from lab.tables import means
 from lab.units import seconds
 from lab.wording import NOT_KNOWN, number, unit_name
@@ -263,7 +264,7 @@ def measures(names):
               NAME: (tr("Word or label"), "")}
     if "green_red" in names and "blue_yellow" in names:
         result[HUE] = (tr("Hue of the average colour"), "°")
-    result |= {name: (feature.label, feature.unit) for name, feature in FEATURES.items()
+    result |= {name: (feature.label, feature.unit) for name, feature in MEASURES.items()
                if name in names}
     return result
 

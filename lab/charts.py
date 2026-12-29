@@ -11,8 +11,8 @@ import re
 from dataclasses import dataclass
 
 from lab import tables, topics
-from lab.features import FEATURES
 from lab.model import Chart
+from lab.sound import MEASURES
 from lab.wording import unit_name
 from utils.language import tr
 
@@ -98,6 +98,12 @@ KINDS = {
         (Option("feature", tr("Measure"), "brightness", "feature"),
          Option("bands", tr("Show the shots"), True), _OF_GROUPS),
         ("shots", "themes", "timeseries")),
+    "tones": Kind(
+        tr("Tones over time"), tr("What does the film sound like?"),
+        (Option("loudness", tr("Show the loudness"), True),
+         Option("pitch", tr("Show the pitch"), False),
+         Option("cuts", tr("Show the cuts"), False), _OF_GROUPS),
+        ("shots", "themes", "tones")),
     "ribbon": Kind(
         tr("Colour ribbon"), tr("What is the palette through time?"),
         (Option("by", tr("One colour for"), "time", (
@@ -262,8 +268,11 @@ def new_chart(spec, label=""):
 # -- what charts are drawn from -------------------------------------------------------
 
 
-def tables_for(project, features=None, spec=None):
-    """The tables that a chart needs, by name.  *features*: see ``tables.matrix``."""
+def tables_for(project, features=None, spec=None, sounds=None):
+    """The tables that a chart needs, by name.  *features*: see ``tables.matrix``.
+
+    *sounds* is film -> :class:`~lab.sound.Sound`, for the picture of the tones.
+    """
     kind = KINDS.get((spec or {}).get("kind"))
     needs = kind.needs if kind else tuple({name for entry in KINDS.values()
                                            for name in entry.needs})
@@ -273,6 +282,7 @@ def tables_for(project, features=None, spec=None):
         "observations": lambda: tables.observations(project),
         "codebook": lambda: tables.codebook(project),
         "topics": lambda: tables.topics(project, (spec or {}).get("of", topics.NAMES), features),
+        "tones": lambda: sounds or {},
         "timeseries": lambda: tables.timeseries(project, features or {}, _step(project, spec)),
         "matrix": lambda: _matrix(project, features, (spec or {}).get("unit", "shot"))}
     return {"films": tables.films(project), **{name: makers[name]() for name in needs}}
@@ -304,8 +314,8 @@ def measures(project, features=None):
 def measure_title(name):
     if name == "duration_s":
         return tr("Length (s)")
-    if name in FEATURES:
-        feature = FEATURES[name]
+    if name in MEASURES:
+        feature = MEASURES[name]
         return f"{feature.label} ({unit_name(feature.unit)})"
     if name.startswith("theme="):
         name = tr("Group: {name}", name=name[len("theme="):])

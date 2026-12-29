@@ -15,8 +15,9 @@ from importlib import metadata
 
 from config import APP_NAME, APP_VERSION
 from lab import LabError, charts, methods, store, tables
-from lab.features import FEATURES, FeatureCache
+from lab.features import FeatureCache
 from lab.model import now
+from lab.sound import MEASURES, SoundCache, SoundSettings
 from lab.wording import unit_name
 from utils.language import tr
 
@@ -97,7 +98,7 @@ def snapshot(project):
     return store.from_document(json.loads(json.dumps(store.to_document(project))))
 
 
-def write_charts(project, series, specs, folder, formats=CHART_FORMATS, dpi=300,
+def write_charts(project, series, specs, folder, formats=CHART_FORMATS, dpi=300, sounds=None,
                  progress=lambda done, total: None):
     """Save charts in *folder* and return the paths.  *specs*: ``(title, spec)``.
 
@@ -107,7 +108,7 @@ def write_charts(project, series, specs, folder, formats=CHART_FORMATS, dpi=300,
     steps = _Steps(progress, len(specs) * len(formats))
     with _all_or_nothing() as saved:
         for title, spec in specs:
-            drawn = figures.figure(spec, charts.tables_for(project, series, spec))
+            drawn = figures.figure(spec, charts.tables_for(project, series, spec, sounds))
             for ending in formats:
                 steps.next()
                 path = _free(folder, file_name(title), f".{ending}")
@@ -146,11 +147,13 @@ def _all_or_nothing():
 
 
 def write_package(project, features, folder, view_state=None, series=None, formats=CHART_FORMATS,
-                  dpi=300, unit="shot", combine="mean", progress=lambda done, total: None):
+                  dpi=300, unit="shot", combine="mean", sounds=None,
+                  progress=lambda done, total: None):
     """Make the package in *folder* and return where it is.
 
-    *features* is film -> :class:`~lab.features.Features`, *series* is the same as the
-    tables take it.  Nothing incomplete stays behind if it is cancelled or fails.
+    *features* is film -> :class:`~lab.features.Features`, *sounds* is film ->
+    :class:`~lab.sound.Sound`, *series* is both as the tables take it.  Nothing incomplete
+    stays behind if it is cancelled or fails.
     """
     from lab import figures             # with matplotlib
     project = snapshot(project)
@@ -158,7 +161,8 @@ def write_package(project, features, folder, view_state=None, series=None, forma
         project.volumes[volume.id] = replace(volume, result_folder="")
     if view_state is not None:
         project.view_state = view_state
-    series, name = series or {}, file_name(project.title or tr("Lab project"))
+    series, sounds = series or {}, sounds or {}
+    name = file_name(project.title or tr("Lab project"))
     path = _free(folder, tr("{name} package", name=name))
     partial = path + ".partial"
     steps = _Steps(progress, len(tables_of(project, {}, unit, combine)) + len(formats)
@@ -177,19 +181,22 @@ def write_package(project, features, folder, view_state=None, series=None, forma
             stem = f"{number:02d} {file_name(charts.title_of(chart))}"
             listed.append((stem, charts.title_of(chart)))
             _write_json(chart.spec, os.path.join(partial, "charts", stem + ".json"))
-            drawn = figures.figure(chart.spec, charts.tables_for(project, series, chart.spec))
+            drawn = figures.figure(
+                chart.spec, charts.tables_for(project, series, chart.spec, sounds))
             for ending in formats:
                 steps.next()
                 figures.save(drawn, os.path.join(partial, "charts", f"{stem}.{ending}"), dpi)
         steps.next()
         own = os.path.join(partial, name + store.SUFFIX)
         store.save(project, own)
-        cache = FeatureCache(own)
-        cache.folders = cache.folders[1:]       # only the one beside the project
+        cache, heard = FeatureCache(own), SoundCache(own)
+        cache.folders = heard.folders = cache.folders[1:]       # only the one beside the project
         for source in project.sources.values():
             if source.id in features and features[source.id].done.any():
                 cache.save(source, features[source.id])
-        _write_json(versions(project, features, unit, combine),
+            if source.id in sounds:
+                heard.save(source, sounds[source.id])
+        _write_json(versions(project, features, unit, combine, sounds),
                     os.path.join(partial, "versions.json"))
         _write_text(methods.text(), os.path.join(partial, "method notes.txt"))
         _write_text(readme(project, name, listed, unit, combine),
@@ -276,7 +283,7 @@ def readme(project, name, listed, unit="shot", combine="mean"):
                  "does not"), tr("calculate them."), "", tr("COLUMNS"), ""]
     for column, words in COLUMNS.items():
         lines.append(f"{column}: {words}" if words else column)
-    for feature_name, feature in FEATURES.items():
+    for feature_name, feature in MEASURES.items():
         lines.append(tr("{feature_name}: {label}, {unit}. See the method notes",
                         feature_name=feature_name, label=feature.label,
                         unit=unit_name(feature.unit)))
@@ -286,7 +293,7 @@ def readme(project, name, listed, unit="shot", combine="mean"):
     return "\n".join(lines)
 
 
-def versions(project, features, unit="shot", combine="mean"):
+def versions(project, features, unit="shot", combine="mean", sounds=()):
     """What the numbers depend on, apart from the films."""
     found = {}
     for library in _LIBRARIES:
@@ -303,6 +310,8 @@ def versions(project, features, unit="shot", combine="mean"):
                                     "frames_analysed": int(features[source.id].done.sum()),
                                     "frames": source.frame_count}
                      for source in project.sources.values() if source.id in features},
+        "analysis_of_the_sound": {source.title: asdict(SoundSettings())
+                                  for source in project.sources.values() if source.id in sounds},
         "settings_of_the_project": project.analysis_settings,
         "ways_of_measuring": sorted({item.method for item in project.measurements.values()
                                      if item.method}),

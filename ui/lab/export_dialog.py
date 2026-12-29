@@ -232,7 +232,8 @@ class ExportDialog(QDialog):
         unit, combine = panel.unit.currentData() or "shot", panel.combine.currentData()
         if self.kind() == CHARTS:
             work = partial(package.write_charts, project, series, self.specs(), folder,
-                           self._ticked(self.formats), self.dpi.currentData())
+                           self._ticked(self.formats), self.dpi.currentData(),
+                           self.session.sounds())
         elif self.kind() == TABLES:
             work = partial(package.write_tables, project, series, self._ticked(self.names),
                            folder, self.ending.currentData(), unit, combine,
@@ -242,7 +243,7 @@ class ExportDialog(QDialog):
             work = partial(package.write_package, project, features, folder,
                            self.session.view_state(), series,
                            self._ticked(self.package_formats), self.package_dpi.currentData(),
-                           unit, combine)
+                           unit, combine, self.session.sounds())
         self.session.exports.add(
             tr("Saving {lower}", lower=title.lower()), work,
             saved=lambda made: self.saved(title, [made] if isinstance(made, str) else made),

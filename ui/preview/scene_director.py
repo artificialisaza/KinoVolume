@@ -133,7 +133,9 @@ class SceneDirector:
 
     def is_ready(self):
         """Whether every picture that belongs in the scene is there."""
-        return not self._view.fill_is_loading() and self._view.scan.is_ready()
+        view = self._view
+        return (not view.fill_is_loading() and view.scan.is_ready()
+                and view.sound.is_ready())
 
     def release(self, pose=True):
         """Put everything back; the camera only with *pose*.

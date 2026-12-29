@@ -40,6 +40,7 @@ from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
 from ui.preview.volume_scan import VolumeScan
+from ui.preview.volume_sound import VolumeSound
 from ui.widgets.fill_sliders import FillSliders
 from ui.widgets.choice import Choice
 from ui.widgets.floating_panel import FloatingPanel
@@ -47,7 +48,7 @@ from ui.widgets.preview_toolbar import PreviewToolbar
 from ui.widgets.shape_controls import ShapeControls
 from ui.widgets.visible_controls import VisibleControls
 from ui.widgets.view_panels import (
-    VIEW_BUTTONS, ClipPanel, SpinPanel, ViewsPanel, panel_style,
+    VIEW_BUTTONS, ClipPanel, SoundPanel, SpinPanel, ViewsPanel, panel_style,
 )
 from utils.captures import capture_path, captures_dir
 from utils.language import tr
@@ -213,6 +214,7 @@ class Preview3D(QWidget):
         self._toolbar.record_toggled.connect(self.set_recording)
         self._toolbar.moves_toggled.connect(self.set_moves)
         self._toolbar.looks_clicked.connect(self.looks_clicked)
+        self._toolbar.sound_toggled.connect(self.set_sounding)
         #: Remembers how each volume was left; has ``left(scene, look)`` and ``wanted(scene)``
         self.looks = None
         self._look_wanted = None  # for the scene that is about to be drawn
@@ -243,8 +245,15 @@ class Preview3D(QWidget):
         self.recorder.changed.connect(self._on_recording)
         self._record_panel = RecordPanel(self.recorder, self)
         self._record_panel.closed.connect(self._close_record_panel)
+        # The film's sound beside the volume: an extra, off by default
+        self.sound = VolumeSound(self, self.plotter)
+        self.sound.changed.connect(self._draw_sound)
+        self._sound_panel = SoundPanel(self.sound, self)
+        self._sound_panel.changed.connect(self._on_sound_changed)
+        self._sound_panel.closed.connect(lambda: self.set_sounding(False))
+        self._sound_panel.locate_clicked.connect(self.film_wanted)
         self._panels = (self._record_panel, self._views_panel, self._spin_panel,
-                        self._clip_panel)
+                        self._clip_panel, self._sound_panel)
         for panel in self._panels:
             panel.installEventFilter(self)
         self._add_shortcuts()
@@ -551,6 +560,7 @@ class Preview3D(QWidget):
         """Change it without drawing."""
         self._background = name
         self._bg_transparent = name == view_look.CLEAR
+        self._place_sound()
         # A transparent one is black on screen; pictures leave it out
         self.plotter.set_background(
             {None: "#1e1e1e", view_look.CLEAR: "#000000"}.get(name, name))
@@ -769,6 +779,7 @@ class Preview3D(QWidget):
         self.set_spinning(False)
         self.set_clipping(False)
         self.set_scanning(False)
+        self.set_sounding(False)
         self.clipping.reset()
         self._frame_list = []
         self._frames_slider.setValue(100)
@@ -781,6 +792,7 @@ class Preview3D(QWidget):
         """Show nothing: the files of the scene are about to go."""
         self.begin_scene(None)
         self.scan.set_result(None)
+        self.sound.set_result(None)
         self._start_scene()
         self._dims = None
         self.plotter.render()
@@ -796,6 +808,7 @@ class Preview3D(QWidget):
             self._fill.clear()
             self._slider_timer.stop()
         self._frames.clear()
+        self.sound.wall.clear()
         self.plotter.clear()
         self._mesh_actors.clear()
         self._surfaces.clear()
@@ -821,6 +834,8 @@ class Preview3D(QWidget):
         self._toolbar.set_clip_enabled(True)
         self._toolbar.set_scan_enabled(self.scan.is_available())
         self.scan.set_volume(self._dims, self._time_inverted)
+        self._toolbar.set_sound_enabled(self.sound.is_available())
+        self._place_sound()
         self._toolbar.set_moves_enabled(True)
         self._toolbar.set_looks_enabled(True)
         self.moves_panel.enter_scene(self._scene_id)
@@ -1081,6 +1096,7 @@ class Preview3D(QWidget):
         self._fill.set_limits(self._current_max_tex, self.texture_limit())
         self._fill.set_layout(layout)
         self.scan.set_fill(layout)
+        self._place_sound()
         if old is not None and old != self._dims:
             # The same view of a volume whose centre has moved.
             self.camera.set_dims(self._dims)
@@ -1194,7 +1210,7 @@ class Preview3D(QWidget):
     def show_view(self, name):
         """Go to a view of ``VIEW_BUTTONS``."""
         if self._dims is not None:
-            self.camera.view(name, self.aspect(), self.pictures())
+            self.camera.view(name, self.aspect(), self.pictures(), self.sound.wall.corners())
 
     def _straighten(self):
         if self._dims is not None:
@@ -1269,6 +1285,42 @@ class Preview3D(QWidget):
         self.frame_strip.setVisible(self._scene_kind == "orthogonal" and not on)
         self._toolbar.show_scan(on)
 
+    # --- sound ---
+
+    def set_sounding(self, on):
+        """Show the film's sound beside the volume, or stop, with its panel."""
+        on = on and self.sound.is_available() and self._dims is not None
+        if on != self.sound.on:
+            self.sound.start() if on else self.sound.stop()
+            if self._dims is not None:
+                self._draw_sound()
+        if on:
+            self._sound_panel.refresh(self.is_fill())
+        self._sound_panel.setVisible(on)
+        self._toolbar.show_sound(on)
+        self._position_panels()
+
+    def set_sound_look(self, **changes):
+        """Values of a ``SoundLook``, without drawing."""
+        self.sound.set_look(**changes)
+        self._sound_panel.refresh(self.is_fill())
+        self._place_sound()
+
+    def _on_sound_changed(self, changes):
+        self.sound.set_look(**changes)
+        if set(changes) == {"fade"}:
+            self._apply_opacity()
+        else:
+            self._draw_sound()
+
+    def _place_sound(self):
+        self.sound.draw()
+        self.scan.show_beside(self.sound)
+
+    def _draw_sound(self):
+        self._place_sound()
+        self._draw_scan()
+
     def _draw_scan(self):
         """The travelling frame is somewhere else or looks different."""
         self.plotter.reset_camera_clipping_range()
@@ -1279,7 +1331,7 @@ class Preview3D(QWidget):
         self.clipping.apply(
             self._mesh_actors + self._fill.actors(hidden=True)
             + list(self._frames.actors().values()) + self.scan.extra_actors(),
-            self._dims, self.scan.halved())
+            self._dims, self.scan.halved(), along_time=self.sound.wall.actors())
 
     def _draw_clipped(self):
         self._apply_clipping()
@@ -1521,6 +1573,8 @@ class Preview3D(QWidget):
                 # Standard and Ghost use uniform per-plane opacity.
                 opacity = base_opacity
             opacities.append(max(0.02, opacity))
+        if self.sound.fades():
+            opacities = [float(opacity) for opacity in opacities * self.sound.strengths()]
         return opacities
 
     def _apply_opacity(self, render=True):
@@ -1536,7 +1590,8 @@ class Preview3D(QWidget):
             opacities = opacities + [self._frames_slider.value() / 100.0]
         min_opacity = min(opacities, default=1.0)
         style, _ = self._blend_style()
-        sorted_planes = self.scan.sorts_planes() or self._shows_parts() or self._is_bent()
+        sorted_planes = (self.scan.sorts_planes() or self._shows_parts() or self._is_bent()
+                         or self.sound.fades())
 
         # Choose the render path.  "Standard" must show correct, order-
         # independent transparency from any angle, which needs depth peeling —
@@ -1545,7 +1600,8 @@ class Preview3D(QWidget):
         # tear) — which always use "Standard" — composite correctly once the
         # opacity slider is lowered, while opaque scenes keep crisp SSAA.
         # Peeling shows only a few layers, so a scan sorts the planes instead,
-        # and so do a view of only some parts and a bent line of time.
+        # and so do a view of only some parts, a bent line of time and quiet
+        # moments that fade.
         translucent_standard = (style == "Standard" and min_opacity < 0.999
                                 and not sorted_planes)
         self._set_render_mode(translucent_standard)
@@ -1582,11 +1638,12 @@ class Preview3D(QWidget):
         have no fill planes.
         """
         if self._scene_kind != "fill":
+            self._arrange_sound()
             return
 
         blend_now = self._blend_combo.currentText()
         if self.scan.sorts_planes() or blend_now == "Standard" and (
-                self._shows_parts() or self._is_bent()):
+                self._shows_parts() or self._is_bent() or self.sound.fades()):
             desired = self.scan.order()
         elif blend_now == "Standard":
             # Depth peeling (see _set_render_mode) already composites Standard
@@ -1620,8 +1677,14 @@ class Preview3D(QWidget):
             desired = "asc"
 
 
-        if self._fill.set_order(desired) and render:
+        changed = self._fill.set_order(desired)
+        self._arrange_sound()
+        if changed and render:
             self.plotter.render()
+
+    def _arrange_sound(self):
+        if self._dims is not None and self.sound.wall.shown:
+            self.sound.wall.arrange(self.camera.pose(), np.divide(self._dims, 2))
 
     def display_cylinder(self, face_images, dimensions):
         """Render a textured cylinder from surface + cap images.
@@ -2464,6 +2527,7 @@ class Preview3D(QWidget):
         self.moves_panel.leave()
         self.camera.stop()
         self.scan.close()
+        self.sound.close()
         self._fill.close()
         self.plotter.close()
         super().close()

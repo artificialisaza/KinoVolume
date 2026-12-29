@@ -203,6 +203,20 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   know about the shape. Only `placed(z)` turns them into places.
 - The planes of a cut have a turn *and* a distance; for Blender both are channels of the scene.
 
+## Sound
+
+- `lab/sound.py` calculates, `processing/sound_reader.py` reads the file, `SoundCache` keeps it. The
+  main 3D view and the Lab share all three. A changed formula raises `SoundSettings.version`.
+- `FEATURES` is what is seen, `HEARD` what is heard, `MEASURES` both. Code that needs a value for each
+  frame asks `session.values_of(name)`; nobody may assume that a film was listened to.
+- Sound is an extra: nothing listens, and nothing about sound is shown, before somebody asks.
+- In the 3D view, `VolumeSound` joins loader, surface (`SoundWall`) and `sound_picture.Moments`, which
+  knows the frame of the film at every place along time. `clock_of(result)` says which frames a
+  result holds. The volume isn't touched; only "Fade quiet" multiplies `_plane_opacities`.
+- VTK draws see-through things in the order of the renderer's list: `SoundWall.arrange` puts the
+  surface before or after the planes whenever the camera moves.
+- The clip plane cuts the surface only along "Time" (`Clipping.apply(along_time=…)`).
+
 ## Looks
 
 - `look.take(view)` and `look.put(view, look)` are the only way in and out. A new control of the

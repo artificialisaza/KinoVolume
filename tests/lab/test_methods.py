@@ -5,15 +5,15 @@ import re
 import pytest
 
 from lab import charts, methods
-from lab.features import FEATURES
 from lab.model import GEOMETRY
 from lab.pictures import KINDS, STILLS
+from lab.sound import MEASURES
 from lab.stats import Stats
 
 STATISTICS = {"count": "shots", "total": "duration_s"}
 
 
-@pytest.mark.parametrize("name", [*FEATURES, *GEOMETRY, *charts.KINDS, "asl", "msl", "sd",
+@pytest.mark.parametrize("name", [*MEASURES, *GEOMETRY, *charts.KINDS, "asl", "msl", "sd",
                                   "variation", "trend", "moving_average", "rank_correlation",
                                   *(kind for kind in KINDS if kind not in STILLS), "stills",
                                   "hue", "coverage", "overlap", "matrix", "difference", "shots"])

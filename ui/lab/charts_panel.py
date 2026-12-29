@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
     QListWidgetItem, QMenu, QScrollArea, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from lab import charts, topics
-from lab.features import FEATURES
 from lab.model import Shot
+from lab.sound import MEASURES
 from lab.units import clock, seconds
 from lab.wording import with_unit
 from ui.lab import style
@@ -519,11 +519,11 @@ class ChartsPanel(QWidget):
         if option.choices in ("feature", "measure", "length or feature"):
             known = [(title, name) for name, title in charts.measures(project, series)]
             if option.choices != "measure":
-                known = [(title, name) for title, name in known if name in FEATURES or (
+                known = [(title, name) for title, name in known if name in MEASURES or (
                     name == "duration_s" and option.choices != "feature")]
             offered = {name for _, name in known}
             return known + [(tr("{label}: not analysed", label=feature.label), name)
-                            for name, feature in FEATURES.items() if name not in offered]
+                            for name, feature in MEASURES.items() if name not in offered]
         tracks = [(track.name, track.id) for track in project.tracks.values()
                   if track.kind != "shots"]
         if option.choices == "track":
@@ -717,7 +717,7 @@ class ChartsPanel(QWidget):
     def draw(self, spec):
         from lab import figures
         return figures.figure(spec, charts.tables_for(
-            self.session.project, self.session.series(), spec))
+            self.session.project, self.session.series(), spec, self.session.sounds()))
 
     # -- what is remembered -------------------------------------------------------------
 

@@ -1,19 +1,23 @@
 """Which stretch of the film the views show: the whole film or a part of it, in figures."""
 
+import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget
 
 from lab import LabError
+from lab.features import FEATURES
+from lab.sound import HEARD
 from lab.units import clock, parse_time, seconds
+from ui.lab.timeline import TONES
 from utils.language import tr
 
 
 class StretchBar(QWidget):
     """One row above the timeline.  The picture, slices, volume and rows follow it."""
 
-    def __init__(self, session, parent=None):
+    def __init__(self, session, timeline, parent=None):
         super().__init__(parent)
-        self.session = session
+        self.session, self.timeline = session, timeline
         row = QHBoxLayout(self)
         row.setContentsMargins(6, 3, 6, 3)
         row.setSpacing(3)
@@ -42,6 +46,12 @@ class StretchBar(QWidget):
         for widget in (self.back, self.start, QLabel("–"), self.end, self.on, self.long):
             row.addWidget(widget)
         row.addStretch(1)
+        self.curves = self._button(tr("Curves"), tr("Which curves are shown below the tracks"),
+                                   lambda: None)
+        self.curves.setPopupMode(QToolButton.InstantPopup)
+        self.curves.setMenu(QMenu(self.curves))
+        self.curves.menu().aboutToShow.connect(self._fill_curves)
+        row.addWidget(self.curves)
         for signal in (session.window_changed, session.film_changed, session.marks_changed,
                        session.selection_changed, session.changed, session.replaced,
                        session.cursor.moved):
@@ -68,6 +78,31 @@ class StretchBar(QWidget):
         field.setFocusPolicy(Qt.ClickFocus)
         field.editingFinished.connect(lambda: self._on_field(field))
         return field
+
+    def _fill_curves(self):
+        """All that can be shown.  What isn't calculated yet says so and can't be chosen."""
+        menu, session = self.curves.menu(), self.session
+        menu.clear()
+        seen, sound = session.features(), session.sound()
+        for title, entries, known, lacking in (
+                (tr("Seen"), {name: feature.label for name, feature in FEATURES.items()},
+                 seen is not None and seen.done.any(), tr("{label}: not analysed")),
+                (tr("Heard"), {TONES: tr("Tones")} | {
+                    name: feature.label for name, feature in HEARD.items()},
+                 sound is not None, tr("{label}: nobody has listened"))):
+            menu.addSection(title)
+            for name, label in entries.items():
+                there = bool(known) and (name == TONES or not self._is_blank(name))
+                action = menu.addAction(label if there else lacking.format(label=label))
+                action.setCheckable(True)
+                action.setChecked(there and name in self.timeline.features)
+                action.setEnabled(there)
+                action.toggled.connect(
+                    lambda shown, name=name: self.timeline.show_curve(name, shown))
+
+    def _is_blank(self, name):
+        values = self.session.values_of(name)
+        return values is None or bool(np.isnan(values).all())
 
     # -- what can be shown ----------------------------------------------------------------
 

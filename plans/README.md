@@ -49,6 +49,7 @@ handed to an agent that has never seen this project.
 | [032](032-first-steps.md) | First steps with an example film, a guide to the whole app, better cuts in old films | P1 | M | LOW | 023, 025 | DONE |
 | [033](033-spanish.md) | Spanish interface and guides; no text is cut off, in both languages | P2 | L | MED | 032 | DONE |
 | [034](034-shape-of-time.md) | Time along an arc, a twist, a staircase, a snail, a wave or a drawn line | P2 | L | MED | 027, 028 | DONE |
+| [035](035-sound.md) | An extra: loudness, pitch and tones in the Lab and beside the volume | P2 | L | LOW | 022, 034 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -127,7 +128,6 @@ Effort: S under half a session, M about one, L one to two, XL several.
 For artists:
 - Two films woven into one volume, or one film's motion shaping another.
 - Backgrounds with gradients, soft shadows, depth of field.
-- Sound: spin or scan following the film's loudness.
 
 For researchers:
 - Subtitle import as a track; speech and music tracks.

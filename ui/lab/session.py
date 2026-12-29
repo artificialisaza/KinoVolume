@@ -17,12 +17,14 @@ from lab.films import describe_film, find_film
 from lab.history import History
 from lab.measure import summary
 from lab.model import Annotation, LabProject, Measurement, Shot, VolumeRef
+from lab.sound import HEARD, SoundCache
 from lab.tools import Place, needs, value_of
 from lab.units import clock, seconds
 from models.video_source import VideoSource
 from processing.analysis_job import analyse
 from processing.export_job import ExportQueue
 from processing.region_job import measure_region
+from processing.sound_reader import listen
 from ui.lab.cursor import LabCursor
 from ui.preview.known_cuts import KnownCuts
 from utils.language import tr
@@ -66,6 +68,7 @@ class LabSession(QObject):
         self.curves = {}            # measurement id -> (geometry, frames, rows)
         self._paths = {}
         self._features = {}
+        self._sounds = {}           # film -> Sound, None if nobody listened to it
         self._series = {}
         self._known = {}            # results by film, kind and geometry
         self._asked = {}            # regions being measured
@@ -89,7 +92,7 @@ class LabSession(QObject):
         self.history = History(project)
         self.history.listeners.append(self._on_history)
         self._close_readers()
-        self._paths, self._features, self._series = {}, {}, {}
+        self._paths, self._features, self._sounds, self._series = {}, {}, {}, {}
         self._known, self._asked, self.curves = {}, {}, {}
         self._fragments = {}        # film -> the last part of it that was shown
         self.selection, self.marks, self.highlight = (), None, frozenset()
@@ -653,14 +656,37 @@ class LabSession(QObject):
             self._features[source_id] = FeatureCache(self.path).best(source)
         return self._features[source_id]
 
+    def sound(self, source_id=None):
+        """The :class:`~lab.sound.Sound` of a film, or None if nobody listened to it."""
+        source_id = source_id or self.source_id
+        source = self.project.sources.get(source_id)
+        if source is None:
+            return None
+        if source_id not in self._sounds:
+            self._sounds[source_id] = SoundCache(self.path).load(source)
+        return self._sounds[source_id]
+
+    def sounds(self):
+        """Film -> its sound, of those that are known."""
+        known = {source_id: self.sound(source_id) for source_id in self.project.sources}
+        return {source_id: sound for source_id, sound in known.items() if sound is not None}
+
+    def values_of(self, name, source_id=None):
+        """One value per frame of anything in ``lab.sound.MEASURES``, or None."""
+        known = self.sound(source_id) if name in HEARD else self.features(source_id)
+        return known.values.get(name) if known is not None else None
+
     def series(self):
         """Film -> name -> one value per frame, as the tables and comparisons take it."""
         for source_id in self.project.sources:
             if source_id not in self._series:
                 cuts = [shot.start for shot in shots.starts_with_cut(self.project, source_id)]
-                self._series[source_id] = self.features(source_id).series(cuts)
+                seen, heard = self.features(source_id), self.sound(source_id)
+                self._series[source_id] = {
+                    **(seen.series(cuts) if seen.done.any() else {}),
+                    **(heard.values if heard is not None else {})}
         return {key: values for key, values in self._series.items()
-                if key in self.project.sources and self.features(key).done.any()}
+                if key in self.project.sources and values}
 
     def is_analysing(self):
         return self.jobs.is_busy()
@@ -687,6 +713,26 @@ class LabSession(QObject):
                     AnalysisSettings(motion=motion), start, end),
             saved=done, failed=lambda error: self.message.emit(
                 tr("The analysis failed: {error}", error=error)))
+
+    def listen(self, source_id, then=None):
+        """Calculate loudness, pitch and tones of a film in the background."""
+        path, source = self._paths.get(source_id), self.project.sources[source_id]
+        if path is None:
+            self.message.emit(tr("{title} isn't on this computer", title=source.title))
+            return None
+
+        def done(sound):
+            if self.project.sources.get(source_id) is None:
+                return
+            self._sounds[source_id] = sound
+            self._series = {}
+            self.features_changed.emit()
+            if then is not None:
+                then()
+        return self.jobs.add(
+            tr("Listening to {title}", title=source.title),
+            partial(listen, path, source, SoundCache(self.path)),
+            saved=done, failed=self.message.emit)
 
     def find_shots(self, source_id, settings=None):
         """Look for cuts in what was analysed; returns the changes."""

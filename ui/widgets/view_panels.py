@@ -1,4 +1,4 @@
-"""Panels at the left of the 3D view: views and zoom, spinning, clipping."""
+"""Panels at the left of the 3D view: views and zoom, spinning, clipping, sound."""
 
 import math
 
@@ -10,6 +10,8 @@ from PySide6.QtWidgets import (
 
 from ui.preview.camera_controller import SPIN_AXES
 from ui.preview.clipping import AXES
+from ui.preview.sound_picture import KINDS
+from ui.preview.sound_wall import PLACES
 from ui.widgets.choice import Choice
 from ui.widgets.floating_panel import FloatingPanel
 from utils.language import tr
@@ -306,3 +308,76 @@ class ClipPanel(ViewPanel):
         clipping.thickness = self.thickness.value() / 1000
         self._show()
         self.changed.emit()
+
+
+class SoundPanel(ViewPanel):
+    """What of the film's sound is shown beside the volume, and where."""
+
+    changed = Signal(dict)       # values of a ``SoundLook``
+    locate_clicked = Signal()
+
+    def __init__(self, sound, parent):
+        super().__init__(tr("Sound of the film"), "soundPanel", parent)
+        self._sound = sound
+        self.kind = Choice(KINDS)
+        self.kind.setAccessibleName(tr("What is shown"))
+        self.kind.setToolTip(tr(
+            "Tones: low ones near the volume or at the bottom, bright where they are strong.\n"
+            "Loudness: a wave, red where the sound is low, blue where it is high."))
+        self.kind.name_changed.connect(lambda kind: self.changed.emit({"kind": kind}))
+        self.row(tr("Show:"), self.kind)
+        self.place = Choice(PLACES)
+        self.place.setAccessibleName(tr("Where the sound is"))
+        self.place.name_changed.connect(lambda place: self.changed.emit({"place": place}))
+        self.row(tr("Where:"), self.place)
+        self._size_note, self._fade_note = QLabel(), QLabel()
+        self.size = _slider(10, 200, 100, tr("Size of the sound"),
+                            tr("100 % is as high as a picture of the film"))
+        self.size.valueChanged.connect(lambda percent: self._change("size", percent))
+        self.row(tr("Size:"), self.size, self._size_note)
+        self.fade = _slider(0, 100, 0, tr("Fade quiet moments"),
+                            tr("Frames disappear where the film is quiet and stay solid where "
+                               "it is loud"))
+        self.fade.valueChanged.connect(lambda percent: self._change("fade", percent))
+        self.row(tr("Fade quiet:"), self.fade, self._fade_note)
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.note.setMinimumWidth(220)
+        self.wide(self.note)
+        self.locate_button = QPushButton(tr("Locate video…"))
+        self.locate_button.setFocusPolicy(Qt.NoFocus)
+        self.locate_button.clicked.connect(self.locate_clicked)
+        self.wide(self.locate_button)
+        sound.note_changed.connect(self._show_note)
+        self.refresh(True)
+
+    def refresh(self, filled):
+        """Show what the sound's look says; only a *filled* volume has frames to fade."""
+        look = self._sound.look
+        controls = (self.kind, self.place, self.size, self.fade)
+        for control in controls:
+            control.blockSignals(True)
+        self.kind.setCurrentText(look.kind)
+        self.place.setCurrentText(look.place)
+        self.size.setValue(round(100 * look.size))
+        self.fade.setValue(round(100 * look.fade))
+        for control in controls:
+            control.blockSignals(False)
+        at = self.grid.getItemPosition(self.grid.indexOf(self.fade))[0]
+        for column in range(3):
+            self.grid.itemAtPosition(at, column).widget().setVisible(filled)
+        self._show_percents()
+        self._show_note(self._sound.note, self._sound.offers_film)
+
+    def _show_percents(self):
+        self._size_note.setText(f"{self.size.value()} %")
+        self._fade_note.setText(f"{self.fade.value()} %")
+
+    def _change(self, name, percent):
+        self._show_percents()
+        self.changed.emit({name: percent / 100})
+
+    def _show_note(self, note, offers_film):
+        self.note.setText(note)
+        self.note.setVisible(bool(note))
+        self.locate_button.setVisible(offers_film)

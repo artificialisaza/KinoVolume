@@ -52,6 +52,7 @@ class VolumeScan(QObject):
         self._fps = 25.0
         self._unreadable = set()  # film frames
         self._handle = True      # whether the rail and its handle are drawn
+        self._sound = None       # what is shown beside the volume
         self._forget_place()
 
         self.player.moved.connect(self._on_moved)
@@ -159,10 +160,19 @@ class VolumeScan(QObject):
             self._place()
             self.shown.emit()  # the panel's sliders count planes
 
+    def show_beside(self, sound):
+        """Follow the moment on the *sound* beside the volume too, a ``VolumeSound``."""
+        self._sound = sound
+        if self.on and self._dims is not None:
+            self.marks.add_beside(sound.line(*self._dims[:2]))
+            self._place()
+
     def _start_marks(self):
         ends = [0.0, self._dims[2]]
         self.marks.start(*self._dims[:2], self._placed(
             ends if self._is_straight() else np.linspace(*ends, _LINE)))
+        if self._sound is not None:
+            self.marks.add_beside(self._sound.line(*self._dims[:2]))
 
     # --- on and off ------------------------------------------------------------------
 
@@ -195,15 +205,14 @@ class VolumeScan(QObject):
         """Look for the film once for each result."""
         if self._opened is self._part:
             return
+        self.use_film(*find_video(*self.source()))
+
+    def use_film(self, path, note=""):
+        """Read the travelling frame from this file."""
         if self._film is None:
             self._film = ScanFilm(self)
             self._film.arrived.connect(self._on_film)
             self._film.failed.connect(self._on_film_failed)
-        path, note = find_video(self._part.info, self._part.folder)
-        self.use_film(path, note)
-
-    def use_film(self, path, note=""):
-        """Read the travelling frame from this file."""
         self._opened, self._film_path = self._part, path
         self._unreadable.clear()
         self._film.open(self._part, path)
@@ -215,7 +224,8 @@ class VolumeScan(QObject):
 
     def source(self):
         """``(description of the film, folder of the result)``."""
-        return self._part.info, self._part.folder
+        result = self._result or {}
+        return result.get("source_video") or {}, result.get("output_dir") or ""
 
     # --- what the 3D view asks -----------------------------------------------------------
 

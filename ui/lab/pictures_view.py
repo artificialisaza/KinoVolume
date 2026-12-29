@@ -153,7 +153,7 @@ class PicturesCanvas(WordTarget, QWidget):
         found = pictures.values(
             project, [cell.section.span for cell in cells], self.session.series(), self.measure,
             [cell.word for cell in cells])
-        _, unit = pictures.measures(pictures.FEATURES)[self.measure]
+        _, unit = pictures.measures(pictures.MEASURES)[self.measure]
         if self.measure not in (pictures.TIME, pictures.NAME):
             cells = [replace(cell, value=pictures.said(value, unit))
                      for cell, value in zip(cells, found, strict=True)]
@@ -339,7 +339,7 @@ class PicturesCanvas(WordTarget, QWidget):
         if self.measure not in columns:
             return ""
         return pictures.said(columns[self.measure][index],
-                             pictures.measures(pictures.FEATURES)[self.measure][1], short=True)
+                             pictures.measures(pictures.MEASURES)[self.measure][1], short=True)
 
     # -- the mouse and keys ---------------------------------------------------------------
 
@@ -773,7 +773,7 @@ class PicturesView(QWidget):
         sections = self.what.currentText().strip()
         note = kind.title
         if self.canvas.measure != pictures.TIME:
-            unit = pictures.measures(pictures.FEATURES)[self.canvas.measure][1]
+            unit = pictures.measures(pictures.MEASURES)[self.canvas.measure][1]
             unit = f" ({unit})" if unit and self.canvas.measure != pictures.LENGTH else ""
             note += tr(". Sorted by: {lower}{unit}, {value} first",
                        lower=self.sort.currentText().lower(), unit=unit,

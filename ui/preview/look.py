@@ -15,10 +15,12 @@ from processing.visible_parts import Show
 from ui.preview import camera_math as cm
 from ui.preview.clipping import AXES
 from ui.preview.scan_model import MODES, POLICIES, REPEATS, ScanLook
+from ui.preview.sound_picture import KINDS
+from ui.preview.sound_wall import PLACES
 from utils.language import tr
 
-CAMERA, COLOURS, VISIBLE, PLANES, SHAPE, CUT, SCAN = (
-    "camera", "colours", "visible", "planes", "shape", "cut", "scan")
+CAMERA, COLOURS, VISIBLE, PLANES, SHAPE, CUT, SCAN, SOUND = (
+    "camera", "colours", "visible", "planes", "shape", "cut", "scan", "sound")
 
 #: What a look can hold.  The first name is that of the file.
 PARTS = {
@@ -29,6 +31,7 @@ PARTS = {
     SHAPE: tr("Shape of time"),
     CUT: tr("Cut"),
     SCAN: tr("Scan"),
+    SOUND: tr("Sound"),
 }
 #: These say something only about a filled volume
 OF_FILL = (VISIBLE, PLANES, SHAPE)
@@ -51,7 +54,7 @@ _NO_SCAN = {"on": False}
 BUILT_IN = {
     "As at the start": {
         CAMERA: _AT_HOME, COLOURS: _PLAIN, VISIBLE: Show().to_json(), SHAPE: _STRAIGHT,
-        CUT: _NO_CUT, SCAN: _NO_SCAN},
+        CUT: _NO_CUT, SCAN: _NO_SCAN, SOUND: {"on": False}},
     "On white paper": {
         CAMERA: {"view": "home", "parallel": True},
         COLOURS: {**_PLAIN, "background": "#ffffff"}, CUT: _NO_CUT, SCAN: _NO_SCAN},
@@ -138,6 +141,8 @@ _READERS = {
            "lift": _number(-100, 100), "pulse": _number(0, 100), "outline": _switch,
            "number": _switch, "surfaces": _number(0, 1), "whole": _switch,
            "place": _number(0, 1), "seconds": _number(0.05, 3600), "repeat": _one_of(REPEATS)},
+    SOUND: {"on": _switch, "kind": _one_of(KINDS), "place": _one_of(PLACES),
+            "size": _number(0.1, 2), "fade": _number(0, 1)},
 }
 
 
@@ -203,6 +208,7 @@ def take(view):
         SCAN: {"on": scan.on, **vars(scan.look), "radius": scan.look.radius / planes,
                "place": scan.part(), "seconds": scan.player.seconds,
                "repeat": scan.player.repeat},
+        SOUND: {"on": view.sound.on, **vars(view.sound.look)},
     }
     if view.is_fill():
         count, spacing, keep_length = view.planes()
@@ -238,6 +244,10 @@ def put(view, look):
         view.set_clipping(cut.get("on", False))
     if SCAN in look:
         _put_scan(view, look[SCAN])
+    if SOUND in look:
+        sound = dict(look[SOUND])
+        view.set_sounding(sound.pop("on", False))
+        view.set_sound_look(**sound)
     if CAMERA in look:
         view.camera.jump(_pose(view, look[CAMERA]), draw=False)
     view.update_planes()

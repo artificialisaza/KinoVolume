@@ -13,9 +13,11 @@ from ui.lab.timeline import GUTTER, Timeline
 @pytest.fixture
 def bar(session):
     with_shots(session)
-    made = StretchBar(session)
+    rows = Timeline(session, Tools())
+    made = StretchBar(session, rows)
     yield made
     made.close()
+    rows.close()
 
 
 @pytest.fixture

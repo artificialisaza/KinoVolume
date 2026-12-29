@@ -209,11 +209,18 @@ def home(dims):
     return replace(pose, up=tuple(map(float, pose.axes()[1])))
 
 
-def fit(dims, like, aspect):
-    """The direction of *like*, at the distance that just shows the whole box."""
+def fit(dims, like, aspect, beside=()):
+    """The direction of *like*, at the distance that just shows the whole box.
+
+    *beside*: points of something next to the box that has to be in sight too.
+    """
     right, up, back = like.axes()
     centre = np.asarray(dims, float) / 2
     corners = np.array(np.meshgrid(*[(-d / 2, d / 2) for d in dims])).reshape(3, -1).T
+    if len(beside):
+        corners = np.vstack([corners, np.asarray(beside, float) - centre])
+        middle = (corners.min(axis=0) + corners.max(axis=0)) / 2
+        centre, corners = centre + middle, corners - middle
     # How far off the axis each corner is, counted in half screen heights
     off = np.maximum(np.abs(corners @ up), np.abs(corners @ right) / max(aspect, 1e-6)) * _MARGIN
     distance = off / np.tan(np.radians(like.view_angle) / 2)

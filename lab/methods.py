@@ -22,6 +22,10 @@ _CANNY = ("Canny, J. (1986). A computational approach to edge detection. IEEE Tr
           "https://doi.org/10.1109/TPAMI.1986.4767851")
 _SALT = ("Salt, B. (1974). Statistical style analysis of motion pictures. Film Quarterly 28(1), "
          "13–22. https://doi.org/10.2307/1211438")
+_LOUDNESS = ("ITU-R (2023). Recommendation BS.1770-5: Algorithms to measure audio programme "
+             "loudness and true-peak audio level. https://www.itu.int/rec/R-REC-BS.1770-5-202311-I")
+_MCLEOD = ("McLeod, P. and Wyvill, G. (2005). A smarter way to find pitch. Proc. International "
+           "Computer Music Conference, 138–141. https://hdl.handle.net/2027/spo.bbp2372.2005.107")
 _SMALL = (tr("Pictures are first made 320 pixels wide, so that films of different sizes can be "
              "compared. "))
 _EDIT = tr("Transfers, restorations and tinting change it: compare films from similar sources.")
@@ -215,6 +219,44 @@ SECTIONS = {
                "missed. At a cut there is no value."),
             _FARNEBACK),
     },
+    "Sound at each frame": {
+        "loudness": Page(
+            tr("Loudness"),
+            tr("How loud the film is at this moment, the way broadcasters measure it. 0 LUFS is as "
+               "loud as a file can be, −70 is silence; 10 more sounds about twice as loud."),
+            tr("The channels are filtered as the ear hears them, high tones more and rumble less. "
+               "Their powers over the 0.4 seconds around the middle of the frame are added, those "
+               "behind the listener times 1.41 and without the channel for deep effects: "
+               "−0.691 + 10 · log₁₀(sum). What is quieter than −70 counts as −70."),
+            tr("It says how loud the file is, not the scene or the cinema: each transfer and each "
+               "video site sets its own level. Compare how it changes inside a film. The average "
+               "of a section is that of its moments; it is not the “integrated loudness” of a "
+               "broadcaster, which leaves out quiet parts and averages powers. The hiss of an old "
+               "print keeps silence above −70."),
+            _LOUDNESS),
+        "pitch": Page(
+            tr("Pitch"),
+            tr("How high the clearest tone is, in Hertz: an octave higher is twice as many. Blank "
+               "where nothing repeats clearly, as in noise, chords and silence."),
+            tr("In the 0.064 seconds around the middle of the frame, the sound of all channels is "
+               "moved along itself. The pitch is that of the shortest delay that fits at least 0.9 "
+               "times as well as the best one. It is blank if the best fits less than 0.75 (1 is "
+               "perfect), if the loudness is below −50 LUFS, and outside 60 to 4000 Hz."),
+            tr("It follows one voice or instrument. With several at once it jumps between them, or "
+               "an octave up or down. It doesn't know who sounds: music under speech is measured "
+               "too. The average of a section is only of the frames where it is known."),
+            _MCLEOD),
+        "sound_brightness": Page(
+            tr("Brightness of the sound"),
+            tr("Whether the sound is dull or sharp: the frequency around which its tones lie, in "
+               "Hertz."),
+            tr("The average of all frequencies up to 12 000 Hz in the 0.17 seconds around the "
+               "middle of the frame, each weighted by its power (the spectral centroid). Blank in "
+               "silence."),
+            tr("Old optical sound tracks have little above 6000 Hz, so films of different age "
+               "can't be compared by it. Hiss raises it in quiet places. It has nothing to do with "
+               "the brightness of the picture.")),
+    },
     "Pictures of a section": {
         "stills": Page(
             tr("Still of a shot or section"),
@@ -399,6 +441,19 @@ SECTIONS = {
                "values for a film. Measures of change have no value at a cut."),
             tr("Averaging hides single frames: choose a shorter stretch to see them. The axis need "
                "not begin at 0.")),
+        "tones": Page(
+            tr("Tones over time"),
+            tr("What the film sounds like: time from left to right, low tones at the bottom, high "
+               "ones at the top, bright where they are strong. Speech looks like short curls, "
+               "music like level lines, a bang like an upright stripe, silence is dark."),
+            tr("One row for each of the 84 semitones from 65 to 7902 Hz, from the 0.17 seconds "
+               "around the middle of each frame. The colour is the power of a tone in decibels: "
+               "from 50 decibels under the strongest tones of the film (the 99.9th percentile) up "
+               "to them. The loudness below begins at −60 LUFS."),
+            tr("The colours are set for each film, so the same colour in two films isn't the same "
+               "strength; the loudness is on one scale. In a long film each column is the average "
+               "of many frames, and short sounds disappear: choose a shorter stretch to see "
+               "them. The lowest rows can't be told apart well.")),
         "ribbon": Page(
             tr("Colour ribbon"),
             tr("The average colour of the picture from the beginning to the end."),

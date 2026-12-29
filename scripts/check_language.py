@@ -75,14 +75,14 @@ def choices():
 def lists():
     """``{where: names}`` of all that is shown with ``tr(name)``."""
     from lab import figures, methods, model, tables
-    from lab.features import FEATURES
+    from lab.sound import MEASURES
     from models import presets, recipe
     from ui.lab import chart_style, figure, import_dialog, marks_list, tables_panel
     from ui.preview import look, move_presets, render_dialog, render_video, scan_model
     from ui.widgets.view_panels import SpinPanel
     from utils import language
 
-    columns = {*tables.OBSERVATIONS, *tables.SHOTS, *tables.THEMES, *FEATURES, "unit_id"}
+    columns = {*tables.OBSERVATIONS, *tables.SHOTS, *tables.THEMES, *MEASURES, "unit_id"}
     fixed = {*model.TRANSITIONS, *model.ORIGINS, *model.MEMBER_TYPES, *model.GEOMETRY}
     return choices() | {
         "directions of a slit": ["L→R", "R→L", "T→B", "B→T"],

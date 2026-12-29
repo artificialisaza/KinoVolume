@@ -674,6 +674,16 @@ The scan button in the 3D toolbar sends one frame through the volume, a little l
 
 Scans change the view only. Exported files stay whole.
 
+### The sound beside the volume
+
+An extra, off until you click the button with the small bars in the 3D toolbar. It puts the sound of the film beside the volume, along the same line of time, so the sound of a moment lies beside its frame.
+
+- **Tones** shows everything that sounds, one row for each semitone: low tones near the volume or at the bottom. **Loudness** shows a wave: wide where it is loud, red where the sound is low, blue where it is high.
+- **Where** puts it on the ground, upright at a side, above or below. `F` brings it into sight together with the volume.
+- **Fade quiet** makes the frames of a Cuboid Fill disappear where the film is quiet.
+- While scanning, a line shows the moment of the travelling frame.
+- It works for every kind of volume, follows a bent line of time, and is in the captures and videos you make in the app, as a picture. Videos have no sound track. GLB, OBJ, Blender and prints don't have the surface; faded frames are faded in GLB and Blender too.
+
 ### Making videos
 
 There are two ways, both in the 3D toolbar. Videos are saved in the `Captures` folder of your output directory.
@@ -724,9 +734,11 @@ The Lab is a third tab beside Mask Selection and the previews. It is for studyin
 
 **Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: judged by eye, about 97 of 100 found cuts were right and about 95 of 100 real ones were found on a five-minute stretch of *Night of the Living Dead*, and about 93 and 95 of 100 on *Design for Dreaming*, both films the method was adjusted on. In old films that were converted to 24 or 25 pictures per second, repeated pictures no longer make so many false cuts; to benefit in a project you already have, choose "Find cuts again". Very fast montage is much harder: in one of the quickest passages of *Man with a Movie Camera* only 20 of 34 cuts were found. Dissolves, wipes, fades to white and shots under four frames have to be added by hand. Cuts you correct or confirm survive a new analysis.
 
+**Listen**, if you want to. "Loudness and pitch", in the list beside "Analyse", adds a picture of the tones, the loudness (ITU-R BS.1770) and the pitch of the clearest tone to the timeline. Their averages can be used in charts, tables and on volumes like any other measure. Loudness is that of the file, so compare it inside one film; pitch follows one voice.
+
 **Label and measure.** Make tracks with your own words and give each a colour and a key. A word goes on a shot, on several shots or on any stretch between two marks: click it, press its key, or drag it onto the timeline, a volume or a film. Pull its ends to make it longer or shorter. Measure points, lines, angles, regions, time spans and the speed of a movement. A group collects similar sections of several films, highlights them everywhere and shows them side by side at the same time scale.
 
-**Compare.** "Films" puts films under each other and joins sections with the same word by a band of its colour; click a word to see it alone, line the films up on it, and read below how often and how long each film has it. "Sections" shows sections, shots or a whole film as volumes, side by side or one at a time, with their marks. "Pictures" shows each shot or section as one picture (a still, the average of all its frames, or a map of where it moves), sorted by any measure; choose many and give them a word together, or save them as a sheet. "Charts" has twelve linked charts, among them bars of your own words, film beside film, with your choice of colours, fonts, size and titles. Clicking a bar or a point opens that shot. "What the numbers mean…" in the Project menu gives the formula, the limits and the source of each one.
+**Compare.** "Films" puts films under each other and joins sections with the same word by a band of its colour; click a word to see it alone, line the films up on it, and read below how often and how long each film has it. "Sections" shows sections, shots or a whole film as volumes, side by side or one at a time, with their marks. "Pictures" shows each shot or section as one picture (a still, the average of all its frames, or a map of where it moves), sorted by any measure; choose many and give them a word together, or save them as a sheet. "Charts" has thirteen linked charts, among them bars of your own words, film beside film, with your choice of colours, fonts, size and titles. Clicking a bar or a point opens that shot. "What the numbers mean…" in the Project menu gives the formula, the limits and the source of each one.
 
 **Take it with you**, all in the Project menu:
 

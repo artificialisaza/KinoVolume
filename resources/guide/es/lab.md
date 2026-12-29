@@ -118,6 +118,23 @@ El volumen 3D muestra siempre la misma parte que la línea de tiempo.
 - “Guardar…” hace una imagen o un video. Sale el volumen entero con todas sus marcas, aunque te
   hayas acercado tanto que una parte no se veía. “Como en la pantalla” conserva el recorte.
 
+## Sonido: sonoridad, altura y tonos
+
+Un extra: no se escucha nada hasta que lo pidas. Elige “Sonoridad y altura” en la lista al lado de
+“Analizar”. La película se escucha una sola vez, y lo encontrado se guarda en este computador.
+
+- “Curvas”, debajo de la película, elige qué se dibuja bajo las pistas: lo que se ve (brillo, color,
+  movimiento) y lo que se oye.
+- “Tonos” es una imagen del sonido: el tiempo de izquierda a derecha, los tonos graves abajo, los
+  agudos arriba. “Sonoridad” dice qué tan fuerte suena, “Altura” qué tan agudo es el tono más claro.
+- El promedio de sonoridad y altura de un plano o de una palabra se usa como cualquier otra
+  medición: en “Gráficos”, en “Tablas”, en “Secciones” y para ordenar “Imágenes”.
+- “Tonos en el tiempo”, en “Gráficos”, hace una figura para una página.
+
+La sonoridad dice qué tan fuerte suena el archivo, no qué tan fuerte sonaba el cine; compárala
+dentro de una misma película. “Altura” sigue una sola voz; con varias a la vez salta de una a otra.
+“Qué significa”, en “Gráficos”, explica el resto.
+
 ## Secciones: planos y palabras como volúmenes pequeños
 
 ![La página Secciones](../pictures/es/sections.png)

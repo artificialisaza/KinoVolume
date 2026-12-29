@@ -274,15 +274,19 @@ class FeatureCache:
                    key=lambda features: features.done.sum())
 
     def save(self, source, features):
+        self._write(self.file_name(source, features.settings), done=features.done,
+                    about=json.dumps(asdict(features.settings)),
+                    fingerprint=source.fingerprint, **features.values)
+
+    def _write(self, name, **arrays):
+        """A file with *arrays* in each folder; never half of one."""
         for folder in self.folders:
-            path = os.path.join(folder, self.file_name(source, features.settings))
+            path = os.path.join(folder, name)
             partial = path + ".partial"
             try:
                 os.makedirs(folder, exist_ok=True)
                 with open(partial, "wb") as file:
-                    np.savez_compressed(file, done=features.done,
-                                        about=json.dumps(asdict(features.settings)),
-                                        fingerprint=source.fingerprint, **features.values)
+                    np.savez_compressed(file, **arrays)
                 os.replace(partial, path)
             except OSError as error:
                 raise LabError(tr("The analysis can't be saved: {value}",

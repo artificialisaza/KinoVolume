@@ -7,6 +7,7 @@ import pytest
 
 from lab import charts, figures, store
 from lab.model import Annotation, Category, Group, Member, Shot, SourceRef, Track
+from lab.sound import TONES, Sound
 from tests.lab.projects import FILM, OTHER, project_with
 from tests.lab.test_store import GOLDEN
 
@@ -47,9 +48,21 @@ def coded():
 def draw(project, kind, with_features=True, **values):
     spec = charts.new_spec(kind, **values)
     known = features(project) if with_features else {}
-    drawn = figures.figure(spec, charts.tables_for(project, known, spec))
+    heard = sounds(project) if with_features else None
+    drawn = figures.figure(spec, charts.tables_for(project, known, spec, heard))
     figures.pixels(drawn, 700)
     return drawn
+
+
+def sounds(project):
+    """Every film as a tone that rises through all semitones."""
+    found = {}
+    for source in project.sources.values():
+        found[source.id] = sound = Sound(source.frame_count)
+        frames = np.arange(source.frame_count)
+        sound.tones[frames, frames * TONES // source.frame_count] = 200
+        sound.values["loudness"][:] = np.linspace(-50, -10, source.frame_count)
+    return found
 
 
 def words(drawn):
@@ -65,7 +78,7 @@ def test_every_chart_of_the_golden_project(kind, look):
     picture = figures.pixels(drawn, 500)
     assert picture.shape[1] == 500 and picture[..., :3].std() > 5
     assert "n = " in words(drawn) or not drawn.marks
-    if kind not in ("together", "groups"):           # what these need, it doesn't have
+    if kind not in ("together", "groups"):      # what these need, it doesn't have
         assert drawn.marks, words(drawn)
 
 

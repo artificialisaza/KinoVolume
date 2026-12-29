@@ -754,6 +754,7 @@ class MainWindow(QMainWindow):
             preview.set_output_dir(self.state.output_dir, capture_name(result))
             preview.begin_scene(scene_id(result))
             preview.scan.set_result(result)
+            preview.sound.set_result(result)
             preview.set_quality(self.state.preview_quality)
             {
                 "cuboid_void": self._show_3d_preview,
@@ -1593,12 +1594,14 @@ class MainWindow(QMainWindow):
             self._orthogonal_frames.video_path(), self._pictures), saved)
 
     def _locate_scan_film(self):
-        """Ask for the film that a scan needs, once for the whole result."""
+        """Ask for the film that a scan or the sound needs, once for the whole result."""
         scan = self._preview_3d.scan
         path, note = ask_for_video(self, *scan.source())
         if path is None:
             return
-        scan.use_film(path, note)
+        if scan.is_film():
+            scan.use_film(path, note)
+        self._preview_3d.sound.use_film(path, note)
         if result_kind(self._last_result) == "orthogonal":
             self._orthogonal_frames.use_located(path, note)
         else:

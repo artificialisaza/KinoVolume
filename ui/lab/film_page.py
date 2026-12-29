@@ -59,7 +59,7 @@ class FilmPage(QWidget):
         times.setMinimumHeight(70)
         self._all = QSplitter(Qt.Vertical)
         self._all.addWidget(self._views)
-        self.stretch = StretchBar(session)
+        self.stretch = StretchBar(session, self.timeline)
         below, column = QWidget(), QVBoxLayout()
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)

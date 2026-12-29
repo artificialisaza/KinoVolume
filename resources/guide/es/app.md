@@ -139,6 +139,26 @@ la barra de arriba a la derecha. Arrastra el fotograma, o pulsa la barra espacia
 hace tenues los demás fotogramas, “Construir” deja crecer el volumen, “Estela” deja una cola detrás
 del fotograma.
 
+### Escuchar la película
+
+Un extra que está apagado hasta que lo pidas. El botón con las barras pequeñas, arriba a la derecha,
+pone el sonido de la película junto al volumen. El sonido de un momento está al lado del fotograma
+de ese momento, también cuando el tiempo está doblado.
+
+- “Tonos” es una imagen de todo lo que suena: los tonos graves cerca del volumen, los agudos más
+  lejos. Las voces son líneas apiladas, la música son escalones, el ruido es una nube.
+- “Sonoridad” es una onda: ancha donde suena fuerte, roja donde el sonido es grave, azul donde es
+  agudo.
+- “Dónde:” lo pone en el suelo, de pie a un lado, encima o debajo. Si no lo ves, elige otro lugar,
+  o pulsa `F` para que todo quede a la vista.
+- “Atenuar silencio:” hace desaparecer los fotogramas donde la película calla. Solo lo tienen los
+  volúmenes rellenos.
+
+Durante un recorrido, una línea muestra qué momento estás viendo. El sonido sale en las imágenes y
+los videos que haces aquí, como algo para mirar: los videos no tienen pista de sonido. No está en los
+archivos 3D, ni en Blender, ni en las impresiones 3D, pero los fotogramas atenuados sí están en los
+archivos 3D y en Blender.
+
 ### Aspectos
 
 El botón con tres círculos de color cambia cómo se muestra un volumen, todo de una vez: cámara,

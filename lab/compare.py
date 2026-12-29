@@ -8,14 +8,14 @@ from dataclasses import dataclass
 import numpy as np
 
 from lab import LabError
-from lab.features import FEATURES
 from lab.measure import covered
+from lab.sound import HEARD, MEASURES
 from lab.stats import describe
 from lab.units import percent, seconds
 from utils.language import tr
 
 _FEATURES = ("brightness", "contrast", "colorfulness", "green_red", "blue_yellow", "edges",
-             "change_brightness", "motion")
+             "change_brightness", "motion", *HEARD)
 
 
 @dataclass(frozen=True)
@@ -99,7 +99,8 @@ _SHOT_ROWS = ((tr("ASL (mean length)"), "s", "asl"), (tr("MSL (median length)"),
               (tr("SD of all these"), "s", "sd"), (tr("Shortest"), "s", "shortest"),
               (tr("Longest"), "s", "longest"), (tr("Variation (SD / ASL)"), "", "variation"),
               (tr("Sections per minute"), "/min", "per_minute"))
-_NO_RATIO = ("green_red", "blue_yellow")        # their zero is grey, not nothing
+# Their zero isn't nothing: it is grey, or the loudest there can be
+_NO_RATIO = ("green_red", "blue_yellow", "loudness")
 
 
 def rows(first, second=None):
@@ -122,7 +123,7 @@ def rows(first, second=None):
     for name in _FEATURES:
         pair = value(first, lambda n: n.means[name]), value(second, lambda n: n.means[name])
         if pair != (None, None):
-            result.append(_row(FEATURES[name].label, FEATURES[name].unit, *pair,
+            result.append(_row(MEASURES[name].label, MEASURES[name].unit, *pair,
                                name not in _NO_RATIO))
     return result
 

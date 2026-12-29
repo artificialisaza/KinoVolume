@@ -47,11 +47,12 @@ class Clipping:
                     (point(self.position + half), tuple(-normal))]
         return [(point(self.position), tuple(-normal if self.flip else normal))]
 
-    def apply(self, actors, dims, halved=None):
+    def apply(self, actors, dims, halved=None, along_time=()):
         """Cut exactly *actors*; calling it again changes nothing.
 
         *halved* has a ``(point, normal)`` for actors that also lose one half,
-        whether the volume is cut open or not.
+        whether the volume is cut open or not.  Those *along_time* are beside the
+        volume: only a cut between moments says anything about them.
         """
         halved = halved or {}
         cuts = self.cuts(dims) if self.on and dims is not None else []
@@ -63,10 +64,13 @@ class Clipping:
             self._halves[actor].SetOrigin(point)
             self._halves[actor].SetNormal(normal)
         plain = list(self._planes[:len(cuts)])
-        for actor in actors:
+        beside = plain if self.axis == "Time" else []
+        for actor in [*actors, *along_time]:
             if not isinstance(actor, vtkActor):
                 continue  # labels stay whole
             wanted = plain + [self._halves[actor]] if actor in halved else plain
+            if actor in along_time:
+                wanted = beside
             mapper = actor.GetMapper()
             planes = mapper.GetClippingPlanes()
             now = [planes.GetItem(i) for i in range(planes.GetNumberOfItems())] if planes else []

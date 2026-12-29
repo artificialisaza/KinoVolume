@@ -111,6 +111,23 @@ The 3D volume always shows the same part as the timeline.
 - “Save…” makes a picture or a video. The whole volume with all its marks is on it, even if
   you had come so close that part of it was out of sight. “As on the screen” keeps the cut.
 
+## Sound: loudness, pitch and tones
+
+An extra: nothing is heard until you ask for it. Choose “Loudness and pitch” in the list beside
+“Analyse”. The film is listened to once, and what was found is kept on this computer.
+
+- “Curves”, below the film, chooses what is drawn under the tracks: what is seen (brightness,
+  colour, movement) and what is heard.
+- “Tones” is a picture of the sound: time from left to right, low tones at the bottom, high ones
+  on top. “Loudness” says how strong it is, “Pitch” how high the clearest tone is.
+- The average loudness and pitch of a shot or of a word can be used like any other measurement:
+  in “Charts”, in “Tables”, on “Sections”, and to sort “Pictures”.
+- “Tones over time”, in “Charts”, makes a figure for a page.
+
+Loudness says how loud the file is, not how loud the cinema was, so compare it inside one film.
+“Pitch” follows one voice; with several at once it jumps. “What it means” in “Charts” has the
+rest.
+
 ## Sections: shots and words as small volumes
 
 ![The page Sections](../pictures/sections.png)

@@ -39,6 +39,7 @@ from utils.language import tr
 
 
 SCAN_TIP = tr("Scan: one frame travels through the volume")
+SOUND_TIP = tr("Sound: show how loud and how high the film sounds, beside the volume")
 
 
 def _icon(name: str) -> QIcon:
@@ -192,6 +193,7 @@ class PreviewToolbar(FloatingPanel):
     record_toggled = Signal(bool)
     moves_toggled = Signal(bool)
     looks_clicked = Signal(QPoint)
+    sound_toggled = Signal(bool)
 
     PAN_STEP = 30  # pixels per arrow click
 
@@ -318,8 +320,12 @@ class PreviewToolbar(FloatingPanel):
         self._capture_btn = _IconBtn("camera", tr("Take a snapshot of the current view\n"
                                                   "(saved in the Captures folder, beside the "
                                                   "results)"))
+        self._sound_btn = _IconBtn("sound", SOUND_TIP)
+        self._sound_btn.setCheckable(True)
+        self._sound_btn.setVisible(False)
         util_row.addWidget(self._bg_btn)
         util_row.addWidget(self._capture_btn)
+        util_row.addWidget(self._sound_btn)
         body_layout.addWidget(self._util_widget)
 
         # --- Info button (3D navigation help, hidden by default) ---
@@ -416,6 +422,7 @@ class PreviewToolbar(FloatingPanel):
         self._scan_btn.clicked.connect(self.scan_toggled)
         self._record_btn.clicked.connect(self.record_toggled)
         self._moves_btn.clicked.connect(self.moves_toggled)
+        self._sound_btn.clicked.connect(self.sound_toggled)
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -462,6 +469,7 @@ class PreviewToolbar(FloatingPanel):
         self._view3d_widget.setVisible(visible)
         self._view3d_extras.setVisible(visible)
         self._film_widget.setVisible(visible)
+        self._sound_btn.setVisible(visible)
         self.adjustSize()
         self.reposition()
 
@@ -484,6 +492,14 @@ class PreviewToolbar(FloatingPanel):
         self._scan_btn.setEnabled(enabled)
         self._scan_btn.setToolTip(
             SCAN_TIP if enabled else tr("This result has no frames to scan through"))
+
+    def show_sound(self, on):
+        self._sound_btn.setChecked(on)
+
+    def set_sound_enabled(self, enabled):
+        self._sound_btn.setEnabled(enabled)
+        self._sound_btn.setToolTip(SOUND_TIP if enabled else tr(
+            "Nobody knows which moments of the film this result shows"))
 
     def show_record(self, on):
         self._record_btn.setChecked(on)

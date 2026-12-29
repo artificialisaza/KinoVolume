@@ -103,7 +103,8 @@ def test_what_a_text_names_is_called_so_in_the_app(code):
     shown = {text.rstrip(".… ▾:").casefold() for text in spoken.values()}
     shown |= {"captures", "read me.txt", "pictures.csv"}
     shown |= {"backup", "hacia atrás", "promedio ± desviación", "z", "cielo con primer plano",
-              "primer plano con cielo", "no anotado", "no aparece"}         # examples, no names
+              "primer plano con cielo", "no anotado", "no aparece",
+              "sonoridad integrada"}                                # examples, no names
     lost = {}
     for key, text in spoken.items():
         named = re.findall(r"“([^”{]+)”", key)
@@ -121,10 +122,10 @@ sys.path.insert(0, {root!r})
 from utils import language
 language.use("es")
 from lab import figures, tables, wording
-from lab.features import FEATURES
+from lab.sound import MEASURES
 from models import presets, recipe
 from utils.captures import FOLDER
-names = [*tables.OBSERVATIONS, *tables.SHOTS, *FEATURES, *recipe.FIELDS, FOLDER]
+names = [*tables.OBSERVATIONS, *tables.SHOTS, *MEASURES, *recipe.FIELDS, FOLDER]
 names += [name for made in presets.BUILT_IN.values() for name in made]
 names += [str(look["map"]) for look in figures._LOOKS.values()]
 spanish = {{word for text, word in language._words.items() if word != text}}

@@ -9,13 +9,14 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from PySide6.QtCore import QLineF, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy
 
 from lab.coding import is_hidden, theme_spans
-from lab.features import FEATURES
 from lab.measure import SERIES
 from lab.sections import envelope, limits
+from lab.sound import HEARD, MEASURES, picture, tone_of
+from lab.sound import TONES as _SEMITONES
 from lab.units import seconds
 from lab.wording import number
 from ui.lab import style
@@ -25,16 +26,19 @@ from ui.lab.on_volume import WordTarget
 from utils.language import tr
 
 GUTTER = 108                    # for the names of the rows
-_RULER, _OVERVIEW, _ROW, _THEME, _CURVE = 20, 22, 24, 11, 44
+TONES = "tones"                 # shown among the curves: the picture of the tones
+_RULER, _OVERVIEW, _ROW, _THEME, _CURVE, _TONES = 20, 22, 24, 11, 44, 72
 _GAP = 3
 _EDGE = 6                       # from an edge of the box in the overview, to take it
 _NARROW = 3                     # below this many pixels a section is only a line
 _TICK_ROOM = 84                 # pixels per written time
+_HERTZ = 4000, 1000, 250        # written beside the picture of the tones
+_QUIET = -60.0                  # LUFS at the bottom of the curve of the loudness
 
 
 @dataclass
 class _Row:
-    kind: str                   # ruler, overview, shots, track, themes, curve
+    kind: str                   # ruler, overview, shots, track, themes, curve, tones
     name: str
     height: int
     top: int = 0
@@ -72,6 +76,16 @@ class Timeline(WordTarget, FilmView):
         """Which features are shown as curves."""
         self.features = list(names)
         self._forget()
+
+    def show_curve(self, name, shown):
+        """Show or hide one of ``lab.sound.MEASURES`` or :data:`TONES`."""
+        kept = [other for other in self.features if other != name]
+        self.show_curves([*kept, name] if shown else kept)
+
+    def show_sound(self):
+        """What the film sounds like, if none of it is shown yet."""
+        if not any(name == TONES or name in HEARD for name in self.features):
+            self.show_curves([*self.features, TONES, "loudness", "pitch"])
 
     def _on_window(self):
         self._curves = {}
@@ -114,11 +128,13 @@ class Timeline(WordTarget, FilmView):
             row = _Row("themes", tr("Groups"), max(_ROW, _THEME * len(order) + 4))
             row.items = [(group, start, end, order.index(group.id)) for group, start, end in spans]
             rows.append(row)
-        known = session.features()
-        if known is not None and known.done.any():
-            for name in self.features:
-                if name in known.values and name in FEATURES:
-                    rows.append(_Row("curve", FEATURES[name].label, _CURVE, id=name))
+        seen = session.features()
+        for name in self.features:
+            if name == TONES:
+                if session.sound() is not None:
+                    rows.append(_Row("tones", tr("Tones"), _TONES, id=name))
+            elif session.values_of(name) is not None and (name in HEARD or seen.done.any()):
+                rows.append(_Row("curve", MEASURES[name].label, _CURVE, id=name))
         self._regions = self._region_items()
         for item_id in self._regions:
             rows.append(_Row("region", project.find(item_id).title, _CURVE, id=item_id))
@@ -425,8 +441,17 @@ class Timeline(WordTarget, FilmView):
             painter.drawText(box, Qt.AlignVCenter | Qt.AlignLeft, text)
             if active:
                 painter.fillRect(QRectF(0, row.top, 3, row.height), style.ACCENT)
+            if row.kind == "tones":
+                painter.setFont(style.digits(10))
+                painter.setPen(style.DIM)
+                for hertz in _HERTZ:
+                    y = _height_of(hertz, QRectF(0, row.top, 0, row.height))
+                    painter.drawText(QRectF(8, y - 6, GUTTER - 14, 12), Qt.AlignRight,
+                                     f"{hertz} Hz")
             if row.kind in ("curve", "region") and row.id in self._curves:
                 low, high = self._curves[row.id][1] or (None, None)
+                if row.kind == "curve" and MEASURES[row.id].unit == "Hz" and high is not None:
+                    low, high = 2 ** low, 2 ** high
                 painter.setFont(style.digits(10))
                 painter.setPen(style.DIM)
                 painter.drawText(QRectF(8, row.top + 18, GUTTER - 14, 12), Qt.AlignRight,
@@ -542,9 +567,27 @@ class Timeline(WordTarget, FilmView):
 
     def _draw_curve(self, painter, row, area):
         if row.id not in self._curves:
-            values = self.session.features().values[row.id]
-            self._curves[row.id] = self._envelope(values, 0, limits(values), area)
+            values, span = self.session.values_of(row.id), None
+            if MEASURES[row.id].unit == "Hz":           # an octave is the same step everywhere
+                values = np.log2(values)
+            elif row.id == "loudness":                  # or all is at the top because of silence
+                values = np.maximum(values, _QUIET)
+                span = _QUIET, float(np.nanmax(values, initial=_QUIET + 1))
+            self._curves[row.id] = self._envelope(values, 0, span or limits(values), area)
         self._draw_envelope(painter, self._curves[row.id], area)
+
+    def _draw_tones(self, painter, row, area):
+        """The strength of each semitone, high ones at the top."""
+        if row.id not in self._curves:
+            shown = picture(self.session.sound().tones, *self.session.window, int(area.width()))
+            grey = np.ascontiguousarray((shown * 235).astype(np.uint8))
+            rows, columns = grey.shape
+            self._curves[row.id] = QImage(grey.data, columns, rows, columns,
+                                          QImage.Format_Grayscale8).copy()
+        painter.save()
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.drawImage(area, self._curves[row.id])
+        painter.restore()
 
     def _draw_region(self, painter, row, area):
         """The brightness of a region in each frame."""
@@ -638,3 +681,8 @@ def _unsure(shot):
 
 def _upright(places, top, bottom):
     return [QLineF(x, top, x, bottom) for x in places]
+
+
+def _height_of(hertz, area):
+    """Where a tone is in the picture of the tones."""
+    return area.bottom() - (float(tone_of(hertz)) + 0.5) / _SEMITONES * area.height()

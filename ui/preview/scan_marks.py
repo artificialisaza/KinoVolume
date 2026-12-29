@@ -10,7 +10,7 @@ from vtkmodules.vtkRenderingCore import vtkBillboardTextActor3D
 
 _COLOR = "#e07050"
 _HELD = "#ffffff"
-_LINES = {"outline": 2.5, "rail": 1.5}  # width in pixels
+_LINES = {"outline": 2.5, "rail": 1.5, "beside": 2.5}  # width in pixels
 _FONT = 18
 RAIL = 1.04   # the handle runs along the volume, this far out in picture widths
 _USUAL = 1.05  # the rail changes to another corner if it is so much longer there
@@ -59,6 +59,15 @@ class ScanMarks:
         number.UseBoundsOff()
         self._plotter.renderer.AddViewProp(number)
 
+    def add_beside(self, line):
+        """Another line that goes along with the frame, between two points of its plane."""
+        if "beside" in self._actors:
+            self._plotter.remove_actor(self._actors.pop("beside"), reset_camera=False,
+                                       render=False)
+        if line is not None:
+            self._add("beside", pv.Line(*[(*point, 0.0) for point in line]))
+            self._apply_sizes()
+
     def _add(self, name, mesh, **look):
         self._actors[name] = self._plotter.add_mesh(
             mesh, color=_COLOR, lighting=False, name=f"scan_{name}", reset_camera=False,
@@ -80,6 +89,10 @@ class ScanMarks:
                 self._actors[name].SetPosition(transform.GetPosition())
                 self._actors[name].SetOrientation(transform.GetOrientation())
         self._actors["handle"].SetPosition(self.handle_point(moving))
+        if "beside" in self._actors:
+            transform.SetMatrix(moving.matrices(*self._size)[0].ravel())
+            self._actors["beside"].SetPosition(transform.GetPosition())
+            self._actors["beside"].SetOrientation(transform.GetOrientation())
         # On the other side than the handle, which may be up or down
         width, height = self._size
         corner = frame.at(width / 2, -height / 2 if self._handle[1] > 0 else height / 2)
@@ -88,6 +101,8 @@ class ScanMarks:
 
     def show(self, outline, number, handle):
         self._actors["outline"].SetVisibility(outline)
+        if "beside" in self._actors:
+            self._actors["beside"].SetVisibility(outline)
         self._number.SetVisibility(number)
         for name in ("rail", "handle"):
             self._actors[name].SetVisibility(handle)

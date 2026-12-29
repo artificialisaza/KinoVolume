@@ -136,6 +136,23 @@ The scan sends one frame through the volume, a little like in a hospital. Its bu
 bar at the top right. Drag the frame, or press the space bar. “Spotlight” makes all other
 frames faint, “Build” lets the volume grow, “Trail” leaves a tail behind the frame.
 
+### Hear the film
+
+An extra that stays off until you ask for it. The button with the small bars, at the top right,
+puts the sound of the film beside the volume. The sound of a moment lies beside the frame of that
+moment, also when time is bent.
+
+- “Tones” is a picture of everything that sounds: low tones near the volume, high ones further
+  away. Voices are stacks of lines, music is steps, noise is a cloud.
+- “Loudness” is a wave: wide where it is loud, red where the sound is low, blue where it is high.
+- “Where:” puts it on the ground, upright at a side, above or below. If you don't see it, choose
+  another place, or press `F` to bring everything into sight.
+- “Fade quiet:” makes frames disappear where the film is quiet. Only filled volumes have it.
+
+During a scan, a line shows which moment you see. The sound is in pictures and videos that you make
+here, as something to look at: videos have no sound track. It isn't in 3D files, in Blender or in
+3D prints, but the fading of quiet frames is in 3D files and Blender.
+
 ### Looks
 
 The button with three coloured circles changes how a volume is shown, all at once: camera,
