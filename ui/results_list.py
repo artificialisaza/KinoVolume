@@ -13,7 +13,7 @@ THUMBNAIL = QSize(96, 60)
 _ROW = 68
 _MOST_ROWS = 6
 
-_STYLE = """
+POPUP_STYLE = """
 QFrame#resultsPopup { background: #252526; border: 1px solid #4a4a4a; border-radius: 6px; }
 QListWidget { background: #1e1e1e; border: 1px solid #3c3c3c; border-radius: 4px;
               color: #e0e0e0; font-size: 12px; outline: 0; }
@@ -43,34 +43,39 @@ def describe(item):
     return f"{item.title}\n{' · '.join(details)}"
 
 
-def _icon(item):
-    picture = QPixmap(THUMBNAIL)
+def _icon(item, size):
+    picture = QPixmap(size)
     picture.fill(QColor("#141414"))
     if item.thumbnail is not None:
         height, width = item.thumbnail.shape[:2]
         image = QImage(item.thumbnail.tobytes(), width, height, 3 * width,
                        QImage.Format_RGB888).copy()
         painter = QPainter(picture)
-        small = image.scaled(THUMBNAIL, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        painter.drawImage((THUMBNAIL.width() - small.width()) // 2,
-                          (THUMBNAIL.height() - small.height()) // 2, small)
+        small = image.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        painter.drawImage((size.width() - small.width()) // 2,
+                          (size.height() - small.height()) // 2, small)
         painter.end()
     icon = QIcon(picture)
     icon.addPixmap(picture, QIcon.Selected)  # not tinted
     return icon
 
 
-def _fill(widget, items):
+def fill_results(widget, items, size=THUMBNAIL, text=describe):
+    """Put *items* in a list, each with its small picture."""
     widget.clear()
-    widget.setIconSize(THUMBNAIL)
+    widget.setIconSize(size)
     for item in items:
-        row = QListWidgetItem(_icon(item), describe(item))
+        row = QListWidgetItem(_icon(item, size), text(item))
         row.setData(Qt.UserRole, item)
-        row.setSizeHint(QSize(0, _ROW))
+        row.setSizeHint(QSize(0, size.height() + _ROW - THUMBNAIL.height()))
         row.setToolTip(item.folder)
         if not item.saved:
             row.setForeground(QColor("#f0c987"))
         widget.addItem(row)
+
+
+def _fill(widget, items):
+    fill_results(widget, items)
     widget.setFixedHeight(_ROW * max(1, min(_MOST_ROWS, len(items))) + 6)
 
 
@@ -83,6 +88,7 @@ class ResultsButton(QToolButton):
     reveal_wanted = Signal(object)
     settings_wanted = Signal(object)
     discard_wanted = Signal(list)
+    compare_wanted = Signal(list)
 
     def __init__(self, shelf, parent=None):
         super().__init__(parent)
@@ -92,7 +98,7 @@ class ResultsButton(QToolButton):
 
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
-        self.popup.setStyleSheet(_STYLE)
+        self.popup.setStyleSheet(POPUP_STYLE)
         self.popup.setFixedWidth(620)
         layout = QVBoxLayout(self.popup)
         layout.setContentsMargins(10, 10, 10, 10)
@@ -125,7 +131,11 @@ class ResultsButton(QToolButton):
         self.discard_all_btn = QPushButton()
         self.discard_all_btn.clicked.connect(
             lambda: self._ask(self.discard_wanted, self._shelf.unsaved()))
+        self.compare_btn = QPushButton("Comparison Sheet…")
+        self.compare_btn.setToolTip("Put pictures of several results on one page")
+        self.compare_btn.clicked.connect(lambda: self._ask(self.compare_wanted, []))
         row = QHBoxLayout()
+        row.addWidget(self.compare_btn)
         row.addWidget(self.save_all_btn)
         row.addWidget(self.discard_all_btn)
         layout.addLayout(row)
@@ -204,7 +214,7 @@ class KeepDialog(QDialog):
     def __init__(self, items, question, parent=None, go_on="Close", trash=True):
         super().__init__(parent)
         self.setWindowTitle("Unsaved results")
-        self.setStyleSheet(_STYLE)
+        self.setStyleSheet(POPUP_STYLE)
         self.setMinimumWidth(520)
         self._go_on, self._trash = go_on, trash
         layout = QVBoxLayout(self)

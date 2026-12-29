@@ -181,7 +181,7 @@ def test_fill_warns_when_the_disk_is_almost_full(
     monkeypatch.setattr("shutil.disk_usage", lambda folder: type("Usage", (), {"free": free}))
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: (
         questions.append(args[2]), QMessageBox.Yes if answer else QMessageBox.No)[1])
-    monkeypatch.setattr("ui.sidebar.generate_panel.estimate_disk_bytes",
+    monkeypatch.setattr("processing.estimates.estimate_disk_bytes",
                         lambda state, read: 2_500_000)
     _choose(window, "fill")
     assert window.generate_panel.warn_disk_space(window.state.output_dir) is starts

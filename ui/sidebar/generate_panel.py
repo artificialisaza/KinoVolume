@@ -1,9 +1,7 @@
-import os
-import shutil
-
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QGroupBox,
+    QHBoxLayout,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -12,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from config import MEMORY_WARN_THRESHOLD_MB
-from processing.cuboid_fill_processor import estimate_disk_bytes
+from processing import estimates
 
 
 class GeneratePanel(QGroupBox):
@@ -28,6 +26,7 @@ class GeneratePanel(QGroupBox):
         self._state = project_state
         self._processor = None
         self._build_ui()
+        self._update_availability()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
@@ -46,6 +45,17 @@ class GeneratePanel(QGroupBox):
         self.generate_btn.setObjectName("generateButton")
         self.generate_btn.setToolTip("Start processing the video with current settings")
         layout.addWidget(self.generate_btn)
+
+        self.queue_btn = QPushButton("Add to Queue")
+        self.queue_btn.setToolTip(
+            "Make this volume in the background. You can go on working meanwhile, change the\n"
+            "settings and add more: they are made one after another")
+        self.many_btn = QPushButton("Many Films…")
+        self.many_btn.setToolTip("Make the same volume of several films, or of parts of them")
+        row = QHBoxLayout()
+        row.addWidget(self.queue_btn)
+        row.addWidget(self.many_btn)
+        layout.addLayout(row)
 
         self.cancel_btn = QPushButton("Cancel")
         self.cancel_btn.setObjectName("cancelButton")
@@ -74,6 +84,7 @@ class GeneratePanel(QGroupBox):
         vs = self._state.video_source
         too_short = vs is not None and vs.frame_count < 2
         self.generate_btn.setEnabled(not too_short)
+        self.queue_btn.setEnabled(vs is not None and not too_short)
         self.status_label.setText(
             "This video has only one frame. Generating needs at least two."
             if too_short else "Ready"
@@ -97,21 +108,7 @@ class GeneratePanel(QGroupBox):
 
     def warn_memory(self):
         """Show warning if estimated memory is high. Returns False to abort."""
-        s = self._state
-        vs = s.video_source
-        num_frames = max(1, (s.last_frame - s.initial_frame) // s.sampling_rate + 1)
-
-        if s.current_mode == "Cuboid":
-            mask_w = vs.width - s.cuboid_border_left - s.cuboid_border_right
-            mask_h = vs.height - s.cuboid_border_top - s.cuboid_border_bottom
-            edges_per_frame = (2 * mask_w + 2 * mask_h) * 3
-            estimated_mb = (num_frames * edges_per_frame) / (1024 * 1024)
-        elif s.current_mode == "Slice":
-            strip_bytes = vs.height * s.slit_width * 3 if s.slit_orientation == "Vertical" else vs.width * s.slit_width * 3
-            estimated_mb = (num_frames * strip_bytes) / (1024 * 1024)
-        else:
-            return True
-
+        estimated_mb = estimates.memory_mb(self._state)
         if estimated_mb > MEMORY_WARN_THRESHOLD_MB:
             reply = QMessageBox.warning(
                 self,
@@ -128,30 +125,20 @@ class GeneratePanel(QGroupBox):
 
         Returns False to abort.
         """
-        state = self._state
-        if state.current_mode != "Cuboid" or state.cuboid_fill_mode != "Fill":
-            return True
-        while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
-            folder = os.path.dirname(folder)  # it is made later
-        room = 0.8 * shutil.disk_usage(folder).free
+        def measuring():
+            self.status_label.setText("Checking the disk space…")
+            self.status_label.repaint()
 
-        video = state.video_source
-        width = video.width - state.cuboid_border_left - state.cuboid_border_right
-        height = video.height - state.cuboid_border_top - state.cuboid_border_bottom
-        frames = (state.last_frame - state.initial_frame) // state.sampling_rate + 1
-        if width < 2 or height < 2 or width * height * 4 * frames < room:
-            return True  # fits even without any compression; or fails by itself
-
-        self.status_label.setText("Checking the disk space…")
-        self.status_label.repaint()
-        needed = estimate_disk_bytes(state, video.get_frame)
-        self.status_label.setText("Ready")
-        if needed <= room:
+        before = self.status_label.text()
+        lacking = estimates.lacks_room(self._state, folder, measuring)
+        self.status_label.setText(before)
+        if lacking is None:
             return True
+        needed, free = lacking
         reply = QMessageBox.warning(
             self, "Little Disk Space",
-            f"The {frames} pictures of this volume need about {needed / 1e9:.1f} GB, "
-            f"and {room / 0.8 / 1e9:.1f} GB are free.\n\n"
+            f"The {estimates.frames_of(self._state)} pictures of this volume need about "
+            f"{needed / 1e9:.1f} GB, and {free / 1e9:.1f} GB are free.\n\n"
             "A higher skip value or a smaller area needs less. Continue anyway?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         return reply == QMessageBox.Yes
@@ -165,6 +152,8 @@ class GeneratePanel(QGroupBox):
         processor.cancelled.connect(self._on_cancelled)
 
         self.generate_btn.setVisible(False)
+        self.queue_btn.setVisible(False)
+        self.many_btn.setVisible(False)
         self.cancel_btn.setVisible(True)
         self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
@@ -225,6 +214,8 @@ class GeneratePanel(QGroupBox):
             processor.wait()  # it only has to close its decoder and files
             processor.deleteLater()
         self.generate_btn.setVisible(True)
+        self.queue_btn.setVisible(True)
+        self.many_btn.setVisible(True)
         self.cancel_btn.setVisible(False)
         self.cancel_btn.setEnabled(True)
         self.progress_bar.setVisible(False)

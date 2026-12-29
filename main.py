@@ -1,10 +1,15 @@
 import logging
 import sys
 
+from PIL import Image
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtWidgets import QApplication
 
 from utils import crash_log
+
+# A whole film in one picture can have more pixels than Pillow takes for an attack, and the only
+# pictures that are opened here are results.
+Image.MAX_IMAGE_PIXELS = None
 
 
 def _configure_opengl():

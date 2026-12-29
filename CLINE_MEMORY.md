@@ -46,6 +46,12 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/recipe.py` | all settings as one dictionary: checked, fitted to another film, compared |
 | `models/settings_history.py`, `models/presets.py`, `ui/settings_desk.py` | undo; presets; the only place that puts a recipe into the window |
 | `models/session_file.py`, `ui/session_desk.py`, `utils/recent.py`, `ui/start_page.py` | sessions, the File menu, recent files, the first page |
+| `models/job.py`, `processing/generation.py` | one volume to be made, with all it needs; a processor for it, and its result |
+| `processing/generation_queue.py` | makes jobs one after another; never asks, says why one failed |
+| `processing/estimates.py` | memory and disk a result needs |
+| `ui/queue_desk.py`, `ui/queue_list.py`, `ui/batch_dialog.py` | the queue in the window; its list; the same settings for many films |
+| `models/sheet_pictures.py`, `export/comparison_sheet.py`, `ui/sheet_dialog.py` | which pictures a result has and how time runs in them; results on one page |
+| `export/small_pictures.py`, `ui/small_reader.py` | small copies of pictures, read on a thread |
 | `utils/unsaved.py`, `utils/captures.py` | marks, sizes and the Trash; folder and names of captures |
 | `export/fill_scene.py` | which Fill frames are shown, where; used by the preview **and** the export |
 | `export/fill_mesh.py` | writes the Fill volume as GLB or OBJ |
@@ -315,6 +321,13 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - Don't generate into the folder of a running export; `MainWindow` refuses it.
 - Captures of every view go to `captures_dir(state.output_dir)`; name them with
   `capture_path`. `_present_result` tells the views where before it draws.
+- `reason_against`, `prepare` and `complete` in `processing/generation.py` serve Generate and the
+  queue. A new check or a new entry in the metadata belongs there, or the two differ.
+- A job reads its own `ProjectState`, never the window's. The queue holds while the window
+  generates; while a job runs, Generate adds one that comes next.
+- `pictures_of` says for each picture whether time runs ACROSS, DOWN or not at all. A new kind of
+  picture needs a line there and one in `test_time_runs_from_left_to_right_on_a_sheet`.
+- `main.py` switches off Pillow's limit of 178 million pixels: a whole film can be one picture.
 - Tests: `conftest.py` answers the closing questions and replaces the Trash.
 - Tests: call `finish_exports(window)` before looking for exported files.
 - After changing a processor or exporter, run `scripts/benchmark.py`; hashes must match.

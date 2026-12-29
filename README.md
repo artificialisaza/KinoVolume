@@ -68,9 +68,8 @@ The current build includes:
 - Rings
 - Slit-tear
 - Chroma key, edge detection, and AI segmentation inside Cuboid Fill
+- [Many films at once](#many-films-at-once): the same volume of every film, and sheets that compare them
 - [The Lab](#the-lab), for finding shots, labelling, measuring and comparing films
-
-To do: generating a volume for every shot of a film in one go.
 
 ## At a glance
 
@@ -231,6 +230,24 @@ If you are new to the app, start with a short frame range and a higher sampling 
 - **Save Session** (⌘S) writes a small `.kinovolume` file: the film, all settings, the frame you're at, the results and the Lab project. It's a list, not a copy: the film and the results stay in their folders. If you move everything together, it still opens.
 - Without a session file you can still **Go On** at the next start: the first page offers what was open the last time, and your recent films and sessions.
 - You can drop a film, a session, a Lab project or a result folder on the window.
+
+### Many films at once
+
+- **Add to Queue**, beside Generate, puts the settings of this moment in line. The volumes are made one after another in the background, and you can go on working: open another film, change settings, look at results. What you change doesn't touch what is in line. **Queue** at the top right shows what runs, what waits and what couldn't be made, with the reason. There you can change the order, pause and stop.
+- **Many Films…** makes the same volume of every film in a list. Drop films or a folder on it. Choose the settings (those of the sidebar, or a preset), and which part of each film:
+  - the whole film
+  - the same time: the marked 1:20 to 1:32 of every film
+  - the same part: if the second quarter is marked, the second quarter of every film
+  - from the Lab: the films of the project, or every stretch with the same word, one volume for each
+- "At most N frames" gives short and long films volumes of about the same length. The list says how many frames come out, and which films can't be used.
+- While the queue works, Generate comes next in line and opens when it's done. Everything else waits under **Results**, without changing what you look at.
+
+**Comparison sheets.** *Results > Comparison Sheet…* puts any results on one page: under one another, or in a grid. Where time runs along the pictures, you decide how they are compared:
+
+- **One scale for all**: a second is as long in every film, so a longer stretch is a longer picture. A ruler stands under them.
+- **All equally long**: the middle of one film stands under the middle of the other, to compare how they are built.
+
+Each result says which part of the film it shows and how many frames were taken, and a line at the bottom says how the page is to be read. Double-click a name to write another one. Save it as PNG, TIFF or PDF.
 
 ## Mode guide
 

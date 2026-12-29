@@ -57,12 +57,13 @@ from export.export_result import export_result, has_mesh, save_fill, save_orthog
 from export.loaded_pictures import LoadedPictures
 from models.project_state import ProjectState
 from models.result import (
-    picture_of, result_kind, result_mode, result_views, sampling_of, scene_id, tag_result,
+    picture_of, result_kind, result_mode, result_views, scene_id, tag_result,
 )
 from models import recipe
 from models.result_shelf import ResultShelf
 from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
+from ui.queue_desk import QueueDesk
 from ui.session_desk import SessionDesk
 from ui.settings_desk import SettingsDesk
 from ui.start_page import StartPage
@@ -83,11 +84,10 @@ from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
 from utils import recent, unsaved
-from utils.captures import capture_name, default_output
+from utils.captures import capture_name, captures_dir, default_output
 from utils.crash_log import log_dir
-from utils.find_video import describe_video
-from processing import processor_for
 from processing.export_job import ExportQueue
+from processing.generation import complete, prepare
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +119,9 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self.settings_desk = SettingsDesk(self)
         self.session_desk = SessionDesk(self)
+        self.queue_desk = QueueDesk(self)
+        self._preview_toolbar.insertWidget(
+            self._preview_toolbar.indexOf(self._btn_results), self.queue_desk.button)
         self._build_menus()
         self._connect_signals()
         self.setAcceptDrops(True)
@@ -405,6 +408,7 @@ class MainWindow(QMainWindow):
         self._btn_results.reveal_wanted.connect(lambda item: self._reveal(item.folder))
         self._btn_results.settings_wanted.connect(self._use_settings_of)
         self._btn_results.discard_wanted.connect(self._discard_results)
+        self._btn_results.compare_wanted.connect(self.compare_results)
 
         # Preview toggle buttons
         self._preview_btn_group.idClicked.connect(self._on_preview_toggle)
@@ -531,6 +535,9 @@ class MainWindow(QMainWindow):
         self.frame_scrubber.commit_pending_edits()
         if not self.generate_panel.validate():
             return
+        if self.queue_desk.queue.is_busy():
+            self.queue_desk.add_current(show=True)
+            return
         if not self.generate_panel.warn_memory():
             return
 
@@ -562,16 +569,12 @@ class MainWindow(QMainWindow):
                     "Draw at least one line on the frame before generating.",
                 )
                 return
-        make = processor_for(self.state)
-        if make is None:
+        processor = prepare(
+            self.state, output_dir, self.export_controls.asks_what_to_keep(), self)
+        if processor is None:
             return
-        made_folder = not os.path.isdir(output_dir)
-        os.makedirs(output_dir, exist_ok=True)
-        if made_folder and self.export_controls.asks_what_to_keep():
-            unsaved.mark(output_dir)
+        self.queue_desk.queue.hold(True)
         self._generating_folder = output_dir
-        processor = make(self.state, output_dir, parent=self)
-        processor.remove_empty_folder = made_folder
 
         # Disable controls during generation
         self._generating_mode = mode
@@ -583,33 +586,14 @@ class MainWindow(QMainWindow):
         self._set_controls_enabled(True)
 
         if not result:
+            self.queue_desk.queue.hold(False)
             return
-
-        # The result remembers its own mode and source: everything below, and
-        # every later preview or export, depends on that and not on the sidebar.
-        result = tag_result(result, mode or self.state.current_mode)
-        result["sampling"] = sampling_of(self.state, result_mode(result))
-        result["frame_range"] = f"{self.state.initial_frame}-{self.state.last_frame}"
-        vs = self.state.video_source
-        if vs is not None:
-            result["video_name"] = os.path.splitext(os.path.basename(vs.file_path))[0]
-            result["source_video"] = describe_video(vs)
+        result = complete(result, self.state, mode)
         self._last_result = result
-
-        # Persist metadata so this output folder can be fully restored later
-        # by "Open Result Folder" without needing the original video file.
-        # Non-fatal: a warning is printed if serialisation fails.
-        try:
-            from utils.export_metadata import save_export_metadata
-            _out = result.get("output_dir", "")
-            if _out:
-                save_export_metadata(_out, self.state, result)
-        except Exception as _meta_err:
-            print(f"[Warning] Could not save generation metadata: {_meta_err}")
-
         self._shelve(result)
         self._open_result(result, self._preferred_view(result, respect_opt_out=True))
         self._export_mesh(result)
+        self.queue_desk.queue.hold(False)
 
     # --- Presenting a result ---
 
@@ -708,25 +692,30 @@ class MainWindow(QMainWindow):
         self.state.preview_quality = quality
         self.cylinder_controls.show_preview_quality(quality)
 
-    def _export_mesh(self, result):
-        """Start writing the 3D file that belongs to *result*, if it has one."""
+    def _export_mesh(self, result, state=None, failed=None):
+        """Start writing the 3D file that belongs to *result*, if it has one.
+
+        For a result that isn't open: the *state* it was made with, and what to do if the file
+        can't be written.
+        """
         if not has_mesh(result):
             return
-        state = self.state
-        extension = self._mesh_extension()
+        pictures = self._pictures if state is None else LoadedPictures()
+        state = state or self.state
+        extension = self._mesh_extension(state)
         work = partial(
-            export_result, dict(result), extension, self._pictures,
+            export_result, dict(result), extension, pictures,
             fill_count=state.fill_count, fill_spacing=state.fill_spacing,
             fill_lock_length=state.fill_lock_length)
         self.exports.add(
             extension.upper(), work,
             saved=lambda path: self.statusBar().showMessage(
                 f"Saved {os.path.basename(path)}", 5000),
-            failed=lambda error: self._report_export_failure(
-                error, result.get("output_dir", "")), folder=result.get("output_dir", ""))
+            failed=failed or (lambda error: self._report_export_failure(
+                error, result.get("output_dir", ""))), folder=result.get("output_dir", ""))
 
-    def _mesh_extension(self):
-        return "obj" if "OBJ" in self.state.mesh_format else "glb"
+    def _mesh_extension(self, state=None):
+        return "obj" if "OBJ" in (state or self.state).mesh_format else "glb"
 
     def _on_exports_changed(self):
         """The status bar only takes room while there is something in it."""
@@ -760,7 +749,7 @@ class MainWindow(QMainWindow):
             self._closing_after_exports = False
             event.ignore()
             return
-        if not self._decide_before_closing():
+        if not self.queue_desk.may_leave() or not self._decide_before_closing():
             self._closing_after_exports = False
             event.ignore()
             return
@@ -775,6 +764,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
         self.playback.close()
+        self.queue_desk.shut()
         if self._lab is not None:
             self._lab.shut()
         if self._orthogonal_frames is not None:
@@ -805,6 +795,7 @@ class MainWindow(QMainWindow):
         self._generating_mode = None
         self._clear_away_the_rest()
         self._set_controls_enabled(True)
+        self.queue_desk.queue.hold(False)
 
     # --- The results of the session ---
 
@@ -832,6 +823,24 @@ class MainWindow(QMainWindow):
     def _refresh_save_button(self):
         item = self.shelf.current
         self._btn_save.setVisible(item is not None and not item.saved)
+
+    def compare_results(self, ticked=()):
+        """Put results side by side on one page."""
+        from export import comparison_sheet
+        from ui.sheet_dialog import SheetDialog
+
+        self.playback.pause()
+        dialog = SheetDialog(
+            [item for item in self.shelf.items if item.result is not None], list(ticked),
+            captures_dir(self.state.output_dir), self)
+        if dialog.exec():
+            sheet, path, width = dialog.chosen()
+            self.exports.add(
+                "sheet", partial(comparison_sheet.save, sheet, path, width),
+                saved=self._report_export_done,
+                failed=lambda error: self._report_export_failure(
+                    error, os.path.dirname(path), "Comparison sheet"))
+        dialog.deleteLater()
 
     def _use_settings_of(self, item):
         """Give the sidebar the settings that a result was made with."""
