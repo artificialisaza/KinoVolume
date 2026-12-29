@@ -34,7 +34,7 @@ _CURVES = {
     "Hold": lambda t: 0.0,
 }
 #: channels besides the pose -> whether equal steps are equal factors
-_NUMBERS = {"scan": False, "spacing": True, "opacity": False}
+_NUMBERS = {"scan": False, "spacing": True, "opacity": False, "least": False}
 
 _FORMAT, _VERSION = "kinovolume-moves", 1
 
@@ -44,13 +44,15 @@ class State:
     """What the 3D view shows at one moment.  None leaves a thing as it is.
 
     *scan* is a part of the volume, 0 for the first frame and 1 for the last, so
-    a move fits films of any length.
+    a move fits films of any length.  *least* is the strength that parts of a
+    frame need to be visible, see ``processing.visible_parts``.
     """
 
     pose: cm.CameraPose | None = None
     scan: float | None = None
     spacing: float | None = None
     opacity: float | None = None
+    least: float | None = None
 
 
 @dataclass(frozen=True)
@@ -61,9 +63,10 @@ class Keyframe:
     spacing: float | None = None
     opacity: float | None = None
     easing: str = "Smooth"
+    least: float | None = None
 
     def state(self):
-        return State(self.pose, self.scan, self.spacing, self.opacity)
+        return State(self.pose, self.scan, self.spacing, self.opacity, self.least)
 
 
 @dataclass(frozen=True)
@@ -279,9 +282,8 @@ def from_json(data):
                 pose.axes()  # fails when there is no direction
             if item["easing"] not in EASINGS:
                 raise ValueError(f"Unknown easing {item['easing']!r}")
-            keyframes.append(Keyframe(float(item["t"]), pose, *(
-                None if item.get(name) is None else float(item[name]) for name in _NUMBERS),
-                item["easing"]))
+            keyframes.append(Keyframe(float(item["t"]), pose, easing=item["easing"], **{
+                name: float(item[name]) for name in _NUMBERS if item.get(name) is not None}))
         dims = data["dims"]
         move = Move(str(data["name"]), float(data["length"]), bool(data["loop"]), (),
                     _known_look(data["look"]), None if dims is None else tuple(map(float, dims)))

@@ -4,12 +4,16 @@ Every loaded frame has one actor that is only moved, shown or hidden, so the
 sliders never rebuild the scene.  Pictures are read in the background, a few
 at a time, and stay within a memory budget.
 
+When only some parts are visible (``processing.visible_parts``), the pictures
+carry the strength of each part and the graphics card makes opacity of it.
+
 Nothing else may change these actors; use the methods here.
 """
 
 import logging
 import math
 import os
+from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -17,7 +21,9 @@ import pyvista as pv
 from PIL import Image
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from processing.visible_parts import Show, Strengths, cut_out
 from ui.preview.scan_model import HIDDEN
+from ui.preview.visible_shader import VisibleShader
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +71,11 @@ def read_picture(path, limit):
         return np.array(image)
 
 
+#: A picture that was read, and what its fourth channel is: *measured* names the
+#: strengths, and *cut* is the ``Show`` that a cut-out picture was made for.
+_Read = namedtuple("_Read", "picture measured cut")
+
+
 class _Plane:
     """One frame: its actor and the picture it carries."""
 
@@ -73,6 +84,9 @@ class _Plane:
         self.shape = (1, 1)     # width, height of the picture
         self.asked = 0          # pixels it was read for; the file may have fewer
         self.last_shown = 0
+        self.measured = None    # see _Read
+        self.cut = None
+        self.shader = None
 
     @property
     def pixels(self):
@@ -82,12 +96,17 @@ class _Plane:
     def bytes(self):
         return self.pixels * _BYTES_PER_PIXEL
 
-    def show(self, picture, asked):
+    def show(self, read, asked):
         self.asked = asked
+        picture, self.measured, self.cut = read
         if picture is None:
             picture = np.zeros((1, 1, 4), np.uint8)  # an empty plane
         self.actor.texture = pv.numpy_to_texture(picture)
         self.shape = (picture.shape[1], picture.shape[0])
+
+    def suits(self, show):
+        """Whether the picture is right for a ``Show``."""
+        return self.measured == show.measured() and self.cut in (None, show)
 
 
 class FillVolume(QObject):
@@ -98,13 +117,16 @@ class FillVolume(QObject):
     #: A new actor, for settings that belong to the whole scene.
     plane_added = Signal(object)
 
-    _decoded = Signal(int, int, object)  # generation, frame, picture or None
+    _decoded = Signal(int, int, object)  # generation, frame, _Read
 
     def __init__(self, plotter, budget, read=read_picture, parent=None):
         super().__init__(parent)
         self._plotter = plotter
         self._budget = budget
         self._read = read
+        self.show = Show()       # which parts of the pictures are visible
+        self._shader = VisibleShader()
+        self._whole = frozenset()  # frames that show everything all the same
         self._pool = ThreadPoolExecutor(_WORKERS, thread_name_prefix="fill")
         self._decoded.connect(self._on_decoded)
         self._settle = QTimer(self)
@@ -118,6 +140,7 @@ class FillVolume(QObject):
 
     def _reset(self):
         self._paths = []
+        self._strengths = None
         self._signature = None
         self._size = (0, 0)
         self._mesh = None
@@ -145,6 +168,7 @@ class FillVolume(QObject):
         self.clear()
         self._signature = signature
         self._paths = list(paths)
+        self._strengths = Strengths(self._paths)
         self._size = (int(width), int(height))
         faces = np.array([4, 0, 1, 2, 3])
         corners = np.array([[0, 0, 0], [width, 0, 0], [width, height, 0], [0, height, 0]],
@@ -197,6 +221,48 @@ class FillVolume(QObject):
             return
         self._quality, self._hardware = quality, hardware
         self._sharpen(exact=True)
+
+    def set_show(self, show):
+        """Choose the visible parts, a ``processing.visible_parts.Show``.
+
+        Another strength needed or another softness is seen at once.  Something
+        else to measure needs the pictures again; until then the old ones stay.
+        """
+        if show == self.show:
+            return
+        again = show.measured() != self.show.measured()
+        self.show = show
+        self._shader.use(show)
+        if self.layout is None:
+            return
+        if again:
+            self._stopped = False
+            self._queue = []
+            self._missing_first()
+        elif any(plane.cut for plane in self._planes.values()):
+            self._settle.start()  # cut-outs are made anew once the slider rests
+
+    def set_whole(self, frames):
+        """These frames show everything, whatever :meth:`set_show` says."""
+        frames = frozenset(frames)
+        if frames != self._whole:
+            changed, self._whole = frames ^ self._whole, frames
+            for index in changed & self._planes.keys():
+                self._shade(index)
+
+    def _shade(self, index):
+        """Let the graphics card make opacity of strengths, where there are any."""
+        plane = self._planes[index]
+        measured = plane.measured is not None and plane.cut is None
+        if not measured and plane.shader is None:
+            return  # an ordinary picture, as nearly always
+        shader = (self._shader.plain if not measured
+                  else self._shader.whole if index in self._whole else self._shader.parts)
+        if shader is not plane.shader:
+            plane.shader = shader
+            plane.actor.SetShaderProperty(shader)
+            # With everything strong, VTK would take the picture for a solid one
+            plane.actor.SetForceTranslucent(measured)
 
     def set_opacities(self, opacities):
         """One value per plane of the layout, front to back."""
@@ -256,10 +322,12 @@ class FillVolume(QObject):
 
     def progress(self):
         """``(loaded, wanted)`` for the planes of the layout."""
-        return sum(i in self._planes for i in self._z), len(self._z)
+        return (sum(i in self._planes and self._planes[i].measured == self.show.measured()
+                    for i in self._z), len(self._z))
 
     def is_loading(self):
-        return bool(self._queue or self._reading)
+        return bool(self._queue or self._reading or self._settle.isActive() and any(
+            i in self._planes and not self._planes[i].suits(self.show) for i in self._z))
 
     def stop_loading(self):
         self._queue = []
@@ -268,7 +336,14 @@ class FillVolume(QObject):
 
     def resume_loading(self):
         self._stopped = False
-        self._queue = self._missing()
+        self._queue = []
+        self._missing_first()
+
+    def _missing_first(self):
+        """Read what isn't there, and then again what doesn't suit any more."""
+        unsuitable = [i for i in sorted(self._z) if i in self._planes
+                      and not self._planes[i].suits(self.show)]
+        self._queue = self._missing() + loading_order(unsuitable)
         self._read_more()
         self._settle.start()
 
@@ -301,7 +376,7 @@ class FillVolume(QObject):
         return width * height
 
     def _sharpen(self, exact=False):
-        """Read shown planes again whose detail no longer suits their number."""
+        """Read shown planes again whose picture or detail doesn't suit any more."""
         if self.layout is None or self._stopped:
             return
         wanted = self._wanted_pixels()
@@ -309,7 +384,7 @@ class FillVolume(QObject):
 
         def unsuitable(plane):
             low, high = sorted((plane.asked, wanted))
-            return high > low * tolerance
+            return high > low * tolerance or not plane.suits(self.show)
         again = [i for i in sorted(self._z) if i in self._planes
                  and unsuitable(self._planes[i])]
         queued = set(self._queue)
@@ -333,7 +408,7 @@ class FillVolume(QObject):
                 self._queue.pop(0)
             self._reading[index] = wanted
             self._pool.submit(self._work, self._generation, index, self._paths[index],
-                              self._limit())
+                              self._limit(), self.show, self._strengths)
 
     def _make_room(self, index, wanted):
         """Release planes not shown for longest until *index* fits."""
@@ -360,26 +435,41 @@ class FillVolume(QObject):
                   and self._planes[i].bytes > wanted]
         return max(larger, key=lambda i: self._planes[i].bytes, default=None)
 
-    def _work(self, generation, index, path, limit):
+    def _work(self, generation, index, path, limit, show, strengths):
         if generation != self._generation:
             return
         try:
-            picture = self._read(path, limit)
+            read = self._parts(self._read(path, limit), index, show, strengths)
         except Exception as error:
             logger.warning("A fill frame can't be read: %s (%s)",
                            os.path.basename(path), type(error).__name__)
-            picture = None
+            read = _Read(None, show.measured(), show if show.on else None)
         try:
-            self._decoded.emit(generation, index, picture)
+            self._decoded.emit(generation, index, read)
         except RuntimeError:
             pass  # the window is gone
 
-    def _on_decoded(self, generation, index, picture):
+    @staticmethod
+    def _parts(picture, index, show, strengths):
+        """Add what the graphics card needs.  Runs in a worker thread."""
+        if not show.on:
+            return _Read(picture, None, None)
+        strength = strengths.of(index, show, picture)
+        if picture.shape[2] == 4 and picture[..., 3].min() < 255:
+            # The fourth channel is taken: this one is made for one *show* only
+            return _Read(cut_out(picture, strength, show), show.measured(), show)
+        return _Read(np.dstack([picture[..., :3], strength]), show.measured(), None)
+
+    def _on_decoded(self, generation, index, read):
         if generation != self._generation:
             return
         asked = self._reading.pop(index)
         plane = self._planes.get(index) or self._add(index)
-        plane.show(picture, asked // _BYTES_PER_PIXEL)
+        plane.show(read, asked // _BYTES_PER_PIXEL)
+        self._shade(index)
+        if (index in self._z and not plane.suits(self.show) and not self._stopped
+                and index not in self._queue):
+            self._queue.append(index)  # another choice was made meanwhile
         self._read_more()
         self.changed.emit()
 

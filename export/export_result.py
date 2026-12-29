@@ -163,7 +163,7 @@ def save_orthogonal(result, path, frames, video_path, pictures=None, progress=_n
 
 
 def save_fill(result, path, paths, layout, edges=None, max_texture=0,
-              opacities=None, progress=_no_progress):
+              opacities=None, progress=_no_progress, show=None):
     """Write a Fill file and note in the metadata how it was made."""
     from utils.export_metadata import record_mesh_export
 
@@ -171,7 +171,7 @@ def save_fill(result, path, paths, layout, edges=None, max_texture=0,
     start, step = result.get("source_start"), result.get("source_step", 1)
     export_fill(path, paths, layout, edges=edges, max_texture=max_texture,
                 opacities=opacities, source_start=start, source_step=step,
-                progress=progress)
+                progress=progress, show=show)
     _note(result["output_dir"], lambda folder: record_mesh_export(folder, {
         "file": os.path.basename(path), "planes": len(layout.frame_indices),
         "layers": list(layout.frame_indices),
@@ -180,6 +180,7 @@ def save_fill(result, path, paths, layout, edges=None, max_texture=0,
         "picture_flipped": layout.picture_flipped, "edges": edges,
         "max_texture": max_texture,
         "opacity": sorted(set(opacities)) if opacities else [1.0],
+        **({"visible_parts": show.to_json()} if show is not None and show.on else {}),
     }))
     return path
 

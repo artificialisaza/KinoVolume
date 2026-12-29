@@ -10,7 +10,8 @@ from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from tests.conftest import run_interface, show_fill, wait
+from processing.visible_parts import Show
+from tests.conftest import finish_loading, run_interface, show_fill, wait
 from ui.preview import camera_math as cm
 from ui.preview import captions as text
 from ui.preview import move_presets, render_video
@@ -72,6 +73,9 @@ def state_of(view):
 
 @pytest.mark.parametrize("name", list(move_presets.PRESETS))
 def test_every_ready_made_move_renders(volume, tmp_path, name):
+    if name == "Dissolve":
+        volume.set_visible_parts(Show("bright", least=0.9, soft=1.0))
+        finish_loading(volume)
     job = render(volume, [preset(volume, name)], tmp_path / "a")
     found = pictures(job.saved[0])
     assert len(found) == 24 and found[0].shape == (90, 160, 3)

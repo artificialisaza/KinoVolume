@@ -179,6 +179,7 @@ class VolumeScan(QObject):
         self.marks.clear()
         if self._layout is not None:
             self._fill.rearrange()
+        self._fill.set_whole(())
         self._drag = None
         self._update_keys()
 
@@ -227,6 +228,10 @@ class VolumeScan(QObject):
             shown = np.maximum(shown, scan_model.moving_frame(n, position))
         return shown.tolist()
 
+    def shows_parts(self):
+        """Only some parts of the frames are visible."""
+        return self._part is None and self._fill.show.on
+
     def halved(self):
         """Actors of the planes that are cut in half."""
         if not self.on or self._part is not None or self.look.policy() != "cut":
@@ -244,7 +249,8 @@ class VolumeScan(QObject):
         pose = self._camera.pose()
         if pose.parallel:
             return "desc" if pose.axes()[2][2] < 0 else "asc"
-        beyond = np.flatnonzero(self._fanned() > pose.position[2])
+        z = self._fanned() if self.on else self._z
+        beyond = np.flatnonzero(z > pose.position[2])
         if not len(beyond):
             return "asc"
         return int(self._layout.frame_indices[beyond[0]]) if beyond[0] else "desc"
@@ -294,6 +300,7 @@ class VolumeScan(QObject):
                 self._fill.rearrange()
             plane = nearest_plane(position)
             x, z = x[plane], z[plane]
+            self._fill.set_whole([self._layout.frame_indices[plane]] if look.whole else ())
         else:
             self._choose_picture()
             if self._film_frame is None:
@@ -475,7 +482,7 @@ class VolumeScan(QObject):
 
     def _is_hidden(self):
         """Solid planes stand between the viewer and the moving frame."""
-        if self._part is not None or self.look.lift > 0.5:
+        if self._part is not None or self.look.lift > 0.5 or self.shows_parts():
             return False
         opacities = np.array(self.opacities([1.0] * self.player.n))
         place = nearest_plane(self.player.position)

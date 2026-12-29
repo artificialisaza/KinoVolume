@@ -41,6 +41,7 @@ handed to an agent that has never seen this project.
 | [024](024-results-you-keep.md) | Results wait to be saved; one folder for captures | P1 | M | MED | 010 | DONE, screen check pending |
 | [025](025-settings-you-keep.md) | Undo, presets, sessions, recent files | P1 | M | MED | 024 | DONE, screen check pending |
 | [026](026-many-films.md) | Many films, one setting: a queue and comparison sheets | P1 | L | MED | 025 | DONE, screen check pending |
+| [027](027-only-what-moves.md) | Only what moves stays visible (Fill volumes) | P1 | M | MED | 012, 014 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -120,7 +121,6 @@ For artists:
 - Solid, printable volume from cut-out frames (STL or 3MF).
 - Curved, twisted or spiral time axis; volumes that follow a drawn path.
 - Two films woven into one volume, or one film's motion shaping another.
-- Brightness or motion controlling opacity: only what moves stays visible.
 - Backgrounds with gradients, soft shadows, depth of field.
 - Save a "look" (colours, opacity, camera, scan) and apply it to another film.
 - Sound: spin or scan following the film's loudness.

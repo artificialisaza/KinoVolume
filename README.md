@@ -597,6 +597,25 @@ Three toolbar buttons open small panels:
 - **Spin**: speed and direction (−180 to 180 degrees per second), axis, and Swing for turning back and forth. It shows how long one turn takes, which helps when planning a video. Holding the volume with the mouse pauses the spin.
 - **Cut open**: hides part of the volume along time, width, height, or the direction you look in. Slab keeps only a slice. It changes the view only: **exported files stay whole**.
 
+### Only what moves stays visible
+
+In a Cuboid Fill, **Show** (bottom right of the 3D view) chooses which parts of the frames you see. The rest is see-through, so people become ribbons and walls disappear. Nothing is generated again; you can try it on any Fill volume you already have.
+
+| Show | What stays |
+| --- | --- |
+| What moves | Parts that are somewhere else, or look different, a few frames before and after |
+| What stands still | The opposite: the room without the people |
+| What stands out | Parts that differ from the background, which is what most of the frames around show. Also finds people who stand still for a moment |
+| Bright parts, Dark parts, Strong colours | Lights and skies, shadows and silhouettes, or anything far from grey |
+
+- **From** sets how strong it must be, from everything (0 %) to nothing (100 %). It answers at once.
+- The **…** button has softness, the distance between the compared frames (more finds slower movement), and "Ignore the camera's movement".
+- With a scan, the moving frame shows everything while the others show only their parts. "Whole frame" in the scan panel turns this off.
+- The camera move **Dissolve** goes from whole frames down to the parts and back. Each keyframe holds its own "From".
+- **Export this view…** writes the same see-through parts into the GLB or OBJ.
+
+This compares pictures; it doesn't know what a person is. Smoke, flicker, scratches and the edge of an unsteady old print count as movement too, and a very plain wall may hide a slow camera. For clean figures, generate with AI Segment.
+
 ### Scanning through a volume
 
 The scan button in the 3D toolbar sends one frame through the volume, a little like an MRI. Play it, or move it by hand: drag the frame, or the round handle beside the volume.
@@ -626,7 +645,7 @@ There are two ways, both in the 3D toolbar. Videos are saved in the `Captures` f
 **Camera moves** plans a film and renders it picture by picture, so nothing is missed however heavy the volume is:
 
 1. Choose a ready-made move, or place the volume as you like and press "Add keyframe". Place it differently, add the next one, and so on.
-2. Drag the diamonds to change the timing. Each keyframe can hold the view, the position of the scan, and for Fill also the spacing and opacity.
+2. Drag the diamonds to change the timing. Each keyframe can hold the view, the position of the scan, and for Fill also the spacing, the opacity and how much stays visible.
 3. "Render video…" sets size (up to 4K), speed, title, credit, timecode, a time ruler and fades. "Test 5 pictures" shows them before you wait for the whole film.
 
 | Ready-made move | What it shows |
@@ -636,6 +655,7 @@ There are two ways, both in the 3D toolbar. Videos are saved in the `Captures` f
 | Fly through time | A trip into the film, first frame to last |
 | Rise | From the picture in front to the pattern of time on top |
 | Accordion, Build up, Peel | The frames apart, added one by one, or taken off (Fill only) |
+| Dissolve | Whole frames melt down to what moves, or whatever "Show" says (Fill only) |
 | Dolly zoom | Flatter perspective at the same size |
 
 The thin frame in the view is what the video will show. Files can be MP4 (H.264, opens in QuickTime), numbered PNGs, or PNGs with a transparent background. If `ffmpeg` is already on your computer, ProRes 4444 with transparency is offered too; the app doesn't include it.

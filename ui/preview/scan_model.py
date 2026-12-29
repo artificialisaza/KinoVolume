@@ -210,6 +210,7 @@ class ScanLook:
     outline: bool = True
     number: bool = True
     surfaces: float = 0.15  # opacity of a volume without frames inside
+    whole: bool = True      # the moving frame shows everything, whatever is visible of others
 
     def policy(self):
         return self.front or DEFAULT_POLICY.get(self.mode)

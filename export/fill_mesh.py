@@ -15,9 +15,12 @@ import os
 import re
 import tempfile
 
+import cv2
+import numpy as np
 from PIL import Image
 
 from export.glb_file import GlbFile
+from processing.visible_parts import Strengths, cut_out
 
 SMOOTH_EDGES = "Smooth edges"
 HARD_EDGES = "Hard edges"
@@ -26,7 +29,7 @@ _ALPHA_CUTOFF = 0.5
 
 def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
                 max_texture=0, opacities=None, source_start=None, source_step=1,
-                progress=lambda done, total: None):
+                progress=lambda done, total: None, show=None):
     """Write *layout* to *output_path* (``.glb`` or ``.obj``).
 
     frame_paths: every frame file, in order; the layout picks from them.
@@ -36,10 +39,13 @@ def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
         that planes are named after the film's own frame numbers.
     progress:    called with (planes done, planes); an exception raised in it
         stops the export and leaves nothing behind.
+    show:        a ``processing.visible_parts.Show``; the rest of each frame is
+        written as see-through.
     Returns the path written.  An existing file is replaced only on success.
     """
     if not layout.frame_indices:
         raise ValueError("There are no frame images to export.")
+    strengths = Strengths(frame_paths) if show is not None and show.on else None
     planes = []
     for order, index in enumerate(layout.frame_indices):
         film_frame = None if source_start is None else source_start + index * source_step
@@ -51,6 +57,7 @@ def export_fill(output_path, frame_paths, layout, edges=SMOOTH_EDGES,
             "film_frame": film_frame,
             "z": layout.depth - layout.z[order],
             "opacity": 1.0 if opacities is None else float(opacities[order]),
+            "parts": strengths and (strengths, show),
         })
     is_obj = output_path.lower().endswith(".obj")
     write = _write_obj if is_obj else _write_glb
@@ -82,20 +89,38 @@ def _texture_u(layout):
     return (0.0, 1.0) if layout.picture_flipped else (1.0, 0.0)
 
 
-def _png_texture(path, max_texture):
+def _png_texture(plane, max_texture):
     """Return ``(png bytes, has alpha)``, untouched whenever possible."""
+    path = plane["path"]
     with Image.open(path) as image:
         has_alpha = image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info
         fits = not max_texture or max(image.size) <= max_texture
-        if image.format == "PNG" and image.mode in ("RGB", "RGBA") and fits:
+        if (image.format == "PNG" and image.mode in ("RGB", "RGBA") and fits
+                and not plane["parts"]):
             with open(path, "rb") as file:
                 return file.read(), has_alpha
         picture = image.convert("RGBA" if has_alpha else "RGB")
+    if plane["parts"]:
+        picture, has_alpha = _visible_parts(np.array(picture), plane), True
     if not fits:
         picture.thumbnail((max_texture, max_texture), Image.LANCZOS)
     buffer = io.BytesIO()
     picture.save(buffer, format="PNG")
     return buffer.getvalue(), has_alpha
+
+
+def _visible_parts(picture, plane):
+    """The picture with the rest of the frame see-through and empty.
+
+    The colours go on a little beyond the visible parts, so that other programs
+    don't draw a dark line around them; farther away they would only take space.
+    """
+    strengths, show = plane["parts"]
+    cut = cut_out(picture, strengths.of(plane["layer"], show, picture), show)
+    margin = 2 * max(2, round(max(cut.shape) / 200)) + 1
+    near = cv2.dilate(cut[..., 3], np.ones((margin, margin), np.uint8))
+    cut[near == 0] = 0
+    return Image.fromarray(cut, "RGBA")
 
 
 # --- GLB ---------------------------------------------------------------------
@@ -113,7 +138,7 @@ def _write_glb(partial, output_path, planes, layout, edges, max_texture, progres
             [0, 1, 2, 0, 2, 3], normals=[[0, 0, 1]] * 4)
         for i, plane in enumerate(planes):
             progress(i, len(planes))
-            png, has_alpha = _png_texture(plane["path"], max_texture)
+            png, has_alpha = _png_texture(plane, max_texture)
             picture = glb.add_picture(plane["name"], png)
             extras = {"layer": plane["layer"]}
             if plane["film_frame"] is not None:
@@ -165,7 +190,7 @@ def _write_obj(partial, output_path, planes, layout, edges, max_texture, progres
     written = set()
     for i, plane in enumerate(planes):
         progress(i, len(planes))
-        png, has_alpha = _png_texture(plane["path"], max_texture)
+        png, has_alpha = _png_texture(plane, max_texture)
         picture = f"{textures}/{plane['name']}.png"
         with open(os.path.join(partial, picture), "wb") as file:
             file.write(png)

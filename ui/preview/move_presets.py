@@ -21,6 +21,7 @@ class Scene:
     aspect: float               # width by height of the video
     can_scan: bool = False
     spacing: float | None = None  # None unless the volume is a stack of frames
+    least: float | None = None    # None unless only some parts of the frames are visible
 
     @property
     def is_fill(self):
@@ -112,6 +113,13 @@ def _peel(scene):
         Keyframe(10, scene.pose, 1.0)))
 
 
+def _dissolve(scene):
+    return Move(length=10, loop=True, keyframes=(
+        Keyframe(0, scene.pose, least=0.0), Keyframe(0.5, scene.pose, least=0.0),
+        Keyframe(4.5, scene.pose, least=scene.least),
+        Keyframe(6, scene.pose, least=scene.least)))
+
+
 def _dolly_zoom(scene):
     near = replace(scene.around(view_angle=65), parallel=False)
     # The same size at the focal point through a much longer lens
@@ -140,7 +148,7 @@ def _swing(scene):
 class Preset:
     use: str          # what it's good for
     make: Callable
-    needs: str = ""   # "scan" or "fill"
+    needs: str = ""   # "scan", "fill" or "parts"
 
     def missing(self, scene):
         """Why this scene can't show the move, or nothing."""
@@ -148,6 +156,9 @@ class Preset:
             return "This result has no frames to scan through"
         if self.needs == "fill" and not scene.is_fill:
             return "Needs a Fill volume, which is made of separate frames"
+        if self.needs == "parts" and scene.least is None:
+            return ("Needs a Fill volume with something else than “Everything” chosen "
+                    "in the list “Show”")
         return ""
 
 
@@ -162,6 +173,8 @@ PRESETS = {
     "Accordion": Preset("From a solid block to separate frames and back", _accordion, "fill"),
     "Build up": Preset("Shows how the volume is made, frame by frame", _build, "fill"),
     "Peel": Preset("Takes frames off to uncover a later moment", _peel, "fill"),
+    "Dissolve": Preset("Whole frames melt down to the parts chosen in “Show” and come back",
+                       _dissolve, "parts"),
     "Dolly zoom": Preset("Flattens the perspective while the size stays the same",
                          _dolly_zoom),
     "Face to volume": Preset("Starts on the flat picture and turns to show its depth",

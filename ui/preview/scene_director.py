@@ -46,6 +46,7 @@ class SceneDirector:
             self._before = {
                 "pose": view.camera.goal(), "spinning": view.camera.is_spinning(),
                 "spacing": view.spacing(), "opacity": view.opacity(),
+                "least": view.least(),
                 "scan": scan.on, "position": scan.player.position,
                 "look": dict(vars(scan.look)), "repeat": scan.player.repeat,
             }
@@ -79,6 +80,8 @@ class SceneDirector:
                 view.set_spacing(state.spacing)
             if state.opacity is not None:
                 view.set_opacity(state.opacity)
+            if state.least is not None:
+                view.set_least(state.least)
             if state.scan is not None:
                 view.scan.go_to_part(state.scan)
             if state.pose is not None:
@@ -161,6 +164,8 @@ class SceneDirector:
         if before["spacing"] is not None:
             self._view.set_spacing(before["spacing"])
         self._view.set_opacity(before["opacity"])
+        if before["least"] is not None:
+            self._view.set_least(before["least"])
         player = self._view.scan.player
         player.go_to(min(before["position"], player.n - 1))
 

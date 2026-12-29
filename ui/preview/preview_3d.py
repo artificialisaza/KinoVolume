@@ -39,6 +39,7 @@ from ui.preview.volume_scan import VolumeScan
 from ui.widgets.fill_sliders import FillSliders
 from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
+from ui.widgets.visible_controls import VisibleControls
 from ui.widgets.view_panels import (
     VIEW_BUTTONS, ClipPanel, SpinPanel, ViewsPanel, panel_style,
 )
@@ -316,6 +317,12 @@ class Preview3D(QWidget):
         blend_layout.addWidget(self._blend_combo)
         self._blend_row.setVisible(False)
         overlay_body_layout.addWidget(self._blend_row)
+
+        # Which parts of the frames are visible (only for cuboid fill)
+        self._visible_controls = VisibleControls()
+        self._visible_controls.changed.connect(self._on_visible_changed)
+        self._visible_controls.setVisible(False)
+        overlay_body_layout.addWidget(self._visible_controls)
 
         # Whole frames in an orthogonal volume have their own opacity
         self._frames_row = QWidget()
@@ -763,7 +770,7 @@ class Preview3D(QWidget):
         self._largest_texture = None
         self.navigation.enabled = True
         self._scene_kind = kind
-        for row in (self._fill_row, self._blend_row):
+        for row in (self._fill_row, self._blend_row, self._visible_controls):
             row.setVisible(kind == "fill")
         self._frames_row.setVisible(kind == "orthogonal")
         self.frame_strip.setVisible(kind == "orthogonal" and not self.scan.on)
@@ -889,8 +896,26 @@ class Preview3D(QWidget):
         self._loaded_timer.start()  # checks the order once the view is painted
 
     def fill_view(self):
-        """What the Fill view shows now: ``(frame paths, layout, opacities)``."""
+        """What the Fill view shows now: ``(frame paths, layout, opacities)``.
+
+        :meth:`visible_parts` says which parts of the frames are visible.
+        """
         return self._fill_paths, self._fill_layout, self._plane_opacities()
+
+    def visible_parts(self):
+        """Which parts of the frames are visible: a ``processing.visible_parts.Show``."""
+        return self._fill.show
+
+    def set_visible_parts(self, show):
+        """Choose them, without drawing."""
+        self._visible_controls.set_value(show)
+        self._fill.set_show(show)
+
+    def _on_visible_changed(self, show):
+        self._fill.set_show(show)
+        self.scan.shown.emit()
+        if self._scene_kind == "fill" and not self._slider_timer.isActive():
+            self._slider_timer.start()
 
     def set_fill_settings(self, count, spacing, keep_length):
         """Set the sliders for the next ``display_cuboid_fill``."""
@@ -949,7 +974,9 @@ class Preview3D(QWidget):
     def _update_loading_row(self):
         loaded, wanted = self._fill.progress()
         visible = loaded < wanted
-        self._loading_label.setText(f"Loading {loaded}/{wanted}")
+        comparing = self._fill.show.choice.reach
+        self._loading_label.setText(
+            f"{'Comparing' if comparing else 'Loading'} {loaded}/{wanted}")
         stopped = visible and not self._fill.is_loading()
         if stopped:
             self._loading_label.setText(f"Stopped at {loaded}/{wanted}")
@@ -1123,6 +1150,15 @@ class Preview3D(QWidget):
         if spacing != now:
             self._fill_sliders.set_values(count, spacing, keep_length)
             self._show_fill_layout(render=False)
+
+    def least(self):
+        """The strength that parts need to be visible; None if everything is."""
+        show = self._fill.show
+        return show.least if self._scene_kind == "fill" and show.on else None
+
+    def set_least(self, least):
+        if self.least() not in (None, least):
+            self.set_visible_parts(self._fill.show.at(least))
 
     def opacity(self):
         if self._exact_opacity is not None:
@@ -1329,6 +1365,7 @@ class Preview3D(QWidget):
             opacities = opacities + [self._frames_slider.value() / 100.0]
         min_opacity = min(opacities, default=1.0)
         style, _ = self._blend_style()
+        sorted_planes = self.scan.sorts_planes() or self._shows_parts()
 
         # Choose the render path.  "Standard" must show correct, order-
         # independent transparency from any angle, which needs depth peeling —
@@ -1336,11 +1373,12 @@ class Preview3D(QWidget):
         # the *other* 3D modes (cylinder, slice/orthogonal, slit-scan, slit-
         # tear) — which always use "Standard" — composite correctly once the
         # opacity slider is lowered, while opaque scenes keep crisp SSAA.
-        # Peeling shows only a few layers, so a scan sorts the planes instead.
+        # Peeling shows only a few layers, so a scan sorts the planes instead,
+        # and so does a view of only some parts.
         translucent_standard = (style == "Standard" and min_opacity < 0.999
-                                and not self.scan.sorts_planes())
+                                and not sorted_planes)
         self._set_render_mode(translucent_standard)
-        self._set_fine_colors(self.scan.sorts_planes())
+        self._set_fine_colors(sorted_planes)
         self.scan.marks.set_supersampling(1 if self._depth_peeling_active else SSAA)
 
         # Keep the cuboid-fill planes correctly ordered for the current blend
@@ -1348,6 +1386,10 @@ class Preview3D(QWidget):
         self._update_fill_plane_order(render=False)
         if render:
             self.plotter.render()
+
+    def _shows_parts(self):
+        """Only some parts of the frames are visible."""
+        return self._scene_kind == "fill" and self._fill.show.on
 
     def _update_fill_plane_order(self, render=True):
         """Sort the cuboid-fill frame planes back-to-front for the camera.
@@ -1368,7 +1410,7 @@ class Preview3D(QWidget):
             return
 
         blend_now = self._blend_combo.currentText()
-        if self.scan.sorts_planes():
+        if self.scan.sorts_planes() or self._shows_parts() and blend_now == "Standard":
             desired = self.scan.order()
         elif blend_now == "Standard":
             # Depth peeling (see _set_render_mode) already composites Standard

@@ -231,7 +231,7 @@ class MovesPanel(QWidget):
         view = self._view
         return move_presets.Scene(
             view.dims(), self._director.pose_in_view(), FRAMES[self.frame.currentText()],
-            view.scan.is_available(), view.spacing())
+            view.scan.is_available(), view.spacing(), view.least())
 
     # --- choosing a move ---------------------------------------------------------------------
 
@@ -375,7 +375,7 @@ class MovesPanel(QWidget):
             t, self._director.pose_in_view(move.dims),
             view.scan.part() if view.scan.on else None,
             view.spacing(), view.opacity() if fill else None,
-            move.keyframes[at].easing if at >= 0 else "Smooth"))
+            move.keyframes[at].easing if at >= 0 else "Smooth", view.least()))
         self._change(move)
         if at < 0 and t >= move.keyframes[-1].t:
             self._director.follow(move)

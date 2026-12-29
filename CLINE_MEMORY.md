@@ -66,6 +66,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/main_window.py` | connects everything; most branching by mode |
 | `ui/preview/preview_3d.py` | the 3D view; one `display_*` method per kind of scene |
 | `ui/preview/fill_volume.py` | the Fill planes: one kept actor per frame, background reading, memory budget |
+| `processing/visible_parts.py` | how much each part of a frame moves, stands out, shines; the choice "Show" |
+| `ui/preview/visible_shader.py`, `ui/widgets/visible_controls.py` | that strength as opacity on the graphics card; its controls |
 | `ui/preview/camera_math.py` | camera poses and moves; plain numbers, no Qt or VTK |
 | `ui/preview/camera_controller.py` | the only thing that moves the 3D camera: smoothing, views, spin |
 | `ui/preview/navigation.py` | mouse, wheel and trackpad over the 3D view; nothing reaches VTK |
@@ -165,6 +167,21 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - Void, cylinder and orthogonal results have no frames inside. Theirs comes from the film,
   cut to `result["crop"]`; `FilmPart` says how. The label names the picture on screen.
 - Scans end with `begin_scene` and never reach an export.
+
+## Visible parts ("Show" over a Fill volume)
+
+- Two steps: a *strength* for each part of a frame, 0 to 255, and `Show.opacity(strength)`.
+  The view does the second one in a shader, the export in Python. **Change both or none**;
+  `test_the_file_shows_what_the_view_shows` compares them.
+- The strength is the fourth channel of the pictures, so sliders and inverting cost nothing.
+  Only another measure (`Show.measured()`) reads the pictures again. Cut-outs already use
+  that channel: theirs are baked with `cut_out` and made anew when the slider rests.
+- Movement is the smallest difference to the frames before **and** after, plus optical flow
+  where something differs nearby. Difference alone leaves plain clothes hollow; flow alone
+  invents movement in empty skies.
+- With "Show" on, planes are sorted and drawn with SSAA like in a scan. With "Everything",
+  planes have no shader property at all and nothing about rendering changes.
+- `VideoJob.run()` doesn't let Qt work: finish loading first in tests.
 
 ## Videos
 

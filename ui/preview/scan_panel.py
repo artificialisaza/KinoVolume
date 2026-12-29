@@ -91,7 +91,10 @@ class ScanPanel(QWidget):
         self.pulse_box = self._labelled(row, "Pulse:", self.pulse)
         self.outline = QCheckBox("Outline")
         self.number = QCheckBox("Number")
-        for box in (self.outline, self.number):
+        self.whole = QCheckBox("Whole frame")
+        self.whole.setToolTip("The moving frame shows everything, also what is see-through "
+                              "in the others")
+        for box in (self.outline, self.number, self.whole):
             box.setFocusPolicy(Qt.TabFocus)
             row.addWidget(box)
         row.addStretch(1)
@@ -116,7 +119,7 @@ class ScanPanel(QWidget):
             getattr(self, name).valueChanged.connect(
                 self._set(lambda value, n=name: self._change(**{n: value / 100})))
         self.radius.valueChanged.connect(self._set(lambda value: self._change(radius=value)))
-        for name in ("outline", "number"):
+        for name in ("outline", "number", "whole"):
             getattr(self, name).toggled.connect(
                 self._set(lambda on, n=name: self._change(**{n: on})))
         scan.shown.connect(self.refresh)
@@ -203,6 +206,8 @@ class ScanPanel(QWidget):
             getattr(self, name).setValue(round(getattr(look, name) * 100))
         self.outline.setChecked(look.outline)
         self.number.setChecked(look.number)
+        self.whole.setChecked(look.whole)
+        self.whole.setVisible(scan.shows_parts())
         for box in (self.mode_box, self.front_box, self.ghost_box, self.radius_box,
                     self.fan_box, self.pulse_box):
             if box.isHidden() != film:

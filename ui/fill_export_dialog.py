@@ -13,12 +13,13 @@ _TEXTURES = [("Original", 0), ("2048 px", 2048), ("1024 px", 1024)]
 class FillExportDialog(QDialog):
     """Planes, texture size, edges and format, with an estimated file size."""
 
-    def __init__(self, paths, layout, opacities, mesh_format, parent=None):
+    def __init__(self, paths, layout, opacities, mesh_format, parent=None, show=None):
         super().__init__(parent)
         self.setWindowTitle("Export this view")
         self._paths = paths
         self._layout = layout
         self._opacities = opacities
+        self._parts = show is not None and show.on
 
         self._planes = QComboBox()
         self._planes.addItem(f"As shown ({len(layout.frame_indices)})", False)
@@ -30,7 +31,7 @@ class FillExportDialog(QDialog):
         self._edges = QComboBox()
         self._edges.addItems([SMOOTH_EDGES, HARD_EDGES])
         self._edges.setToolTip(
-            "For cut-outs.\n"
+            "For cut-outs and for frames of which only some parts are visible.\n"
             "Smooth: soft edges, but some programs layer the planes in the wrong order.\n"
             "Hard: crisp edges that look the same in every program.")
         self._format = QComboBox()
@@ -47,7 +48,9 @@ class FillExportDialog(QDialog):
         form.addRow("Size:", self._size)
         note = QLabel(
             "Keeps the spacing, orientation and opacity on screen. "
-            "Preview quality, background and camera aren't included.")
+            "Preview quality, background and camera aren't included."
+            + (f" Of each frame only this is written: {show.choice.text.lower()}."
+               if self._parts else ""))
         note.setWordWrap(True)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
@@ -103,5 +106,5 @@ class FillExportDialog(QDialog):
     def _update_size(self):
         size = estimate_bytes(self._paths, self.layout_to_export(), self.max_texture())
         self._size.setText(
-            f"about {size / 1e9:.1f} GB" if size >= 1e9
-            else f"about {max(size / 1e6, 0.1):.1f} MB")
+            ("less than " if self._parts else "about ")
+            + (f"{size / 1e9:.1f} GB" if size >= 1e9 else f"{max(size / 1e6, 0.1):.1f} MB"))

@@ -1082,7 +1082,9 @@ class MainWindow(QMainWindow):
 
         result = self._last_result
         paths, layout, opacities = self._preview_3d.fill_view()
-        dialog = FillExportDialog(paths, layout, opacities, self.state.mesh_format, self)
+        show = self._preview_3d.visible_parts()
+        dialog = FillExportDialog(paths, layout, opacities, self.state.mesh_format, self,
+                                  show)
         if not dialog.exec():
             return
         path = self._ask_view_path("fill_view", dialog.extension())
@@ -1090,7 +1092,7 @@ class MainWindow(QMainWindow):
             self._run_view_export(path, partial(
                 save_fill, dict(result), path, paths, dialog.layout_to_export(),
                 edges=dialog.edges(), max_texture=dialog.max_texture(),
-                opacities=dialog.opacities()))
+                opacities=dialog.opacities(), show=show))
 
     def _show_cylinder_3d_preview(self, result):
         self._ensure_preview_3d()
