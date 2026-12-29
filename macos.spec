@@ -25,6 +25,7 @@ a = Analysis(
         ('resources/styles',   'resources/styles'),
         ('resources/models',   'resources/models'),
         ('resources/guide',    'resources/guide'),
+        ('resources/example',  'resources/example'),
         ('resources/blender',  'resources/blender'),
         ('config.py',          '.'),
     ] + versions,

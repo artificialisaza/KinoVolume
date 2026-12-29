@@ -22,7 +22,8 @@ class GeneratePanel(QGroupBox):
     generation_failed = Signal()
 
     def __init__(self, project_state, parent=None):
-        super().__init__("Generate", parent)
+        super().__init__(parent)
+        self.setObjectName("generatePanel")
         self._state = project_state
         self._processor = None
         self._build_ui()

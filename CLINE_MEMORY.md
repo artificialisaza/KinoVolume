@@ -46,6 +46,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/recipe.py` | all settings as one dictionary: checked, fitted to another film, compared |
 | `models/settings_history.py`, `models/presets.py`, `ui/settings_desk.py` | undo; presets; the only place that puts a recipe into the window |
 | `models/session_file.py`, `ui/session_desk.py`, `utils/recent.py`, `ui/start_page.py` | sessions, the File menu, recent files, the first page |
+| `ui/tour.py`, `resources/example/`, `scripts/example_film.py` | the first steps: a strip, a frame around the place, ten `Step`s; its film |
 | `models/job.py`, `processing/generation.py` | one volume to be made, with all it needs; a processor for it, and its result |
 | `processing/generation_queue.py` | makes jobs one after another; never asks, says why one failed |
 | `processing/estimates.py` | memory and disk a result needs |
@@ -251,9 +252,14 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - A cut belongs to the shot that begins with it. What the researcher made, moved or
   confirmed (`origin="manual"`), and shots with a note, tag or theme, survive a new
   detection. Dissolves, wipes and fades to white aren't found.
-- `_join_blends` counts a cut with one mixed frame as one. Its limit 0.95 is tight on
-  purpose: with 0.8 a five-minute stretch of a real film got 163 extra cuts from movement.
-  Try a new rule on real films, not only on the made ones of the tests.
+- `_join_blends` counts a cut with one or two mixed frames as one. Its limits 0.95 and 0.9 are
+  tight on purpose: with 0.8 a five-minute stretch of a real film got 163 extra cuts from
+  movement.
+- `_repeats` (since `shots/3`) finds frames that only show the one before again, as in silent
+  films at 25 fps or films at 24 on 30 fps. They used to make false cuts. Leaving them out alone
+  loses real cuts in films that move a lot; the rule with `_BEATS` and `_LESS` brings them back.
+- Try a new rule on several real films, look at every cut where old and new disagree, and don't
+  change the expected value of a test to make a limit pass. 032 has the numbers.
 - Close the generator of `VideoSource.get_frame_range`: an open one keeps the film locked.
 - Paths of films stay in the settings of this computer (`lab_films`), never in the file.
 
@@ -295,9 +301,10 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - `LabSession.exports` is a second queue, so files don't wait for a long analysis. Work there
   gets `package.snapshot(project)`, because the project may change meanwhile.
 - A new measure, statistic or chart needs its page in `lab/methods.py`.
-- The guide is `resources/guide/<language>/lab.md`, shown by `ui/guide_window.py`. A test finds
-  every “name” of the guide in the code, so rename buttons in both. Links `#show-films` open
-  a page. `scripts/guide_pictures.py` makes its pictures anew from two films.
+- The guides are `resources/guide/<language>/lab.md` and `app.md`, shown by `ui/guide_window.py`.
+  A test finds every “name” of a guide in the code, so rename buttons in both. Links `#show-films`
+  open a page. `scripts/guide_pictures.py` (Lab, two films) and `scripts/guide_pictures_app.py`
+  (the example film) make the pictures anew.
 - `StripsCanvas._fill_height`: few films use the whole page. Buttons in a narrow bar: hide the
   slider before letting text be cut.
 - `tests/lab_ui/test_worked_example.py` is the acceptance test of the Lab.

@@ -142,6 +142,15 @@ class TestFinding:
         features.values["change_2"][501] = across
         assert len(find_cuts(features)) == found
 
+    def test_a_cut_over_three_frames_with_a_repeat(self):
+        """Mixed frames of a film that was filled up from 18 to 25 frames per second."""
+        for changes, across in (({500: 0.12, 501: 0.001, 502: 0.14}, "change_3"),
+                                ({500: 0.1, 501: 0.09, 502: 0.08}, "change_3")):
+            features = made(changes, base=0.03)
+            features.values["change_2"][490:510] = 0.05
+            features.values[across][502] = 0.26
+            assert len(find_cuts(features)) == 1
+
     def test_an_old_print_that_flickers(self, tmp_path):
         rng = np.random.default_rng(5)
         pictures, cuts = [], []
@@ -166,6 +175,31 @@ class TestFinding:
         features = made({200: 0.2, 203: 0.3})
         assert [cut.frame for cut in find_cuts(features, Detection(shortest=4))] == [203]
         assert [cut.frame for cut in find_cuts(features, Detection(shortest=2))] == [200, 203]
+
+    @pytest.mark.parametrize("times", (2, 3))
+    def test_repeated_frames_are_no_reason_for_a_cut(self, times):
+        """Films on twos and threes: only every second or third frame is a new picture."""
+        features = made({300: 0.5, 600: 0.5}, base=0.06)
+        change = features.values["change_1"]
+        change[np.arange(len(change)) % times != 0] = 0.002
+        assert [cut.frame for cut in find_cuts(features)] == [300, 600]
+
+    def test_a_silent_film_in_25_frames(self):
+        features = made({300: 0.4, 450: 0.4}, base=0.08)
+        features.values["change_1"][np.arange(1000) % 4 == 1] = 0.001
+        assert [cut.frame for cut in find_cuts(features)] == [300, 450]
+
+    @pytest.mark.parametrize("around, across, cuts", [
+        ((0.09, 0.001, 0.122, 0.273, 0.113, 0.108, 0.001), 0.3, 1),    # movement around a cut
+        ((0.006, 0.014, 0.005, 0.15, 0.002, 0.147, 0.146), 0.216, 0)])  # someone begins to move
+    def test_a_repeat_beside_a_cut_and_beside_a_movement(self, around, across, cuts):
+        """Both are from Night of the Living Dead, where every fifth frame is a repeat."""
+        features = made({}, base=around[-2])
+        change = features.values["change_1"]
+        change[np.arange(len(change)) % 5 == 0] = 0.001
+        change[497:504] = around
+        features.values["change_2"][:] = features.values["change_3"][:] = across
+        assert [cut.frame for cut in find_cuts(features)] == [500] * cuts
 
     def test_only_what_was_analysed(self):
         features = made({200: 0.4, 500: 0.4, 600: 0.4})
@@ -214,7 +248,7 @@ class TestDetecting:
         history = film_history()
         detect(history, "A", made(CUTS), Detection(sensitivity=60))
         record = detection_record(history.project, "A")
-        assert record["method"] == "shots/2"
+        assert record["method"] == "shots/3"
         assert record["settings"]["sensitivity"] == 60
         assert record["features"]["version"] == 1
 

@@ -12,6 +12,7 @@ from models import recipe, session_file
 from ui.locate_video import ask_for_video
 from ui.preview import look
 from ui.results_list import KeepDialog
+from ui.tour import was_seen
 from utils import recent, unsaved
 from utils.export_metadata import load_result
 from utils.find_video import find_video
@@ -38,6 +39,7 @@ class SessionDesk(QObject):
         page.session_wanted.connect(self.ask_open)
         page.go_on_wanted.connect(self.go_on)
         page.recent_wanted.connect(self.open_recent)
+        page.first_steps_wanted.connect(self.first_steps)
         self.refresh_start_page()
 
     def build_menu(self, menu):
@@ -70,6 +72,9 @@ class SessionDesk(QObject):
                 "Wait until the result is finished, or cancel it.", 5000)
         else:
             action()
+
+    def first_steps(self):
+        self._when_free(self._window.tour.start)
 
     # --- recent files -----------------------------------------------------------------
 
@@ -350,7 +355,7 @@ class SessionDesk(QObject):
             logger.exception("The state of this session couldn't be kept")
 
     def refresh_start_page(self):
-        self._window.start_page.refresh(self._last_said())
+        self._window.start_page.refresh(self._last_said(), new=not was_seen())
 
     def _last_said(self):
         """The film and the mode of the last time, if it can be opened."""

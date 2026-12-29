@@ -13,10 +13,14 @@ import numpy as np
 from lab import LabError
 from lab.model import Shot
 
-METHOD = "shots/2"              # raise the number when the method or a default changes
+METHOD = "shots/3"              # raise the number when the method or a default changes
 _SETTING = "detection"          # in the project's analysis settings: film -> record
 _NEAR = {"cut": 2, "fade": 12}  # frames within which two finds are the same one
 _STRAIGHT = 0.95                # see _join_blends
+_DETOUR = 0.9                   # the same for changes that are clearly large enough
+_STEP = 0.7
+_SAME = 0.1                     # see _repeats
+_BEATS, _LESS = 1.4, 0.8        # see _hard_cuts
 _NEW_SHOT = {"label": "", "note": "", "tags": ()}
 
 
@@ -76,20 +80,31 @@ def _hard_cuts(change, values, start, end, settings):
     scores[0] = 0.0             # compares with a frame that wasn't analysed
     if settings.ignore_flashes:
         _calm_flashes(scores, values, start, settings)
-    _join_blends(scores, values, start, settings)
+    as_it_is = scores / np.maximum(_neighbours(scores, settings.window), 1e-3)
+    frames = np.flatnonzero(~_repeats(scores))
+    scores = scores[frames]
+    _join_blends(scores, frames, values, start, settings)
     ratio = scores / np.maximum(_neighbours(scores, settings.window), 1e-3)
+    # Without the repeats there is more movement beside a cut.  A cut is still higher than each
+    # frame near it, while a movement that begins or goes on is not.
+    near = np.lib.stride_tricks.sliding_window_view(
+        np.pad(scores, settings.window), 2 * settings.window + 1).copy()
+    near[:, settings.window] = 0
+    clear = ((as_it_is[frames] >= settings.ratio) & (ratio >= _LESS * settings.ratio)
+             & (scores >= _BEATS * near.max(axis=1)))
     found = []
-    for index in np.flatnonzero((ratio >= settings.ratio) & (scores >= settings.least)):
+    for place in np.flatnonzero(((ratio >= settings.ratio) | clear) & (scores >= settings.least)):
+        index = frames[place]
         if index < settings.shortest and start == 0 or index == 0:
             continue
         # Of cuts that are too close, the clearer one stays
-        if found and index - found[-1] < settings.shortest:
-            if scores[index] <= scores[found[-1]]:
+        if found and index - frames[found[-1]] < settings.shortest:
+            if scores[place] <= scores[found[-1]]:
                 continue
             found.pop()
-        found.append(int(index))
-    return [Found(start + index, "cut", float(ratio[index] / (ratio[index] + settings.ratio)))
-            for index in found]
+        found.append(place)
+    return [Found(int(start + frames[place]), "cut",
+                  float(ratio[place] / (ratio[place] + settings.ratio))) for place in found]
 
 
 def _neighbours(scores, window):
@@ -100,6 +115,28 @@ def _neighbours(scores, window):
     kernel[window] = 0
     return (np.convolve(padded, kernel, "valid")
             / np.maximum(np.convolve(known, kernel, "valid"), 1))
+
+
+def _repeats(scores):
+    """Which frames only show the one before them again, one or two times.
+
+    Silent films were shot with 16 to 20 frames per second.  To fill 24 or 25, some frames
+    are there twice; cartoons often have each drawing two or three times.  Such frames change
+    nothing, so next to them every movement would look like a cut.  Something has to move
+    around them again and again: a picture that stands still between two cuts isn't a repeat.
+    """
+    repeats = np.zeros(len(scores), bool)
+    for run in (1, 2):
+        if len(scores) < run + 2:
+            break
+        # in each row: four frames before the run, the run, and four after it
+        rows = np.lib.stride_tricks.sliding_window_view(np.pad(scores, 3), run + 8)
+        least = _SAME * np.minimum(rows[:, 3], rows[:, run + 4])
+        around = np.maximum(rows[:, :3].max(axis=1), rows[:, run + 5:].max(axis=1))
+        found = 1 + np.flatnonzero((rows[:, 4:run + 4].max(axis=1) < least) & (least <= around))
+        for shift in range(run):
+            repeats[found + shift] = True
+    return repeats
 
 
 def _calm_flashes(scores, values, start, settings):
@@ -115,27 +152,32 @@ def _calm_flashes(scores, values, start, settings):
             scores[first:first + back] = across[first + back - 1]
 
 
-def _join_blends(scores, values, start, settings):
-    """Give a cut that is spread over two frames to one of them.
+def _join_blends(scores, frames, values, start, settings):
+    """Give a cut that is spread over two or three frames to one of them.
 
     Films that were converted to another frame rate often have a frame at a cut that
     mixes both shots.  It lies on the straight way from one picture to the other, so its
-    two changes add up to the change across both.  Movement takes detours, and a flash
-    comes back.  Each of the two also has to stand out as a cut does.
+    changes add up to the change across all of them.  Movement takes detours, and a flash
+    comes back.  Each of them also has to stand out, though less than a cut in one step.
     """
-    across = np.nan_to_num(values["change_2"][start:start + len(scores)])
-    padded = np.pad(scores, settings.window)
-    for index in range(1, len(scores) - 1):
-        first, second = scores[index], scores[index + 1]
-        if (min(first, second) < settings.least
-                or across[index + 1] < _STRAIGHT * (first + second)):
-            continue
-        near = np.concatenate((padded[index:index + settings.window],
-                               padded[index + settings.window + 2:][:settings.window]))
-        if min(first, second) < settings.ratio * near.mean():
-            continue
-        peak, other = (index, index + 1) if first >= second else (index + 1, index)
-        scores[peak], scores[other] = across[index + 1], near.mean()
+    for steps in (3, 2):
+        for first in range(1, len(scores) - steps + 1):
+            parts = scores[first:first + steps]
+            last = frames[first + steps - 1]
+            span = last - frames[first] + 1             # a repeat may lie between them
+            if parts.min() < settings.least or span > 3:
+                continue
+            across = np.nan_to_num(values[f"change_{span}"][start + last])
+            near = np.concatenate((scores[max(0, first - settings.window):first],
+                                   scores[first + steps:][:settings.window]))
+            near = near.mean() if near.size else 0.0
+            clear = across >= 2 * settings.ratio * near     # then a small detour is all right
+            if (across < (_DETOUR if clear else _STRAIGHT) * parts.sum()
+                    or parts.min() < _STEP * settings.ratio * near):
+                continue
+            peak = int(parts.argmax())
+            parts[:] = near
+            parts[peak] = across
 
 
 def _fades(values, cuts, start, end, settings):

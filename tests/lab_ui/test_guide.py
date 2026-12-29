@@ -16,6 +16,9 @@ from ui.lab.keys import HELP
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+GUIDES = ("lab", "app")
+
+
 def guide_text(name="lab"):
     with open(os.path.join(folder("en"), f"{name}.md"), encoding="utf-8") as file:
         return file.read()
@@ -23,7 +26,7 @@ def guide_text(name="lab"):
 
 def code():
     found = []
-    for place in ("ui", "lab"):
+    for place in ("ui", "lab", "processing", "utils"):
         for here, _, names in os.walk(os.path.join(ROOT, place)):
             for name in names:
                 if name.endswith(".py") and name != "guide_window.py":
@@ -33,8 +36,9 @@ def code():
     return re.sub(r'"\s*\n?\s*f?"', "", "\n".join(found)).casefold()
 
 
-def test_every_name_in_the_guide_is_in_the_app():
-    text = " ".join(guide_text().split())           # a name may go on in the next line
+@pytest.mark.parametrize("guide", GUIDES)
+def test_every_name_in_the_guide_is_in_the_app(guide):
+    text = " ".join(guide_text(guide).split())      # a name may go on in the next line
     names = {name.rstrip(".,") for name in re.findall(r"“([^”]+)”", text)}
     assert len(names) > 40
     source = code()
@@ -50,14 +54,25 @@ def test_every_key_in_the_guide_is_a_key_of_the_lab():
     assert keys <= known
 
 
-def test_the_links_and_pictures_of_the_guide_are_there(qapp):
-    text = guide_text()
+def test_every_key_in_the_other_guide_is_a_key():
+    source = code()
+    keys = set(re.findall(r"`([^`]+)`", guide_text("app")))
+    assert {"I", "O", "1", "F"} <= keys
+    assert not {key for key in keys if f'"{key.casefold()}"' not in source}
+
+
+@pytest.mark.parametrize("guide", GUIDES)
+def test_the_links_and_pictures_of_the_guide_are_there(qapp, guide):
+    text = guide_text(guide)
     titles = {slug(title) for title in re.findall(r"^#+ (.+)$", text, re.M)}
     for link in re.findall(r"\]\(([^)]+)\)", text):
         if link.startswith("#show-"):
-            assert link[6:] in ("one-film", "films", "sections", "charts", "pictures")
+            assert link[6:] in {"lab": ("one-film", "films", "sections", "charts", "pictures"),
+                                "app": ("first-steps", "lab")}[guide]
         elif link.startswith("#"):
             assert link[1:] in titles
+        elif link.endswith(".md"):
+            assert link[:-3] in GUIDES
         else:
             picture = QImage(os.path.join(folder("en"), link))
             assert not picture.isNull(), link

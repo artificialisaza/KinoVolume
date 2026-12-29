@@ -29,6 +29,7 @@ class StartPage(QWidget):
     session_wanted = Signal()
     go_on_wanted = Signal()
     recent_wanted = Signal(str, str)  # kind, path
+    first_steps_wanted = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -68,6 +69,15 @@ class StartPage(QWidget):
         self._box.addWidget(self.go_on_button)
 
         self._box.addSpacing(8)
+        self.first_hint = self._hint(
+            "New here? In ten small steps you make a first volume, with a short film that comes "
+            "with KinoVolume.")
+        self._box.addWidget(self.first_hint)
+        self.first_button = QPushButton("First Steps with an Example Film")
+        self.first_button.clicked.connect(self.first_steps_wanted)
+        self._box.addWidget(self.first_button)
+
+        self._box.addSpacing(8)
         self.recent_head = QLabel("Recent")
         self.recent_head.setObjectName("startHead")
         self._box.addWidget(self.recent_head)
@@ -88,8 +98,12 @@ class StartPage(QWidget):
         label.setWordWrap(True)
         return label
 
-    def refresh(self, last):
-        """*last* says what the last time was about; empty if it isn't known."""
+    def refresh(self, last, new=False):
+        """*last* says what the last time was about; empty if it isn't known.
+
+        *new*: nobody saw the first steps yet.
+        """
+        self.first_hint.setVisible(new)
         self.go_on_button.setText(f"Go On: {last}")
         self.go_on_button.setVisible(bool(last))
         self.recent_list.clear()

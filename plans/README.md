@@ -46,6 +46,7 @@ handed to an agent that has never seen this project.
 | [029](029-blender.md) | The volume and its camera move as a Blender scene | P2 | M | LOW | 013, 027 | DONE |
 | [030](030-pictures-of-shots.md) | Lab: one picture for each shot (still, average, movement), sorted by any measure | P1 | M | LOW | 020, 026 | DONE |
 | [031](031-print.md) | The volume as a solid body for a 3D printer (STL, 3MF) | P2 | M | LOW | 027 | DONE, no real print yet |
+| [032](032-first-steps.md) | First steps with an example film, a guide to the whole app, better cuts in old films | P1 | M | LOW | 023, 025 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -132,7 +133,7 @@ For researchers:
 - Optional faces, shot scale and object detection, always marked as automatic.
 
 For everyone:
-- First-run guide with a small example film; Spanish interface.
+- Spanish interface.
 
 ## Not checked
 

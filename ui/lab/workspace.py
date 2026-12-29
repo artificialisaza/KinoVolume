@@ -47,6 +47,7 @@ NARROW = 1200                   # below this one view shows, and the right panel
 _DRAWER = 390
 _MESSAGE_MS = 7000
 _RECENT, _MOST_RECENT = "lab_recent", 8
+_NOT_ANALYSED = "This film wasn't analysed yet. That gives its cuts, brightness and colour."
 _SENSITIVITY = (("Fewer cuts", 30), ("Normal", 50), ("More cuts", 70))
 
 
@@ -233,8 +234,10 @@ class LabWorkspace(QWidget):
             self._analyse_menu.addAction(
                 f"Find cuts again: {title.lower()}",
                 lambda value=sensitivity: self.find_shots(Detection(sensitivity=value)))
-        bar.addWidget(self._button("Analyse", "Calculate brightness, colour and change for each "
-                                   "frame, and find the cuts", menu=self._analyse_menu))
+        self.analyse_button = self._button(
+            "Analyse", "Calculate brightness, colour and change for each frame, and find the cuts",
+            menu=self._analyse_menu)
+        bar.addWidget(self.analyse_button)
         self._panels = {}
         for name, text, widget in (("left", "Tracks", self._left), ("tables", "Tables", self.tables),
                                    ("right", "Details", self._right)):
@@ -606,8 +609,7 @@ class LabWorkspace(QWidget):
         if volume is not None:
             self.films.open(volume.id)
         if source_id and not session.features(source_id).done.any():
-            self.notice.offer("This film wasn't analysed yet. That gives its cuts, brightness "
-                              "and colour.", ("Analyse", self.analyse))
+            self.notice.offer(_NOT_ANALYSED, ("Analyse", self.analyse))
 
     def shows(self, path):
         """Whether the film at *path* is the one that is shown here."""
@@ -642,6 +644,9 @@ class LabWorkspace(QWidget):
         if session.is_analysing():
             self.tell("Something is being calculated already. It can be cancelled below")
             return
+
+        if self.notice.words.text() == _NOT_ANALYSED:       # it happens now
+            self.notice.clear()
 
         def then():
             if not session.project.in_source("shots", source_id):

@@ -22,6 +22,9 @@ QGroupBox::title {
     padding: 2px 8px;
     color: #908080;
 }
+QGroupBox#generatePanel {
+    margin-top: 0px;
+}
 /* Ensure child QWidgets inside QGroupBox inherit the group background */
 QGroupBox > QWidget {
     background-color: transparent;

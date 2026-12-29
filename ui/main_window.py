@@ -68,6 +68,7 @@ from ui.queue_desk import QueueDesk
 from ui.session_desk import SessionDesk
 from ui.settings_desk import SettingsDesk
 from ui.start_page import StartPage
+from ui.tour import Tour, TourStrip
 from ui.results_list import THUMBNAIL, KeepDialog, ResultsButton, readable_size
 from ui.sidebar.video_panel import VideoPanel
 from ui.sidebar.mode_selector import ModeSelector
@@ -124,6 +125,8 @@ class MainWindow(QMainWindow):
         self.queue_desk = QueueDesk(self)
         self._preview_toolbar.insertWidget(
             self._preview_toolbar.indexOf(self._btn_results), self.queue_desk.button)
+        self.tour = Tour(self, self._tour_strip)
+        self._guide = None
         self._build_menus()
         self._connect_signals()
         self.setAcceptDrops(True)
@@ -186,20 +189,28 @@ class MainWindow(QMainWindow):
         self.export_controls = ExportControls(self.state)
         self.sidebar_layout.addWidget(self.export_controls)
 
-        # Generate panel
-        self.generate_panel = GeneratePanel(self.state)
-        self.sidebar_layout.addWidget(self.generate_panel)
-
         self.sidebar_layout.addStretch()
 
         sidebar_scroll = QScrollArea()
         sidebar_scroll.setWidgetResizable(True)
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sidebar_scroll.setWidget(self.sidebar_widget)
-        sidebar_scroll.setMinimumWidth(250)
-        sidebar_scroll.setMaximumWidth(500)
-        sidebar_scroll.resize(SIDEBAR_WIDTH, 0)
         self._sidebar_scroll = sidebar_scroll
+
+        # Below the settings, always in sight however many there are
+        self.generate_panel = GeneratePanel(self.state)
+        self._sidebar = QWidget()
+        column = QVBoxLayout(self._sidebar)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(sidebar_scroll, 1)
+        foot = QVBoxLayout()
+        foot.setContentsMargins(10, 6, 10, 8)
+        foot.addWidget(self.generate_panel)
+        column.addLayout(foot)
+        self._sidebar.setMinimumWidth(250)
+        self._sidebar.setMaximumWidth(500)
+        self._sidebar.resize(SIDEBAR_WIDTH, 0)
 
         # --- Preview area (right) ---
         preview_container = QWidget()
@@ -274,6 +285,8 @@ class MainWindow(QMainWindow):
         self._preview_toolbar.addWidget(self._btn_results)
 
         preview_layout.addLayout(self._preview_toolbar)
+        self._tour_strip = TourStrip()
+        preview_layout.addWidget(self._tour_strip)
 
         # Stacked widget: page 0 = placeholder, page 1 = frame viewer
         self.preview_stack = QStackedWidget()
@@ -301,7 +314,7 @@ class MainWindow(QMainWindow):
 
         # --- Splitter (resizable but not collapsible) ---
         self._splitter = QSplitter(Qt.Horizontal)
-        self._splitter.addWidget(sidebar_scroll)
+        self._splitter.addWidget(self._sidebar)
         self._splitter.addWidget(preview_container)
         self._splitter.setStretchFactor(0, 0)
         self._splitter.setStretchFactor(1, 1)
@@ -431,6 +444,8 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.settings_desk.undo_action)
         edit_menu.addAction(self.settings_desk.redo_action)
         help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction("First Steps with an Example Film", self.session_desk.first_steps)
+        help_menu.addAction("Guide to KinoVolume", lambda: self.show_guide("app"))
         help_menu.addAction("Guide to the Lab", self._show_lab_guide)
         help_menu.addSeparator()
         help_menu.addAction("Open Log Folder", self._open_log_folder)
@@ -439,7 +454,8 @@ class MainWindow(QMainWindow):
         """The volume on screen and its camera move as a Blender scene."""
         view = self._preview_3d
         if self.current_view() != "3d" or view is None or view.scene() is None:
-            self.statusBar().showMessage("First open a result as a volume, with “3D”.", 6000)
+            self.statusBar().showMessage(
+                "First open a result as a volume, with “3D Preview”.", 6000)
             return
         from ui.preview.blender_job import BLENDER
 
@@ -452,7 +468,8 @@ class MainWindow(QMainWindow):
         if (self.current_view() != "3d" or view is None or not result
                 or result_kind(result) != "cuboid_fill"):
             self.statusBar().showMessage(
-                "First open a Cuboid Fill as a volume, with “3D”. Only its frames can become "
+                "First open a Cuboid Fill as a volume, with “3D Preview”. Only its frames can "
+                "become "
                 "a solid body.", 8000)
             return
         from export.print_picture import side_of
@@ -468,6 +485,26 @@ class MainWindow(QMainWindow):
             self._run_view_export(path, partial(
                 save_print, dict(result), path, paths, layout, dialog.how(),
                 show=dialog.show_parts(), colors=dialog.colors()))
+
+    def show_guide(self, name, heading=""):
+        """A guide in a window beside this one."""
+        from ui.guide_window import GuideWindow
+
+        if self._guide is None:
+            self._guide = GuideWindow(self, name)
+            self._guide.show_wanted.connect(self._show_from_guide)
+        self._guide.open_guide(name)
+        self._guide.show()
+        self._guide.raise_()
+        self._guide.activateWindow()
+        if heading:
+            self._guide.show_heading(heading)
+
+    def _show_from_guide(self, place):
+        if place == "first-steps":
+            self.session_desk.first_steps()
+        elif place == "lab":
+            self._btn_lab.click()
 
     def _show_lab_guide(self):
         """The guide lies beside the Lab that it speaks of."""
@@ -1255,14 +1292,14 @@ class MainWindow(QMainWindow):
 
     def _set_sidebar_visible(self, visible):
         """Show or hide the sidebar and sync the hamburger toggle button."""
-        self._sidebar_scroll.setVisible(visible)
+        self._sidebar.setVisible(visible)
         self._btn_sidebar.blockSignals(True)
         self._btn_sidebar.setChecked(visible)
         self._btn_sidebar.blockSignals(False)
 
     def _on_sidebar_toggle(self, checked):
         """Manual sidebar toggle via hamburger button."""
-        self._sidebar_scroll.setVisible(checked)
+        self._sidebar.setVisible(checked)
 
     def _on_preview_loaded(self, folder_path):
         """Load a previously generated preview from a folder."""

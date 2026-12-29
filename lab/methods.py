@@ -51,10 +51,13 @@ SECTIONS = {
             "difference of a pixel (0 to 1), plus a quarter of the difference in brightness, is "
             "the change. A cut changes at least 3 times as much as the 2 frames on each side, "
             "and at least 0.05; “Fewer cuts” and “More cuts” move both limits. Flashes of one or "
-            "two frames are left out. If one frame at a cut mixes both shots, as in films "
-            "converted to another frame rate, its two changes count together when the change "
-            "across it is at least 0.95 of their sum. A fade is a stretch with brightness and contrast below "
-            "0.06. The certainty is r / (r + 3), where r is how many times more it changed.",
+            "two frames are left out. Frames that only show the one before again, as in silent "
+            "films converted to 25 pictures per second, are passed over; next to them 2.4 times "
+            "is enough if the change is also 1.4 times that of each frame beside it. If one or "
+            "two frames at a cut mix both shots, their changes count together when the change "
+            "across them is at least 0.95 of their sum, or 0.9 if it is twice what a cut needs. "
+            "A fade is a stretch with brightness and contrast below 0.06. The certainty is "
+            "r / (r + 3), where r is how many times more it changed.",
             "Dissolves, wipes and fades to white are not found: add them by hand. Fast camera "
             "moves, explosions and damaged film can look like cuts. Shots under 4 frames are "
             "missed. Check the cuts before you publish numbers about them."),

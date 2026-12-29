@@ -195,6 +195,8 @@ DMG-only packaging (no rebuild):
   </a>
 </div>
 
+**New here?** *Help > First Steps with an Example Film* leads you in ten small steps from a short film of 1897 to a first volume and into the Lab. It shows where to press, and can do each step for you. **[The guide](resources/guide/en/app.md)** explains the rest with pictures; it is under Help, too.
+
 1. Click **Open Film…** and choose a source clip, or drop it on the window.
 2. Use the frame scrubber to choose the frame range you want to process.
 3. Adjust the sampling rate to skip frames when you want a lighter, faster run.
@@ -698,7 +700,7 @@ The Lab is a third tab beside Mask Selection and the previews. It is for studyin
 
 **Look.** One stretch of film is shown as a frame, two slices through time and a 3D volume. All share one crosshair: click anywhere and the others follow. The timeline below holds shots, your tracks and your groups. The bar above it chooses what the volume holds: the whole film, one shot, what you marked, or two times that you type. "Marks" ticks what is drawn on the volume, and "Save…" saves all of it, also when you are zoomed in.
 
-**Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: judged by eye, about 97 of 100 found cuts were right and about 95 of 100 real ones were found on a five-minute stretch of *Night of the Living Dead*, and about 93 and 95 of 100 on *Design for Dreaming*, both films the method was adjusted on. Very fast montage is much harder: in one of the quickest passages of *Man with a Movie Camera* only 20 of 34 cuts were found. Dissolves, wipes, fades to white and shots under four frames have to be added by hand. Cuts you correct or confirm survive a new analysis.
+**Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: judged by eye, about 97 of 100 found cuts were right and about 95 of 100 real ones were found on a five-minute stretch of *Night of the Living Dead*, and about 93 and 95 of 100 on *Design for Dreaming*, both films the method was adjusted on. In old films that were converted to 24 or 25 pictures per second, repeated pictures no longer make so many false cuts; to benefit in a project you already have, choose "Find cuts again". Very fast montage is much harder: in one of the quickest passages of *Man with a Movie Camera* only 20 of 34 cuts were found. Dissolves, wipes, fades to white and shots under four frames have to be added by hand. Cuts you correct or confirm survive a new analysis.
 
 **Label and measure.** Make tracks with your own words and give each a colour and a key. A word goes on a shot, on several shots or on any stretch between two marks: click it, press its key, or drag it onto the timeline, a volume or a film. Pull its ends to make it longer or shorter. Measure points, lines, angles, regions, time spans and the speed of a movement. A group collects similar sections of several films, highlights them everywhere and shows them side by side at the same time scale.
 
