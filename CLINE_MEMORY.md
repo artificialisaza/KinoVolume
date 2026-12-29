@@ -204,6 +204,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - `ui/lab/on_volume.py` has what volumes and timelines share when words are dropped on them
   or a stretch is marked (`WordTarget`, `Marker`). `session.stretch_for` alone decides where
   a word goes: marks, then what is under the pointer, then free room.
+- `lab/topics.py`: a topic is a group, a word or a label; alike in writing means the same
+  topic. The page Films and the charts of words count with it. Never merge similar words.
 - Page Sections: `Scene.reach` keeps one scale for all volumes of a page or sheet.
 - Charts: `lab/charts.py` prepares numbers, `lab/figures.py` draws with matplotlib. Import
   `figures` only when needed (0.5 s). A saved chart holds its settings, never a picture.

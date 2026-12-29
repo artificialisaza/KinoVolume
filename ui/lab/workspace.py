@@ -636,7 +636,8 @@ class LabWorkspace(QWidget):
             "splitters": {name: splitter.sizes() for name, splitter in self._splitters.items()
                           if all(splitter.sizes())},
             "film": self.page.state(), "tables": self.tables.state(),
-            "sections": self.sections.state(), "charts": self.charts.state(),
+            "sections": self.sections.state(), "strips": self.strips.state(),
+            "charts": self.charts.state(),
             "compare": self.groups.compare.state(),
             "curves": list(self.page.timeline.features),
             "source": session.source_id, "window": list(session.window),
@@ -683,6 +684,7 @@ class LabWorkspace(QWidget):
         self.page.restore(state.get("film") or {})
         self.tables.restore(state.get("tables") or {})
         self.sections.restore(state.get("sections") or {})
+        self.strips.restore(state.get("strips") or {})
         self.charts.restore(state.get("charts") or {})
         self.groups.compare.restore(state.get("compare") or {})
 

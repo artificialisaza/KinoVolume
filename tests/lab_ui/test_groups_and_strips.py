@@ -133,13 +133,15 @@ class TestStrips:
                   for source in session.project.sources.values()]
         assert widths[0] == pytest.approx(widths[1])
 
-    def test_a_click_and_return_open_a_section(self, session, theme, show):
+    def test_a_double_click_and_return_open_a_section(self, session, theme, show):
         view = show(StripsView)
         opened = []
         view.opened.connect(opened.append)
         section = sections_of(session, theme.id)[1]
-        QTest.mouseClick(view.canvas, Qt.LeftButton, Qt.NoModifier,
-                         view.canvas.place_of(section).toPoint())
+        place = view.canvas.place_of(section).toPoint()
+        QTest.mouseClick(view.canvas, Qt.LeftButton, Qt.NoModifier, place)
+        assert not opened and view.canvas.focus == theme.id
+        QTest.mouseDClick(view.canvas, Qt.LeftButton, Qt.NoModifier, place)
         QTest.keyClick(view.canvas, Qt.Key_Left)
         QTest.keyClick(view.canvas, Qt.Key_Return)
         assert opened == [section, sections_of(session, theme.id)[0]]

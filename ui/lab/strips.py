@@ -1,31 +1,47 @@
-"""All films under each other as strips, with the sections of the groups in colour."""
+"""All films under each other as strips, with what they have in common in colour.
+
+A topic (group, word or label, see ``lab.topics``) has the same colour in every film, bands
+connect it from film to film, and the table below counts it.
+"""
 
 import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QImage, QPainter, QPen
+from PySide6.QtGui import QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QScrollArea, QToolTip, QVBoxLayout, QWidget)
+    QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QScrollArea, QSplitter,
+    QTableWidget, QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
+from lab import topics
 from lab.sections import envelope
 from lab.units import clock, seconds
-from lab.wording import with_unit
+from lab.wording import number, with_unit
 from ui.lab import style
-from ui.lab.choices import Section
+from ui.lab.choices import Section, fill
+from ui.lab.on_volume import WordTarget
+from ui.lab.side_panel import swatch
 
 _NAMES = 150                    # pixels for the titles
 _EDGE = 12
 _GREY = 16                      # height of the brightness
 _LANE = 13                      # height of a line of sections
 _BETWEEN = 14
+_FOR_BANDS = 34                 # the same with bands from film to film
+_MOST_BANDS = 400
+_NO_BANDS = "none"
+_DRAG = 4
 _REACH = 3
+_LEAST_SEEN = 0.5               # seconds that are at least on the screen
 _TICK_ROOM = 90                 # pixels between two times
 _MOST_CUTS = 1500
 
 
-class StripsCanvas(QWidget):
+class StripsCanvas(WordTarget, QWidget):
     """Keys: arrows go from section to section and film to film, Return opens."""
 
     opened = Signal(object)             # a Section; one without length is a film
+    focused = Signal()                  # another topic is looked at
+    renewed = Signal()
+    moved = Signal()                    # another part of the time is on the screen
 
     def __init__(self, session, parent=None):
         super().__init__(parent)
@@ -33,6 +49,14 @@ class StripsCanvas(QWidget):
         self.on_key = None
         self.in_percent = False
         self.at = None                  # the section that the keys are on
+        self.key = topics.NAMES         # what the lines are, see lab.topics
+        self.how = topics.IN_ORDER      # what the bands connect
+        self.topics = []
+        self.focus = ""                 # id of the topic that is looked at alone
+        self.zoom = 1.0                 # 1: the longest film fills the width
+        self.left = 0.0                 # pixels that are beyond the left edge
+        self.lined_up = False           # films begin with the topic, not with themselves
+        self._from = None               # frame where a drag along a film began
         self._lanes = {}
         self._strips = {}               # source id -> its grey picture
         self.setFocusPolicy(Qt.StrongFocus)
@@ -42,7 +66,9 @@ class StripsCanvas(QWidget):
         for signal in (session.changed, session.replaced, session.highlight_changed,
                        session.films_changed):
             signal.connect(self.renew)
-        for signal in (session.film_changed, session.selection_changed, session.cursor.moved):
+        self.setAcceptDrops(True)
+        for signal in (session.film_changed, session.selection_changed, session.cursor.moved,
+                       session.marks_changed):
             signal.connect(self.update)
         session.features_changed.connect(self._forget)
         self.renew()
@@ -51,24 +77,45 @@ class StripsCanvas(QWidget):
         self._strips = {}
         self.update()
 
+    def show_key(self, key):
+        self.key = key
+        self.renew()
+
+    def connect_by(self, how):
+        """Connect sections by ``IN_ORDER``, ``EVERY`` or not at all."""
+        self.how = how
+        self.renew()
+
+    def look_at(self, topic_id):
+        """Bring a topic into focus; "" lets all be equal again."""
+        if topic_id != self.focus:
+            self.focus = topic_id
+            if self.lined_up:
+                self._settle()
+            self.update()
+            self.focused.emit()
+
     def renew(self):
-        """Give each group a line of its own in the films that have it."""
-        project, shown = self.session.project, self.session.highlight
+        """Give each topic a line of its own in the films that have it."""
+        project = self.session.project
+        self.topics = topics.topics(project, self.key, self.session.highlight)
         self._lanes = {source_id: [] for source_id in project.sources}
-        for group in project.groups.values():
-            if shown and group.id not in shown:
-                continue
-            here = {}
-            for member in group.members:
-                here.setdefault(member.source, []).append(
-                    Section(member.source, *project.span_of(member), member.ref))
-            for source_id, sections in here.items():
-                self._lanes[source_id].append((group, sorted(
-                    sections, key=lambda section: section.span)))
+        for topic in self.topics:
+            for source_id in topic.sources():
+                self._lanes[source_id].append((topic, [
+                    Section(*entry) for entry in topic.in_source(source_id)]))
+        if self.focus and all(topic.id != self.focus for topic in self.topics):
+            self.look_at("")
         if self.at is not None and self.at not in self._order():
             self.at = None
         self.setMinimumHeight(int(sum(self._height(entry) for entry in self._lanes)) + 26)
         self.update()
+        self.renewed.emit()
+
+    def _between(self):
+        connected = self.how != _NO_BANDS and any(
+            len(topic.sources()) > 1 for topic in self.topics)
+        return _FOR_BANDS if connected else _BETWEEN
 
     def _order(self):
         """Every section once, film by film and by time."""
@@ -77,18 +124,99 @@ class StripsCanvas(QWidget):
             key=lambda entry: entry.span)]
 
     def _height(self, source_id):
-        return _GREY + _LANE * max(1, len(self._lanes[source_id])) + _BETWEEN
+        return _GREY + _LANE * max(1, len(self._lanes[source_id])) + self._between()
+
+    # -- from frames to the screen ------------------------------------------------------
+
+    def _unit(self, source):
+        """What a frame counts on the scale: seconds, or parts of its film."""
+        return 1 / source.frame_count if self.in_percent else 1 / float(source.fps)
+
+    def _shift(self, source):
+        """The frame of a film that stands at zero."""
+        if not self.lined_up:
+            return 0
+        return min((section.start for topic, sections in self._lanes[source.id]
+                    for section in sections if not self.focus or topic.id == self.focus),
+                   default=0)
+
+    def _extent(self):
+        """The least and the most of all films on the common scale."""
+        ends = [((0 - self._shift(source)) * self._unit(source),
+                 (source.frame_count - self._shift(source)) * self._unit(source))
+                for source in self.session.project.sources.values()]
+        return (min(low for low, _ in ends), max(high for _, high in ends)) if ends else (0, 1)
+
+    def _wide(self):
+        return max(40, self.width() - _NAMES - _EDGE)
+
+    def _per_unit(self):
+        low, high = self._extent()
+        return self._wide() * self.zoom / (high - low)
 
     def _scale(self, source):
         """Pixels per frame of a film."""
-        wide = max(40, self.width() - _NAMES - _EDGE)
-        if self.in_percent:
-            return wide / source.frame_count
-        return wide / self._longest() / float(source.fps)
+        return self._per_unit() * self._unit(source)
 
-    def _longest(self):
-        return max((seconds(source.frame_count, source.fps)
-                    for source in self.session.project.sources.values()), default=1.0)
+    def _origin(self, source):
+        """Where the first frame of a film is."""
+        return _NAMES - self.left - self._extent()[0] * self._per_unit() \
+            - self._shift(source) * self._scale(source)
+
+    def zoom_by(self, factor, x=None):
+        """Closer or further; what is at *x* stays there."""
+        low, high = self._extent()
+        most = max(1.0, (high - low) / (0.002 if self.in_percent else _LEAST_SEEN))
+        before, x = self.zoom, _NAMES + self._wide() / 2 if x is None else max(x, _NAMES)
+        self.zoom = min(max(self.zoom * factor, 1.0), most)
+        self.left = (self.left + x - _NAMES) * self.zoom / before - (x - _NAMES)
+        self._settle()
+
+    def move_by(self, pixels):
+        self.left += pixels
+        self._settle()
+
+    def show_all(self):
+        self.zoom, self.left = 1.0, 0.0
+        self._settle()
+
+    def show_topic(self):
+        """So near that all sections of the topic in focus just fit."""
+        places = [area for area, topic, _ in self._areas()
+                  if not self.focus or topic.id == self.focus]
+        if places:
+            first = min(area.left() for area in places)
+            last = max(area.right() for area in places)
+            left = first - _NAMES + self.left
+            factor = self._wide() * 0.9 / max(1.0, last - first)
+            before = self.zoom
+            self.zoom_by(factor, _NAMES)
+            self.left = (left + (last - first) / 2) * self.zoom / before - self._wide() / 2
+            self._settle()
+
+    def line_up(self, on):
+        self.lined_up = on
+        self.show_all()
+
+    def _settle(self):
+        self.left = min(max(self.left, 0.0), self._wide() * (self.zoom - 1))
+        self._strips = {}
+        self.update()
+        self.moved.emit()
+
+    def wheelEvent(self, event):
+        """⌘ or Ctrl zooms; sideways goes through the time; else the page scrolls."""
+        turn = event.angleDelta()
+        if event.modifiers() & Qt.ControlModifier:
+            self.zoom_by(1.0015 ** turn.y(), event.position().x())
+        elif abs(turn.x()) > abs(turn.y()) or event.modifiers() & Qt.ShiftModifier:
+            self.move_by(-(turn.x() or turn.y()) / 2)
+        else:
+            event.ignore()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._settle()
 
     def _rows(self):
         y = 6.0
@@ -99,10 +227,10 @@ class StripsCanvas(QWidget):
     def _areas(self):
         """``(place, group, section)`` for each coloured line."""
         for source, y in self._rows():
-            scale = self._scale(source)
+            scale, begin = self._scale(source), self._origin(source)
             for lane, (group, sections) in enumerate(self._lanes[source.id]):
                 for section in sections:
-                    yield QRectF(_NAMES + section.start * scale, y + _GREY + 1 + lane * _LANE,
+                    yield QRectF(begin + section.start * scale, y + _GREY + 1 + lane * _LANE,
                                  max(2.0, (section.end - section.start) * scale),
                                  _LANE - 2), group, section
 
@@ -110,9 +238,29 @@ class StripsCanvas(QWidget):
         """The middle of a section on the screen."""
         return next(area.center() for area, _, other in self._areas() if other == section)
 
+    def _frame_at(self, source, place):
+        frame = int((place.x() - self._origin(source)) / self._scale(source))
+        return min(max(frame, 0), source.frame_count - 1)
+
     # -- the mouse and keys -------------------------------------------------------------
 
+    def stretch_under(self, word_id, place):
+        """A word goes on the marks, on the section that is there, or on the shot."""
+        source = self._film_under(place)
+        if source is None or place.x() < _NAMES:
+            return None
+        frame, found = self._frame_at(source, place), self._under(place)
+        if found is not None:
+            return self.session.stretch_for(word_id, source.id, frame,
+                                            (found[2].start, found[2].end))
+        shot = next((shot for shot in self.session.project.in_source("shots", source.id)
+                     if shot.start <= frame < shot.end), None)
+        return self.session.stretch_for(word_id, source.id, frame,
+                                        (shot.start, shot.end) if shot else None)
+
     def _under(self, place):
+        if place.x() < _NAMES - _REACH:
+            return None
         found = [(area, group, section) for area, group, section in self._areas()
                  if area.adjusted(-_REACH, -1, _REACH, 1).contains(place)]
         return min(found, key=lambda entry: entry[0].width()) if found else None
@@ -128,20 +276,41 @@ class StripsCanvas(QWidget):
         found = self._under(event.position())
         if found is not None:
             self.at = found[2]
-            self.opened.emit(found[2])
+            self.look_at(found[1].id)
+            if self.at.item:
+                self.session.show_film(self.at.source)
+                self.session.select(self.at.item)
+                self.session.go_to(self.at.start)
+            self.update()
             return
+        self.look_at("")
         source = self._film_under(event.position())
         if source is not None:
             self.session.show_film(source.id)
             if event.position().x() >= _NAMES:
-                self.session.go_to(int((event.position().x() - _NAMES) / self._scale(source)))
+                frame = self._frame_at(source, event.position())
+                self.session.go_to(frame)
+                self._from = event.position().x(), frame
+
+    def mouseReleaseEvent(self, _event):
+        self._from = None
 
     def mouseDoubleClickEvent(self, event):
+        found = self._under(event.position())
+        if found is not None:
+            self.opened.emit(found[2])
+            return
         source = self._film_under(event.position())
-        if source is not None and self._under(event.position()) is None:
+        if source is not None:
             self.opened.emit(Section(source.id, 0, 0))
 
     def mouseMoveEvent(self, event):
+        if self._from is not None and self.session.source is not None:
+            begin, first = self._from
+            if abs(event.position().x() - begin) >= _DRAG or self.session.marks:
+                last = self._frame_at(self.session.source, event.position())
+                self.session.set_marks((min(first, last), max(first, last) + 1))
+            return
         self.setCursor(Qt.PointingHandCursor if self._under(event.position())
                        else Qt.ArrowCursor)
 
@@ -157,7 +326,10 @@ class StripsCanvas(QWidget):
         source = self.session.project.sources[section.source]
         item = self.session.project.find(section.item) if section.item else None
         label = f"\n{item.label}" if item is not None and item.label else ""
-        return (f"{group.code}  {group.name}{label}\n{source.title}, "
+        name = f"{group.code}  {group.name}" if group.code != group.name else group.name
+        if label.strip() == group.name:
+            label = ""
+        return (f"{name}{label}\n{source.title}, "
                 f"{clock(section.start, source.fps)}, "
                 f"{with_unit(seconds(section.end - section.start, source.fps), 's')}")
 
@@ -188,24 +360,76 @@ class StripsCanvas(QWidget):
             for source, y in self._rows():
                 if y + self._height(source.id) >= event.rect().top() and y <= event.rect().bottom():
                     self._draw_film(painter, source, y)
-            for area, group, section in self._areas():
+            painter.setClipRect(QRectF(_NAMES - 2, 0, self.width() - _NAMES + 2, self.height()))
+            self._draw_bands(painter)
+            for area, topic, section in self._areas():
                 if not area.intersects(QRectF(event.rect())):
                     continue
-                color = style.color_of(group.color)
-                painter.fillRect(area, color)
-                if area.width() > 14:
-                    painter.setFont(style.small(10, True))
+                color = style.color_of(topic.color)
+                aside = bool(self.focus) and topic.id != self.focus
+                painter.fillRect(area, style.color_of(topic.color, 60 if aside else 255))
+                painter.setFont(style.small(10, True))
+                wide = painter.fontMetrics().horizontalAdvance(topic.code)
+                if area.width() > 14 and not aside:
                     painter.setPen(style.text_on(color))
-                    painter.drawText(area, Qt.AlignCenter, group.code)
+                    text = topic.code if wide <= area.width() - 4 else painter.fontMetrics(
+                        ).elidedText(topic.code, Qt.ElideRight, int(area.width()) - 4)
+                    if len(text) > 1:       # more than the three dots
+                        painter.drawText(area, Qt.AlignCenter, text)
                 if section == self.at or section.item in chosen:
                     painter.setPen(QPen(style.TEXT, 1.4))
                     painter.drawRect(area.adjusted(-1.5, -1.5, 1.5, 1.5))
+            self._draw_ghost(painter)
+            painter.setClipping(False)
             self._draw_scale(painter)
+
+    def bands(self):
+        """``(topic, area above, area below)`` for each connection."""
+        if self.how == _NO_BANDS:
+            return []
+        places = {(topic.id, section): area for area, topic, section in self._areas()}
+        shown = [topic for topic in self.topics if not self.focus or topic.id == self.focus]
+        return [(topic, places[topic.id, Section(*first)], places[topic.id, Section(*second)])
+                for topic in shown for first, second in topics.links(topic, self.how)
+                ][:_MOST_BANDS]
+
+    def _draw_bands(self, painter):
+        bands = self.bands()
+        strong = bool(self.focus) or len(bands) < 12
+        painter.setRenderHint(QPainter.Antialiasing)
+        for topic, above, below in bands:
+            path, middle = QPainterPath(), (above.bottom() + below.top()) / 2
+            path.moveTo(above.bottomLeft())
+            path.cubicTo(QPointF(above.left(), middle), QPointF(below.left(), middle),
+                         below.topLeft())
+            path.lineTo(below.topRight())
+            path.cubicTo(QPointF(below.right(), middle), QPointF(above.right(), middle),
+                         above.bottomRight())
+            path.closeSubpath()
+            painter.fillPath(path, style.color_of(topic.color, 105 if strong else 50))
+            painter.setPen(QPen(style.color_of(topic.color, 220 if strong else 110), 1))
+            painter.drawPath(path)
+        painter.setRenderHint(QPainter.Antialiasing, False)
+
+    def _draw_ghost(self, painter):
+        """Where the word would go that is dragged over the films."""
+        if self.ghost is None:
+            return
+        word_id, (source_id, start, end) = self.ghost
+        source, y = next(row for row in self._rows() if row[0].id == source_id)
+        scale = self._scale(source)
+        box = QRectF(self._origin(source) + start * scale, y, max(2.0, (end - start) * scale),
+                     _GREY + _LANE - 1)
+        word = self.session.project.categories[word_id]
+        painter.fillRect(box, style.color_of(word.color, 150))
+        painter.setPen(QPen(style.TEXT, 1, Qt.DashLine))
+        painter.drawRect(box)
 
     def _draw_film(self, painter, source, y):
         active = source.id == self.session.source_id
-        scale = self._scale(source)
-        strip = QRectF(_NAMES, y, source.frame_count * scale, _GREY)
+        scale, begin = self._scale(source), self._origin(source)
+        whole = QRectF(begin, y, source.frame_count * scale, _GREY)
+        strip = whole.intersected(QRectF(_NAMES, y, self.width() - _NAMES, _GREY))
         painter.setFont(style.small(12, active))
         painter.setPen(style.TEXT if active else style.DIM)
         title = painter.fontMetrics().elidedText(source.title, Qt.ElideRight, _NAMES - 18)
@@ -216,24 +440,35 @@ class StripsCanvas(QWidget):
                          clock(source.frame_count, source.fps))
         if active:
             painter.fillRect(QRectF(3, y, 3, _GREY + 12), style.ACCENT)
+        painter.setClipRect(QRectF(_NAMES - 1, 0, self.width() - _NAMES + 1, self.height()),
+                            Qt.IntersectClip)
         painter.fillRect(strip, style.PANEL)
-        grey = self._grey(source, max(1, int(strip.width())))
+        first = int((strip.left() - begin) / scale)
+        last = min(source.frame_count, first + int(strip.width() / scale) + 1)
+        grey = self._grey(source, max(1, int(strip.width())), (first, last)
+                          ) if strip.width() > 0 and first < last else None
         if grey is not None:
             painter.drawImage(strip, grey)
         cuts = [shot.start for shot in self.session.project.in_source("shots", source.id)
                 if shot.start]
-        if 0 < len(cuts) < min(_MOST_CUTS, strip.width() / 3):
+        if 0 < len(cuts) < min(_MOST_CUTS, whole.width() / 3):
             painter.setPen(QPen(style.ACCENT, 1))
-            painter.drawLines([QLineF(_NAMES + cut * scale, y + _GREY - 4, _NAMES + cut * scale,
+            painter.drawLines([QLineF(begin + cut * scale, y + _GREY - 4, begin + cut * scale,
                                       y + _GREY) for cut in cuts])
         painter.setPen(QPen(style.LINE, 1))
-        painter.drawRect(strip)
+        painter.drawRect(whole)
+        if active and self.session.marks:
+            start, end = self.session.marks
+            painter.fillRect(QRectF(begin + start * scale, y, max(1.0, (end - start) * scale),
+                                    self._height(source.id) - self._between()), style.MARKED)
         if active:
-            here = _NAMES + (self.session.cursor.frame + 0.5) * scale
+            here = begin + (self.session.cursor.frame + 0.5) * scale
             painter.setPen(QPen(style.TEXT, 1))
-            painter.drawLine(QLineF(here, y - 2, here, y + self._height(source.id) - _BETWEEN + 2))
+            painter.drawLine(QLineF(
+                here, y - 2, here, y + self._height(source.id) - self._between() + 2))
+        painter.setClipping(False)
 
-    def _grey(self, source, columns):
+    def _grey(self, source, columns, span):
         """The brightness of the film from left to right, if it was analysed."""
         columns = min(columns, 2000)
         known = self._strips.get(source.id)
@@ -241,7 +476,7 @@ class StripsCanvas(QWidget):
             values = self.session.series().get(source.id, {}).get("brightness")
             image = None
             if values is not None:
-                low, high = envelope(values, 0, source.frame_count, columns)
+                low, high = envelope(values, *span, columns)
                 there = ~np.isnan(low)
                 row = np.zeros((1, columns, 4), np.uint8)
                 row[0, there, :3] = np.clip((low + high)[there] * 127.5, 0, 255)[:, None]
@@ -256,54 +491,250 @@ class StripsCanvas(QWidget):
             painter.setPen(style.DIM)
             painter.drawText(self.rect(), Qt.AlignCenter, "Add films to see them under each other")
             return
-        wide = self.width() - _NAMES - _EDGE
         y = sum(self._height(entry) for entry in self._lanes) + 4.0
         painter.setPen(style.DIM)
         painter.setFont(style.small(10))
-        longest = self._longest()
-        ticks = ([(part, f"{part} %") for part in range(0, 101, 25)] if self.in_percent else
-                 list(style.ruler(0, longest, longest * _TICK_ROOM / wide)))
+        each, zero = self._per_unit(), _NAMES - self.left - self._extent()[0] * self._per_unit()
+        first, last = (_NAMES - zero) / each, (self.width() - _EDGE - zero) / each
+        ticks = (((part / 1000, f"{part / 10:g} %") for part in _parts(first, last)
+                  ) if self.in_percent else style.ruler(first, last, _TICK_ROOM / each))
         for moment, text in ticks:
-            x = _NAMES + wide * moment / (100 if self.in_percent else longest)
+            x = zero + moment * each
             painter.drawLine(QLineF(x, y - 3, x, y))
             box = QRectF(x - 40, y, 80, 14)
             box.moveRight(min(box.right(), self.width() - 2.0))
             painter.drawText(box, Qt.AlignCenter, text)
+        if self.lined_up:
+            painter.setPen(QPen(style.DIM, 1, Qt.DashLine))
+            painter.drawLine(QLineF(zero, 0, zero, y))
+
+
+def _parts(first, last):
+    """Thousandths of a film for the scale in per cent."""
+    step = next(step for step in (1, 5, 10, 50, 100, 250, 1000)
+                if (last - first) * 1000 / step <= 8 or step == 1000)
+    begin = -(-round(first * 1000) // step) * step
+    return range(begin, round(last * 1000) + 1, step)
+
+
+MEASURES = {
+    "count": ("How often", "How many sections of this film have it",
+              lambda entry: number(entry.count)),
+    "time": ("Time together", "Seconds with it. What overlaps is counted once",
+             lambda entry: with_unit(entry.time, "s")),
+    "share": ("Share of the film", "Its time through the length of the film",
+              lambda entry: f"{100 * entry.share:.1f} %"),
+    "mean": ("Mean length", "How long one section with it is",
+             lambda entry: "–" if entry.mean is None else with_unit(entry.mean, "s")),
+}
+
+
+class TopicsTable(QTableWidget):
+    """A row for each topic, a column for each film.  A row brings its topic into focus."""
+
+    def __init__(self, session, canvas, parent=None):
+        super().__init__(parent)
+        self.session, self.canvas, self.measure = session, canvas, "count"
+        self._quiet = False
+        self.setAccessibleName("Topics in each film")
+        self.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.verticalHeader().hide()
+        self.verticalHeader().setDefaultSectionSize(22)
+        self.setMinimumHeight(90)
+        self.itemSelectionChanged.connect(self._on_row)
+        canvas.renewed.connect(self.renew)
+        canvas.focused.connect(self._show_focus)
+        self.renew()
+
+    def show_measure(self, name):
+        self.measure = name
+        self.renew()
+
+    def renew(self):
+        self._quiet = True
+        project = self.session.project
+        films, found = list(project.sources.values()), self.canvas.topics
+        self.setColumnCount(1 + len(films))
+        self.setHorizontalHeaderLabels(["Topic", *(source.title for source in films)])
+        self.setRowCount(len(found))
+        _, about, words = MEASURES[self.measure]
+        for row, topic in enumerate(found):
+            name = QTableWidgetItem(swatch(topic.color), topic.name)
+            name.setToolTip(f"{topic.name}: choose the row to see only this topic")
+            self.setItem(row, 0, name)
+            for column, source in enumerate(films, 1):
+                totals = topics.totals(project, topic, source.id)
+                entry = QTableWidgetItem(words(totals) if totals.count else "–")
+                entry.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                entry.setToolTip(f"{topic.name} in {source.title}\n{about}")
+                self.setItem(row, column, entry)
+        header = self.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Stretch)
+        self._quiet = False
+        self._show_focus()
+
+    def _on_row(self):
+        if not self._quiet:
+            rows = self.selectionModel().selectedRows()
+            self.canvas.look_at(self.canvas.topics[rows[0].row()].id if rows else "")
+
+    def _show_focus(self):
+        row = next((row for row, topic in enumerate(self.canvas.topics)
+                    if topic.id == self.canvas.focus), None)
+        self._quiet = True
+        if row is None:
+            self.clearSelection()
+        else:
+            self.selectRow(row)
+        self._quiet = False
 
 
 class StripsView(QWidget):
     opened = Signal(object)
+    chart_wanted = Signal(str)          # a chart of these topics: see lab.topics
 
     def __init__(self, session, parent=None):
         super().__init__(parent)
+        self.session = session
         self.canvas = StripsCanvas(session)
         self.canvas.opened.connect(self.opened)
-        self.scale = QComboBox()
-        self.scale.addItems(["Seconds", "% of film"])
-        self.scale.setAccessibleName("Scale of the strips")
+        self.what = self._box((), "Topics to show", "What the coloured lines are. By name: groups, words and labels that are "
+                              "written alike are one topic")
+        self.what.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.what.setMinimumContentsLength(16)
+        self.how = self._box((("In order", topics.IN_ORDER), ("Every one", topics.EVERY),
+                              ("Not", _NO_BANDS)), "Connect the films",
+                             "In order: the first section with the first in the next film, the "
+                             "second with the second.\nEvery one: each with all in the next film")
+        self.scale = self._box((("Seconds", False), ("% of film", True)), "Scale of the strips",
+                               "Seconds: a second is equally long in all films.\n"
+                               "% of film: all films are equally long")
+        self.measure = self._box([(entry[0], name) for name, entry in MEASURES.items()],
+                                 "Measure in the table", "What the numbers in the table are")
+        self.table = TopicsTable(session, self.canvas)
+        self.what.activated.connect(lambda _: self.canvas.show_key(self.what.currentData()))
+        self.how.currentIndexChanged.connect(
+            lambda _: self.canvas.connect_by(self.how.currentData()))
         self.scale.currentIndexChanged.connect(self._on_scale)
-        words = QLabel("A tick in the groups panel shows only that group. Click a section to "
-                       "open it")
-        words.setIndent(8)
-        words.setStyleSheet("color: #999999")
-        bar = QHBoxLayout()
+        self.measure.currentIndexChanged.connect(
+            lambda _: self.table.show_measure(self.measure.currentData()))
+        self.all = QToolButton()
+        self.all.setText("All topics")
+        self.all.setToolTip("End the focus on one topic")
+        self.all.clicked.connect(lambda: self.canvas.look_at(""))
+        self.chart = QToolButton()
+        self.chart.setText("Make a chart…")
+        self.chart.setToolTip("Draw these numbers as bars, to style and save")
+        self.chart.clicked.connect(lambda: self.chart_wanted.emit(self.what.currentData()))
+        self.canvas.focused.connect(self._show_state)
+        self.canvas.renewed.connect(self._show_state)
+        bar, below = QHBoxLayout(), QHBoxLayout()
         bar.setContentsMargins(8, 4, 8, 4)
-        bar.addWidget(QLabel("Length in"))
-        bar.addWidget(self.scale)
-        bar.addWidget(words)
+        below.setContentsMargins(8, 4, 8, 4)
+        for line in (bar, below):
+            line.setSpacing(6)
+        self.lined = QToolButton()
+        self.lined.setText("Line up")
+        self.lined.setCheckable(True)
+        self.lined.setToolTip("Every film begins, on the common scale, with its first section of "
+                              "the topic in focus.\nWithout a focus: with its first section")
+        self.lined.toggled.connect(self.canvas.line_up)
+        self.near, self.whole = QToolButton(), QToolButton()
+        self.near.setText("Zoom to it")
+        self.near.setToolTip("So near that the sections of the topic fill the width.\n"
+                             "⌘ and scrolling zooms, scrolling sideways moves")
+        self.near.clicked.connect(self.canvas.show_topic)
+        self.whole.setText("Whole films")
+        self.whole.setToolTip("Zoom out again")
+        self.whole.clicked.connect(self.canvas.show_all)
+        self.canvas.moved.connect(self._show_state)
+        for widget in (QLabel("Show"), self.what, QLabel("Connect"), self.how,
+                       QLabel("Scale"), self.scale, self.lined, self.near, self.whole):
+            bar.addWidget(widget)
         bar.addStretch(1)
+        self.words = QLabel()
+        self.words.setStyleSheet("color: #999999")
+        self.words.setMinimumWidth(1)
+        for widget in (QLabel("Table"), self.measure, self.chart, self.all):
+            below.addWidget(widget)
+        below.addWidget(self.words, 1)
         area = QScrollArea()
         area.setWidget(self.canvas)
         area.setWidgetResizable(True)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         area.setFocusPolicy(Qt.NoFocus)
+        numbers = QWidget()
+        inside = QVBoxLayout(numbers)
+        inside.setContentsMargins(0, 0, 0, 0)
+        inside.setSpacing(0)
+        inside.addLayout(below)
+        inside.addWidget(self.table, 1)
+        self.parts = QSplitter(Qt.Vertical)
+        self.parts.addWidget(area)
+        self.parts.addWidget(numbers)
+        self.parts.setStretchFactor(0, 1)
+        self.parts.setSizes([420, 190])
+        self.parts.setChildrenCollapsible(False)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
         column.addLayout(bar)
-        column.addWidget(area, 1)
+        column.addWidget(self.parts, 1)
+        for signal in (session.changed, session.replaced):
+            signal.connect(self._fill)
+        self._fill()
+        self._show_state()
 
-    def _on_scale(self, index):
-        self.canvas.in_percent = index == 1
-        self.canvas.update()
+    @staticmethod
+    def _box(entries, name, about):
+        box = QComboBox()
+        box.setAccessibleName(name)
+        box.setToolTip(about)
+        for title, value in entries:
+            box.addItem(title, value)
+        return box
 
+    def _fill(self):
+        project = self.session.project
+        used = {item.track for item in project.annotations.values() if item.category}
+        fill(self.what, [("All, by name", topics.NAMES),
+                         ("Groups", topics.GROUPS),
+                         *((f"Track: {track.name}", track.id)
+                           for track in project.tracks.values() if track.id in used),
+                         ("Labels only", topics.LABELS)])
+        if self.what.currentData() != self.canvas.key:
+            self.canvas.show_key(self.what.currentData())
+
+    def _show_state(self):
+        canvas = self.canvas
+        self.all.setEnabled(bool(canvas.focus))
+        self.near.setEnabled(bool(canvas.topics))
+        self.whole.setEnabled(canvas.zoom > 1)
+        self.chart.setEnabled(bool(canvas.topics))
+        topic = next((entry for entry in canvas.topics if entry.id == canvas.focus), None)
+        common = sum(len(entry.sources()) > 1 for entry in canvas.topics)
+        self.words.setText(
+            f"“{topic.name}” is in {len(topic.sources())} of "
+            f"{len(self.session.project.sources)} films" if topic is not None else
+            "Give sections words, labels or a group to compare them here" if not canvas.topics
+            else f"{common} of {len(canvas.topics)} topics are in more than one film. "
+            "Click one to see it alone, double-click to open it")
+        self.words.setToolTip(self.words.text())
+
+    def _on_scale(self, _index):
+        self.canvas.in_percent = self.scale.currentData()
+        self.canvas.show_all()
+
+    def state(self):
+        return {"what": self.what.currentData(), "how": self.how.currentData(),
+                "percent": self.canvas.in_percent, "measure": self.measure.currentData()}
+
+    def restore(self, state):
+        for box, name in ((self.what, "what"), (self.how, "how"), (self.scale, "percent"),
+                          (self.measure, "measure")):
+            place = box.findData(state.get(name))
+            if place >= 0:
+                box.setCurrentIndex(place)
+        self.canvas.show_key(self.what.currentData())
