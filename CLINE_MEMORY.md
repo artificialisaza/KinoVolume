@@ -268,6 +268,12 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   a word goes: marks, then what is under the pointer, then free room.
 - `lab/topics.py`: a topic is a group, a word or a label; alike in writing means the same
   topic. The page Films and the charts of words count with it. Never merge similar words.
+- Page Pictures: `lab/pictures.py` makes one picture of a stretch, frame by frame, without Qt.
+  `ui/lab/picture_loader.py` reads few frames for the screen, `picture_files.py` many for files.
+  A new kind needs a line in `KINDS` and a page in `methods.py`. The common scale covers four in
+  five maps on purpose; the largest value would leave the others dark.
+- Pages that show "What is chosen" keep `_all`: a click there chooses one and must not make the
+  others vanish. Empty it when something else is shown.
 - Page Sections: `Scene.reach` keeps one scale for all volumes of a page or sheet.
 - Charts: `lab/charts.py` prepares numbers, `lab/figures.py` draws with matplotlib. Import
   `figures` only when needed (0.5 s). A saved chart holds its settings, never a picture.

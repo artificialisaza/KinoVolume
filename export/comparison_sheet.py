@@ -13,7 +13,8 @@ import numpy as np
 from PIL import Image
 from PySide6.QtCore import QMarginsF, QRectF, QSizeF, Qt
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetricsF, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen,
+    QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPageLayout, QPageSize, QPainter,
+    QPdfWriter, QPen,
 )
 
 from config import APP_NAME, APP_VERSION
@@ -93,6 +94,7 @@ class Sheet:
     row_height: float = 0.09    # for rows
     columns: int = 0            # for a grid; 0 finds a number
     dark: bool = False
+    bar: tuple | None = None    # colours (RGB rows) and the words at both ends of their scale
 
     @property
     def has_scale(self):
@@ -271,10 +273,31 @@ def paint(painter, sheet, width, shapes, read, progress=lambda done, total: None
         _words(painter, sheet, place, width, colors)
     if ruler is not None:
         _ruler(painter, sheet, ruler, width, colors)
-    _line(painter, QRectF(margin, height - margin - 1.5 * _SMALL * width, inner,
-                          1.5 * _SMALL * width), sheet.footer(),
-          _font(_SMALL * width), colors["soft"])
+    foot = QRectF(margin, height - margin - 1.5 * _SMALL * width, inner, 1.5 * _SMALL * width)
+    if sheet.bar is not None:
+        foot.setRight(_bar(painter, sheet.bar, foot, width, colors) - _GAP * width)
+    _line(painter, foot, sheet.footer(), _font(_SMALL * width), colors["soft"])
     progress(len(places), len(places))
+
+
+def _bar(painter, bar, foot, width, colors):
+    """A scale of colours at the right end of the last line.  Returns where it begins."""
+    rows, first, last = bar
+    font = _font(_SMALL * width)
+    metrics, space = QFontMetricsF(font), 0.5 * _SMALL * width
+    end = foot.right() - metrics.horizontalAdvance(last) - 1
+    _line(painter, QRectF(end, foot.top(), foot.right() - end, foot.height()), last, font,
+          colors["soft"])
+    high = 0.75 * _SMALL * width
+    box = QRectF(end - space - 0.14 * width, foot.center().y() - high / 2, 0.14 * width, high)
+    shades = QLinearGradient(box.topLeft(), box.topRight())
+    for place, color in enumerate(rows):
+        shades.setColorAt(place / (len(rows) - 1), QColor(*map(int, color)))
+    painter.fillRect(box, shades)
+    start = box.left() - space - metrics.horizontalAdvance(first) - 1
+    _line(painter, QRectF(start, foot.top(), box.left() - start, foot.height()), first, font,
+          colors["soft"])
+    return start
 
 
 def _line(painter, box, text, font, color, align=Qt.AlignLeft):

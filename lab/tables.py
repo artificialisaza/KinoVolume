@@ -169,7 +169,7 @@ def shots(project, features=None):
             "origin": shot.origin, "confidence": shot.confidence,
             "partial": is_partial(project, shot), "found_at_frame": shot.found_at,
             **_common(shot),
-            **_means(features, names, source.id, shot.start, shot.end)})
+            **means(features, names, source.id, shot.start, shot.end)})
     return Table.of("shots", (*SHOTS, *names), records)
 
 
@@ -188,7 +188,7 @@ def themes(project, features=None):
                 "item_id": member.ref or None, **_film(source), **_span(start, end, source),
                 "share_of_film_percent": percent(end - start, source.frame_count),
                 "label": item.label if item else "", "note": item.note if item else "",
-                **_means(features, names, source.id, start, end)})
+                **means(features, names, source.id, start, end)})
     return Table.of("themes", (*THEMES, *names), records)
 
 
@@ -207,7 +207,7 @@ def topics(project, key=NAMES, features=None):
                 "color": topic.color, "item_id": part.item or None, **_film(source),
                 **_span(part.start, part.end, source),
                 "share_of_film_percent": percent(part.end - part.start, source.frame_count),
-                **_means(features, names, source.id, part.start, part.end)})
+                **means(features, names, source.id, part.start, part.end)})
     return Table.of("topics", (*TOPICS, *names), records)
 
 
@@ -279,7 +279,7 @@ def matrix(project, unit="shot", features=None, yes_no=False, sources=None, comb
             record = {"unit_id": item_id, **_film(source), "number": place + 1,
                       "start_s": seconds(start, source.fps),
                       "duration_s": seconds(end - start, source.fps),
-                      **_means(features, names, source.id, start, end, combine)}
+                      **means(features, names, source.id, start, end, combine)}
             for name, seen, values in shares:
                 if seen[place]:
                     record[name] = values[place] > 0 if yes_no else values[place]
@@ -363,7 +363,8 @@ def _feature_names(features):
     return names
 
 
-def _means(features, names, source_id, start, end, combine="mean"):
+def means(features, names, source_id, start, end, combine="mean"):
+    """``name -> value`` of a section, None for what isn't known of any of its frames."""
     if combine not in COMBINE:
         raise LabError(f"“{combine}” isn't a way to combine values")
     series = (features or {}).get(source_id, {})

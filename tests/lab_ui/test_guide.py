@@ -55,7 +55,7 @@ def test_the_links_and_pictures_of_the_guide_are_there(qapp):
     titles = {slug(title) for title in re.findall(r"^#+ (.+)$", text, re.M)}
     for link in re.findall(r"\]\(([^)]+)\)", text):
         if link.startswith("#show-"):
-            assert link[6:] in ("one-film", "films", "sections", "charts")
+            assert link[6:] in ("one-film", "films", "sections", "charts", "pictures")
         elif link.startswith("#"):
             assert link[1:] in titles
         else:

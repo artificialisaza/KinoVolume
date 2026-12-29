@@ -44,6 +44,7 @@ handed to an agent that has never seen this project.
 | [027](027-only-what-moves.md) | Only what moves stays visible (Fill volumes) | P1 | M | MED | 012, 014 | DONE |
 | [028](028-looks.md) | Looks to keep and use again; volumes on comparison sheets | P1 | M | LOW | 012, 026, 027 | DONE |
 | [029](029-blender.md) | The volume and its camera move as a Blender scene | P2 | M | LOW | 013, 027 | DONE |
+| [030](030-pictures-of-shots.md) | Lab: one picture for each shot (still, average, movement), sorted by any measure | P1 | M | LOW | 020, 026 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -127,9 +128,7 @@ For artists:
 - Sound: spin or scan following the film's loudness.
 
 For researchers:
-- Average image, difference image and motion heat map for a section.
 - Subtitle import as a track; speech and music tracks.
-- A gallery with one still per shot, sortable by any measure.
 - Optional faces, shot scale and object detection, always marked as automatic.
 
 For everyone:

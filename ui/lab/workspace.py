@@ -27,6 +27,7 @@ from ui.lab.inspector import Inspector
 from ui.lab.keys import HELP, Keys
 from ui.lab.methods_window import MethodsWindow
 from ui.lab.notice import Notice
+from ui.lab.pictures_view import PicturesView
 from ui.lab.sections_view import SectionsView
 from ui.lab.session import LabSession
 from ui.lab.side_panel import FilmList, TrackList
@@ -60,6 +61,7 @@ class LabWorkspace(QWidget):
         self.strips = StripsView(self.session)
         self.sections = SectionsView(self.session, self.page.tools)
         self.charts = ChartsPanel(self.session)
+        self.pictures = PicturesView(self.session)
         self.tables = TablesPanel(self.session)
         self.inspector = Inspector(self.session)
         self.groups = GroupsPanel(self.session)
@@ -80,7 +82,7 @@ class LabWorkspace(QWidget):
         self.keys = Keys(self.session, self.page)
         self.keys.open_item = self.open_item
         for canvas in (*self.page.canvases(), self.strips.canvas, self.sections.canvas,
-                       self.charts.canvas):
+                       self.charts.canvas, self.pictures.canvas):
             canvas.on_key = self.keys
         self.tables.set_key_handler(self.keys)
         for view in (self.page.picture, self.page.volume.canvas, self.page.side, self.page.top,
@@ -90,6 +92,9 @@ class LabWorkspace(QWidget):
         self.strips.chart_wanted.connect(self.chart_of)
         self.sections.opened.connect(self.open_section)
         self.charts.opened.connect(self.open_section)
+        self.pictures.opened.connect(self.open_section)
+        self.pictures.save_wanted.connect(self.save_pictures)
+        self.pictures.method_wanted.connect(self.explain)
         self.charts.export_wanted.connect(lambda: self.export(CHARTS))
         self.charts.method_wanted.connect(self.explain)
         self.tables.export_wanted.connect(lambda: self.export(TABLES))
@@ -139,8 +144,8 @@ class LabWorkspace(QWidget):
         self._right.setMinimumWidth(260)
         self._right.setAutoFillBackground(True)
         self.pages = QStackedWidget()
-        for page in (self.page, self.strips, self.sections, self.charts):
-            self.pages.addWidget(page)
+        for page in (self.page, self.strips, self.sections, self.charts, self.pictures):
+            self.pages.addWidget(page)      # new ones at the end: projects keep the number
         self._middle = QSplitter(Qt.Vertical)
         self._middle.addWidget(self.pages)
         self._middle.addWidget(self.tables)
@@ -203,12 +208,14 @@ class LabWorkspace(QWidget):
         bar.addWidget(self._redo)
         bar.addStretch(1)
         self._page_buttons = QButtonGroup(self)
-        for index, (text, tip) in enumerate((
-                ("One film", "Look at one film and measure it"),
-                ("Films", "All films under each other, with the sections of the groups"),
-                ("Sections", "Sections of any films side by side, as volumes"),
-                ("Charts", "Shot lengths, measures, colours and words, drawn for a text or a "
-                           "slide"))):
+        for index, text, tip in (
+                (0, "One film", "Look at one film and measure it"),
+                (1, "Films", "All films under each other, with the sections of the groups"),
+                (2, "Sections", "Sections of any films side by side, as volumes"),
+                (4, "Pictures", "One picture for each shot or section: a still, an average, or "
+                                "what moves. Sorted by any measure"),
+                (3, "Charts", "Shot lengths, measures, colours and words, drawn for a text or a "
+                           "slide")):
             button = self._button(text, tip)
             button.setCheckable(True)
             self._page_buttons.addButton(button, index)
@@ -297,7 +304,7 @@ class LabWorkspace(QWidget):
         self.page.player.pause()
         self.pages.setCurrentIndex(index)
         (self.page.picture, self.strips.canvas, self.sections.canvas,
-         self.charts.canvas)[index].setFocus()
+         self.charts.canvas, self.pictures.canvas)[index].setFocus()
 
     def hideEvent(self, event):
         super().hideEvent(event)
@@ -361,7 +368,7 @@ class LabWorkspace(QWidget):
             self._guide.show_heading(heading)
 
     def _show_from_guide(self, name):
-        pages = ("one-film", "films", "sections", "charts")
+        pages = ("one-film", "films", "sections", "charts", "pictures")
         if name in pages:
             self.show_page(pages.index(name))
 
@@ -396,6 +403,14 @@ class LabWorkspace(QWidget):
             return
         self._open_saving(FigureDialog(
             self.session, self.page.volume.canvas, self.page.slices, self))
+
+    def save_pictures(self):
+        """Ask how to save what the page Pictures shows."""
+        dialog = self.pictures.dialog(self)
+        if dialog is None:
+            self.tell("Choose what to show first; it can be saved if the film is found")
+        else:
+            self._open_saving(dialog)
 
     def _open_saving(self, dialog):
         dialog.saved = self._on_saved
@@ -671,7 +686,7 @@ class LabWorkspace(QWidget):
                           if all(splitter.sizes())},
             "film": self.page.state(), "tables": self.tables.state(),
             "sections": self.sections.state(), "strips": self.strips.state(),
-            "charts": self.charts.state(),
+            "charts": self.charts.state(), "pictures": self.pictures.state(),
             "compare": self.groups.compare.state(),
             "curves": list(self.page.timeline.features),
             "source": session.source_id, "window": list(session.window),
@@ -720,6 +735,7 @@ class LabWorkspace(QWidget):
         self.sections.restore(state.get("sections") or {})
         self.strips.restore(state.get("strips") or {})
         self.charts.restore(state.get("charts") or {})
+        self.pictures.restore(state.get("pictures") or {})
         self.groups.compare.restore(state.get("compare") or {})
 
     def _restore_panels(self, state):
@@ -743,4 +759,5 @@ class LabWorkspace(QWidget):
         self._clear_words.stop()
         self.session.close()
         ended = self.page.close_threads()
+        ended = self.pictures.close_reader() and ended
         return self.sections.close_reader() and ended

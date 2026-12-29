@@ -171,6 +171,19 @@ def main(first, second):
     run(app, 1)
     save(view.grab().toImage(), "sections")
 
+    lab.show_page(4)
+    view = lab.pictures
+    view.films.only(films[1])
+    view.show_key("shots")
+    view.kind.setCurrentIndex(view.kind.findData("movement"))
+    view.sort.setCurrentIndex(view.sort.findData("brightness"))
+    view._on_sort()
+    view.size.setValue(190)
+    lab.grab()
+    until(app, lambda: not view.loader.is_working())
+    run(app, 1)
+    save(view.grab().toImage(), "pictures")
+
     from ui.lab.charts_panel import image_of
     lab.show_page(3)
     lab.charts.show_kind("amounts", of=themes.id, measure="count")

@@ -70,6 +70,7 @@ class SectionsCanvas(WordTarget, QWidget):
         self.equal = "scale"
         self.played = 0.0               # seconds since the beginning of each section
         self.sections, self._sizes = [], []
+        self._all = []                  # also those of films that are left out
         self._pictures = {}
         self._drawn = {}                # what each cell shows, by its number
         self._area = None               # the scroll area around it
@@ -93,7 +94,7 @@ class SectionsCanvas(WordTarget, QWidget):
         session.marks_changed.connect(self._on_marks)
 
     def show_key(self, key):
-        self.key = key
+        self.key, self._all = key, []
         self.renew()
 
     def _on_marks(self):
@@ -109,18 +110,17 @@ class SectionsCanvas(WordTarget, QWidget):
     def _busy_here(self):
         """Clicking a section chooses it; the others must not vanish because of that."""
         chosen = set(self.session.selection)
-        return bool(chosen) and chosen <= {section.item for section in self.sections}
+        return bool(chosen) and chosen <= {section.item for section in self._all}
 
     def renew(self):
         project = self.session.project
-        kept = self.key == CHOSEN and self._busy_here()
-        if not kept:
-            self.sections = [section for section in sections_of(self.session, self.key)
-                             if self.takes(section.source)]
-        else:                           # they may have been moved
-            self.sections = [type(section)(item.source, item.start, item.end, item.id)
-                             for section in self.sections
-                             if (item := project.find(section.item)) is not None]
+        if self.key == CHOSEN and self._busy_here():    # they may have been moved
+            self._all = [type(section)(item.source, item.start, item.end, item.id)
+                         for section in self._all
+                         if (item := project.find(section.item)) is not None]
+        else:
+            self._all = sections_of(self.session, self.key)
+        self.sections = [section for section in self._all if self.takes(section.source)]
         self.at = min(self.at, max(0, len(self.sections) - 1))
         self._sizes = compare.box_sizes(project, [entry.span for entry in self.sections],
                                         self.equal)

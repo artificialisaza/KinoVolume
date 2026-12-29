@@ -11,7 +11,7 @@ from lab.model import Measurement
 from tests.conftest import wait
 from tests.lab_ui.conftest import with_shots
 from ui.lab import figure, figure_dialog
-from ui.lab.choices import FILMS, MARKED, SHOTS
+from ui.lab.choices import CHOSEN, FILMS, MARKED, SHOTS
 from ui.lab.figure_dialog import EACH, ONE, SHEET
 from ui.lab.on_volume import WORD
 from ui.lab.sections_view import SectionsView
@@ -76,6 +76,18 @@ class TestWhichFilms:
         view.show_key(SHOTS)
         view.films.list.item(0).setCheckState(Qt.Unchecked)
         assert view.canvas.sections == [] and view.films.takes(films.second)
+
+    def test_from_all_shots_to_the_chosen_ones(self, films, view):
+        view.show_key(SHOTS)
+        films.select(films.shots_there[1].id, films.shots_there[3].id)
+        view.show_key(CHOSEN)
+        assert [section.start for section in view.canvas.sections] == [30, 90]
+        films.select(films.shots_there[3].id)       # as a click on it does
+        assert len(view.canvas.sections) == 2
+        view.films.leave_out((films.first,))
+        assert view.canvas.sections == []
+        view.films.leave_out(())
+        assert len(view.canvas.sections) == 2
 
     def test_the_same_word_in_all_films(self, films, view):
         for source, start in ((films.first, 10), (films.second, 5)):

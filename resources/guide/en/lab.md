@@ -17,13 +17,14 @@ changed.
 
 [Show me the page “One film”](#show-one-film)
 
-## The four pages
+## The five pages
 
 | Page | What it is for |
 | --- | --- |
 | “One film” | Look closely: picture, slices through time, 3D volume, timeline. Here you mark, name and measure |
 | “Films” | All films under each other. The same topic has the same colour and is connected from film to film |
 | “Sections” | Shots, words or stretches as small volumes, side by side or one at a time |
+| “Pictures” | One picture for each shot or section: a still, an average, or where it moves. Sorted by any measure |
 | “Charts” | Numbers as pictures, for a text or a slide |
 
 ![The page One film](../pictures/one-film.png)
@@ -125,6 +126,42 @@ The 3D volume always shows the same part as the timeline.
 - “Save…” saves one volume, or all on one sheet in the same scale.
 
 [Show me the page “Sections”](#show-sections)
+
+## Pictures: every shot at a glance
+
+![The page Pictures](../pictures/pictures.png)
+
+The picture shows where it moves in the shots of a film, the darkest shots first.
+
+Here each shot or section is one picture. Choose at “Show” what you want to see, and beside
+it as what kind of picture.
+
+| Picture | What it shows |
+| --- | --- |
+| “Still: the middle” | One frame of each. Good for looking through the shots of a film |
+| “Average” | All frames mixed. What stays is sharp, what moves becomes a veil |
+| “Brightest” | Each place as bright as it ever gets: lamps and white clothes leave trails |
+| “Difference: first and last” | What is not the same at the end as at the beginning |
+| “Movement” | Where it moves, as colours over a dark still |
+| “Movement without the camera” | The same after taking out what the camera did |
+
+- “Sort by” puts them in the order of any measure: the longest first, the darkest, the most
+  colourful. The arrow beside it turns the order around. Measures of light, colour and
+  movement are there after “Analyse”.
+- Click a picture to choose it, ⌘-click to add more, Shift-click for all in between, ⌘A for
+  all. Then press the key of a word, and all of them have it. Dragging a word on one of
+  several chosen pictures does the same.
+- The small colours in a picture are its groups and words.
+- Double-click a picture to look at that shot in “One film”.
+- With “One scale” a colour of movement means the same in all pictures. “Each its own” shows
+  more in quiet ones.
+- “Save…” makes one sheet with all of them for a text or a wall, or a folder with each as
+  large as the film and a table with the numbers.
+- “Whole films” as “Average” gives one picture for each film.
+
+The “?” beside the kind of picture says how it is made and when it misleads.
+
+[Show me the page “Pictures”](#show-pictures)
 
 ## Films: the same topic from film to film
 

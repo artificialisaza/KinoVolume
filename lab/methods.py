@@ -206,6 +206,73 @@ SECTIONS = {
             "At a cut there is no value.",
             _FARNEBACK),
     },
+    "Pictures of a section": {
+        "stills": Page(
+            "Still of a shot or section",
+            "One frame that stands for the whole.",
+            "The middle one is frame start + (length − 1) / 2, rounded down; the others are the "
+            "first and the last frame of the section.",
+            "The middle of a shot is not always its most typical moment. In a fade or dissolve "
+            "the first and last frames show two pictures or none."),
+        "average": Page(
+            "Average picture",
+            "All frames laid over each other. What stays in place is sharp, what moves is a "
+            "veil: the composition, light and colour that remain.",
+            "The average of the values in the file, for each point and each of red, green and "
+            "blue. On screen up to 48 frames at equal distances are used, for a file up to 1500 "
+            "(300 on a sheet).",
+            "Over many shots nearly everything becomes a grey-brown mist: compare films by the "
+            "differences between their mists. White titles remain visible for a long time. "
+            "Because the file's values aren't amounts of light, it is a little darker than a "
+            "photograph with a long exposure."),
+        "brightest": Page(
+            "Brightest of each place",
+            "Everything that was bright at some time: lights, flames and white clothes draw "
+            "their path.",
+            "The highest value of each point in each of red, green and blue, of the same frames "
+            "as the average.",
+            "One white frame, a flash or a scratch is enough to make it white. A colour can be "
+            "put together from different moments."),
+        "difference": Page(
+            "Difference between the first and the last frame",
+            "What is not the same at the end as at the beginning. Black is what is equal.",
+            "|last − first| for each point and each of red, green and blue.",
+            "If the camera moves, everything is different. Something that goes and comes back "
+            "leaves nothing. What was there first and what came later look alike."),
+        "movement": Page(
+            "Where it moves",
+            "How much each place changes on average from one moment to the next, as colours over "
+            "a dark still.",
+            "Pictures of at most 480 pixels, slightly softened, 1/12 s apart, are made equally "
+            "bright (at most ×1.25) and subtracted; the largest difference in red, green or blue "
+            "counts. Twice the usual difference, at most 8 of 255, is taken off as grain. The "
+            "average of all pairs / 255 is the number: 1 would be a change from black to white "
+            "each time. On screen up to 24 pairs are used, for a file up to 750. Pairs across a "
+            "cut are left out. The end of the common scale is a round number that covers at "
+            "least four in five sections; the others go beyond it. Below 30 % of the scale the "
+            "still shows through.",
+            "It shows change, not speed: a dark coat before a dark wall can run without a trace, "
+            "a flickering lamp does not move. A moving camera lights up every edge. Dissolves "
+            "count as movement."),
+        "movement_steady": Page(
+            "Where it moves, without the camera",
+            "The same after turning, shifting and enlarging one picture so that it lies on the "
+            "other.",
+            "About 200 corners are followed from one picture to the other, and the shift, turn "
+            "and size that fits most of them is taken back. Then as for the movement. Pairs for "
+            "which none is found are left out.",
+            "A camera that goes forward or to the side moves near things more than far ones; "
+            "that part remains. If a person fills the picture, the person can be taken for the "
+            "background. A picture without clear corners gives nothing."),
+        "hue": Page(
+            "Hue of the average colour",
+            "For putting sections in the order of the rainbow: 0° is red, 90° yellow, 180° green, "
+            "270° blue.",
+            "The angle of the averages of a* and b* (CIELAB) of all frames: atan2(b*, a*). If the "
+            "distance from grey is below 3 there is no hue, and the section comes last.",
+            "The average of a blue sky and yellow corn is grey: one number cannot tell both. "
+            "Red is at both ends of the order. " + _EDIT),
+    },
     "What you measure by hand": {
         "time_span": Page(
             "Time span",

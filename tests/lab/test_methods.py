@@ -7,6 +7,7 @@ import pytest
 from lab import charts, methods
 from lab.features import FEATURES
 from lab.model import GEOMETRY
+from lab.pictures import KINDS, STILLS
 from lab.stats import Stats
 
 STATISTICS = {"count": "shots", "total": "duration_s"}
@@ -14,7 +15,8 @@ STATISTICS = {"count": "shots", "total": "duration_s"}
 
 @pytest.mark.parametrize("name", [*FEATURES, *GEOMETRY, *charts.KINDS, "asl", "msl", "sd",
                                   "variation", "trend", "moving_average", "rank_correlation",
-                                  "coverage", "overlap", "matrix", "difference", "shots"])
+                                  *(kind for kind in KINDS if kind not in STILLS), "stills",
+                                  "hue", "coverage", "overlap", "matrix", "difference", "shots"])
 def test_there_is_a_page(name):
     page = methods.page(name)
     assert page is not None
