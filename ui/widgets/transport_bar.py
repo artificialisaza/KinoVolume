@@ -28,6 +28,8 @@ _SHAPES = {
              [[(7, 5), (11, 5), (13, 7), (13, 11), (11, 13), (5, 13)]]),
     "redo": ([[(9, 1), (9, 9), (14, 5)]],
              [[(9, 5), (5, 5), (3, 7), (3, 11), (5, 13), (11, 13)]]),
+    "sound": ([[(1, 6), (4, 6), (8, 2.5), (8, 13.5), (4, 10), (1, 10)]],
+              [[(10, 5.5), (11.2, 8), (10, 10.5)], [(12.5, 3.5), (14.5, 8), (12.5, 12.5)]]),
 }
 
 
@@ -96,6 +98,7 @@ class TransportBar(QWidget):
         ("loop", tr("Repeat from In to Out"), ""),
         ("mark_in", tr("Mark In here"), "I"),
         ("mark_out", tr("Mark Out here"), "O"),
+        ("sound", tr("Hear the film while it plays forwards"), ""),
     ]
 
     def __init__(self, parent=None, buttons=None, speeds=True):
@@ -122,12 +125,13 @@ class TransportBar(QWidget):
             button.setFocusPolicy(Qt.NoFocus)
             button.setAccessibleName(text)
             button.setToolTip(f"{text} ({key})" if key else text)
-            if name == "loop":
+            if name in ("loop", "sound"):
                 button.setCheckable(True)
-                button.toggled.connect(self.loop_changed)
+                if name == "loop":
+                    button.toggled.connect(self.loop_changed)
             else:
                 button.clicked.connect(lambda _=False, name=name: self.pressed.emit(name))
-            if name in ("loop", "mark_in"):
+            if name in ("loop", "mark_in", "sound"):
                 row.addSpacing(8)
             row.addWidget(button)
             self.buttons[name] = button

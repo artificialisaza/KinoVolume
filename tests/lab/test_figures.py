@@ -73,7 +73,7 @@ def words(drawn):
 @pytest.mark.parametrize("look", charts.LOOKS)
 @pytest.mark.parametrize("kind", charts.KINDS)
 def test_every_chart_of_the_golden_project(kind, look):
-    project = store.load(str(GOLDEN))
+    project = store.load(str(GOLDEN[store.VERSION]))
     drawn = draw(project, kind, look=look)
     picture = figures.pixels(drawn, 500)
     assert picture.shape[1] == 500 and picture[..., :3].std() > 5

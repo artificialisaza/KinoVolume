@@ -5,8 +5,9 @@ Time runs to the right in both slices, on the same scale as in the timeline.
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
+from lab import coding
 from lab.coding import theme_spans
 from ui.lab import style
 from ui.lab.film_view import FilmView
@@ -160,6 +161,22 @@ class PictureView(_Canvas):
             painter.setRenderHint(QPainter.SmoothPixmapTransform, self.zoom < 4)
             painter.drawImage(self._area(), self._image)
             painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
+
+    def draw_live(self, painter):
+        super().draw_live(painter)
+        said = coding.said_at(self.session.project, self.session.source_id,
+                              self.session.cursor.frame, self.tools.hidden)
+        if not said:
+            return
+        painter.setFont(style.small(13))
+        area = self.shown_area()
+        room = area.adjusted(14, 24, -14, -8)
+        text = "\n".join(said)
+        flags = Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap
+        box = painter.boundingRect(room, flags, text)
+        painter.fillRect(box.adjusted(-7, -3, 7, 3).intersected(area), QColor(0, 0, 0, 170))
+        painter.setPen(style.TEXT)
+        painter.drawText(room, flags, text)
 
     def zoom_at(self, factor, place):
         """Look closer, with the pixel at *place* staying there."""

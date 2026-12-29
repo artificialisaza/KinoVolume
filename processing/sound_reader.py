@@ -45,8 +45,8 @@ def listen(path, source, cache=None, progress=lambda done, total: None):
     return sound
 
 
-def pieces(path):
-    """Yields ``(first sample, samples)``, 24000 a second, ``(n, channels)`` from -1 to 1."""
+def pieces(path, rate=RATE):
+    """Yields ``(first sample, samples)``, *rate* a second, ``(n, channels)`` from -1 to 1."""
     from PySide6.QtCore import QEventLoop, QUrl
     from PySide6.QtMultimedia import QAudioDecoder, QAudioFormat
 
@@ -54,7 +54,7 @@ def pieces(path):
         made = QAudioDecoder()
         if channels is not None:
             wanted = QAudioFormat()
-            wanted.setSampleRate(RATE)
+            wanted.setSampleRate(rate)
             wanted.setChannelCount(channels)
             wanted.setSampleFormat(QAudioFormat.Float)
             made.setAudioFormat(wanted)
@@ -91,7 +91,7 @@ def pieces(path):
         shape = piece.format().channelCount()
         samples = np.frombuffer(bytes(piece.constData()), np.float32).reshape(-1, shape)
         if at is None:
-            at = max(0, round(piece.startTime() * RATE / 1e6))
+            at = max(0, round(piece.startTime() * rate / 1e6))
         if len(samples):
             yield at, samples
             at += len(samples)

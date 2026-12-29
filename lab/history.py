@@ -189,7 +189,7 @@ class History:
     def _uncode(self, track, going):
         for item in list(self.project.annotations.values()):
             if item.track == track.id and item.category in going:
-                self._do(Edit(item, item.changed(category="")))
+                self._do(Edit(item, item.changed(category="", origin=item.origin)))
 
     # -- back and forth ---------------------------------------------------------
 

@@ -20,6 +20,7 @@ from ui.lab import style
 from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
 from ui.lab.side_panel import heading, row_of_buttons
+from utils import fonts
 from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
@@ -52,6 +53,7 @@ class ChartCanvas(QWidget):
         self.session = session
         self.on_key = None
         self.figure = None
+        self.waits = False              # for the list of fonts, before the first chart
         self.is_light = True            # of a chart without a background: its look
         self.at = None                  # the mark that the keys are on
         self._image = None
@@ -68,6 +70,7 @@ class ChartCanvas(QWidget):
 
     def show_figure(self, figure, words):
         self.figure = figure
+        self.waits = False
         self.at = None
         self.setAccessibleDescription(words)
         self._render()
@@ -204,6 +207,11 @@ class ChartCanvas(QWidget):
     def paintEvent(self, _event):
         with QPainter(self) as painter:
             painter.fillRect(self.rect(), style.BACKGROUND)
+            if self.waits:
+                painter.setPen(style.DIM)
+                painter.drawText(self.area(), Qt.AlignCenter | Qt.TextWordWrap, tr(
+                    "Reading the fonts of this computer. Only the first chart waits for this"))
+                return
             if self._image is None:
                 return
             painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -696,8 +704,11 @@ class ChartsPanel(QWidget):
 
     def renew(self):
         """Read the project again and draw."""
-        from lab import figures         # with matplotlib, which takes half a second
         self._timer.stop()
+        if not fonts.are_listed():
+            self._wait_for_fonts()
+            return
+        from lab import figures         # with matplotlib, which takes half a second
         self._old = False
         if self.chart_id and self.chart_id not in self.session.project.charts:
             self.chart_id = ""          # its making was undone; what is seen stays
@@ -713,6 +724,13 @@ class ChartsPanel(QWidget):
         self.canvas.show_figure(figure, words[:2000])
         if self.is_known():
             self.style_fields.show_colors(figure.colors)
+
+    def _wait_for_fonts(self):
+        """Only once on a computer; the window can be used meanwhile."""
+        self.canvas.waits = True
+        self.canvas.update()
+        fonts.read()
+        self._timer.start()             # to look again whether they are there
 
     def draw(self, spec):
         from lab import figures

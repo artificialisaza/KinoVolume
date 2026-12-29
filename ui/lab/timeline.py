@@ -543,9 +543,14 @@ class Timeline(WordTarget, FilmView):
             left = GUTTER + (item.start - start) * scale
             box = QRectF(left, area.top() + 2, max(1.0, (item.end - item.start) * scale - 1),
                          area.height() - 4)
-            painter.fillRect(box, color)
+            found = item.origin == "auto"
+            painter.fillRect(box, QColor(color.red(), color.green(), color.blue(), 90) if found
+                             else color)
+            if found:                           # an outline: nobody has confirmed it yet
+                painter.setPen(QPen(color, 1))
+                painter.drawRect(box.adjusted(0.5, 0.5, -0.5, -0.5))
             if box.width() > 22:
-                painter.setPen(style.text_on(color))
+                painter.setPen(style.TEXT if found else style.text_on(color))
                 text = " ".join(filter(None, (word.name if word else "", item.label)))
                 shown = box.intersected(area).adjusted(5, 0, -3, 0)
                 painter.drawText(shown, Qt.AlignVCenter, painter.fontMetrics().elidedText(

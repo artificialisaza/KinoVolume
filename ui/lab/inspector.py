@@ -3,6 +3,8 @@
 Nothing is calculated here: all numbers come from ``lab/``.
 """
 
+from functools import partial
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
@@ -15,7 +17,7 @@ from lab.units import clock, seconds, timecode
 from lab.wording import lines, number, with_unit
 from ui.lab import actions, style
 from ui.widgets.frame_spin_box import FrameSpinBox
-from utils.language import tr
+from utils.language import counted, tr
 
 _SPEED = (tr("Speed in the picture. It isn't the speed in the real world, unless the camera is "
              "still and the distance is known."))
@@ -63,7 +65,8 @@ class Inspector(QScrollArea):
         """What decides which fields there are."""
         items = self.session.selected()
         return (self.session.source_id, tuple(item.id for item in items),
-                tuple(self.session.project.groups), tuple(self.session.project.categories))
+                tuple(self.session.project.groups), tuple(self.session.project.categories),
+                any(getattr(item, "origin", "") == "auto" for item in items))
 
     def _rebuild(self):
         self._shown = self._signature()
@@ -203,6 +206,16 @@ class Inspector(QScrollArea):
                 when.setText(timecode(value, fps))
         field.valueChanged.connect(lambda value: None if self._loading else put(value))
         self._fresh.append(renew)
+
+    def _go_on(self, found, action):
+        """Do something about sections; after a single one that was found comes the next."""
+        project = self.session.project
+        item = project.find(found[0]) if len(found) == len(self.session.selection) == 1 else None
+        left = coding.to_check(project, item) if item is not None else []
+        action()
+        if left and getattr(project.find(found[0]), "origin", "") != "auto":
+            self.session.select(left[0], go=True)
+            self.session.message.emit(counted(len(left), "1 more to check", "{n} more to check"))
 
     def _button(self, row, text, tip, action):
         button = QPushButton(text)
@@ -377,10 +390,12 @@ class Inspector(QScrollArea):
                          (tr("Length"), tr("{number} frames", number=number(length))),
                          (tr("From"), clock(now.start, fps)), (tr("To"), clock(now.end, fps))]
                 if isinstance(now, Shot):
-                    found += [(tr("Begins with"), now.transition),
-                              (tr("Found"), tr("by you") if now.origin == "manual" else
-                               tr("automatically, {number} % sure",
-                                  number=number(100 * now.confidence, 2)))]
+                    found.append((tr("Begins with"), now.transition))
+                if isinstance(now, Shot) or now.origin == "auto":
+                    found.append((tr("Found"), tr("by you") if now.origin == "manual" else
+                                  tr("automatically, {number} % sure",
+                                     number=number(100 * now.confidence, 2))))
+                if isinstance(now, Shot):
                     if shots.is_partial(self.session.project, now):
                         found.append((tr("Length"), tr("not known: a part wasn't analysed")))
                 return found
@@ -466,13 +481,22 @@ class Inspector(QScrollArea):
                                                         "search leaves it as it is"),
                              lambda: self.session.attempt(shots.confirm, self.session.history,
                                                           first.id))
-        elif all(isinstance(item, Shot) for item in items):
+        found = [item.id for item in items
+                 if isinstance(item, Annotation) and item.origin == "auto"]
+        if found:
+            self._button(row, tr("It's right") if len(items) == 1 else tr("They're right"),
+                         tr("You checked it. Then it counts as yours, and a new search leaves it "
+                            "as it is. The Lab goes on to the next one that was found"),
+                         partial(self._go_on, found, partial(
+                             self.session.attempt, coding.confirm, self.session.history, found)))
+        if len(items) > 1 and all(isinstance(item, Shot) for item in items):
             self._button(row, tr("Join"), tr("Make one shot of these"),
                          lambda: self.session.attempt(shots.merge, self.session.history,
                                                       self.session.selection))
         text, tip = ((tr("Delete cut"), tr("Join this shot to the one before it")) if isinstance(
             first, Shot) and len(items) == 1 else (tr("Delete"), tr("Delete what is chosen")))
-        self._button(row, text, tip, lambda: actions.delete_chosen(self.session))
+        self._button(row, text, tip, partial(self._go_on, found, partial(
+            actions.delete_chosen, self.session)))
 
     # -- the film ---------------------------------------------------------------------
 

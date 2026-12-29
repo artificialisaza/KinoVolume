@@ -17,6 +17,7 @@ from utils import language
 language.use(os.environ.get("KINOVOLUME_LANGUAGE", "en"))
 
 import cv2
+import matplotlib.font_manager  # it keeps its list of fonts at home, which the tests move
 import numpy as np
 import pytest
 import pyvista as pv

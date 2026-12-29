@@ -93,6 +93,11 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `lab/units.py`, `lab/measure.py` | frames to time with exact fractions; the measurements |
 | `lab/tables.py`, `lab/films.py` | tables, matrix and CSV; recognising a film and finding its file |
 | `lab/features.py`, `processing/analysis_job.py` | numbers for every frame, kept on disk; the pass over the film |
+| `lab/subtitles.py`, `ui/lab/subtitle_dialog.py` | reads `.srt` and `.vtt`; the window that moves them until they fit |
+| `processing/speech_finder.py`, `lab/speech_music.py`, `ui/lab/find_dialog.py` | scores of the sound; sections made of them; the window that asks (`FINDERS`) |
+| `processing/models.py` | AI models: where from, checksum, download that can be cancelled |
+| `ui/widgets/film_sound.py` | the film's sound while it plays, for both playbacks; off until asked |
+| `utils/fonts.py` | matplotlib's list of fonts: kept between starts, made on a thread |
 | `lab/shots.py`, `lab/shot_lists.py`, `lab/stats.py` | finding and correcting cuts; importing lists; ASL and the like |
 | `ui/locate_video.py` | asks for a missing film |
 | `utils/language.py`, `resources/language/es.json`, `scripts/check_language.py` | the words of the interface in other languages; what lacks |
@@ -216,6 +221,24 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - VTK draws see-through things in the order of the renderer's list: `SoundWall.arrange` puts the
   surface before or after the planes whenever the camera moves.
 - The clip plane cuts the surface only along "Time" (`Clipping.apply(along_time=…)`).
+- While playing, pictures keep the time and `FilmSound` corrects the sound (over 0.12 s apart, at
+  most every 0.6 s). The first start of a loudspeaker takes about 0.8 s. Never make a real player in
+  a test: it can be heard.
+
+## Found by a program
+
+- What a program finds are ordinary sections with `origin="auto"` and a `confidence`. Any change of
+  start, end, word or label by a person, or `coding.confirm`, makes them "manual". `coding.put_found`
+  replaces only what is still "auto" on that track, and nothing lies over what is checked.
+- They look paler everywhere, and every table and chart that counts them says how many aren't
+  confirmed (`coding.to_check`). A new place that counts sections has to say it too.
+- Another thing to look for is another `Finder` in `ui/lab/find_dialog.py`, with a page
+  `<name>_found` in `methods.py`. Scores are cached, so another sensitivity costs nothing.
+- Say measured numbers and their limits in the page and the guide, never "AI" alone.
+- A model is fetched only after somebody asked, is pinned by its SHA-256, and is thrown away if it
+  isn't that. A new one needs its licence and page in `processing/models.py`.
+- In the packaged app matplotlib used a new folder at every start and read all fonts again, 14 s
+  long, at the first chart. `fonts.keep_the_list` runs in `main.py` before matplotlib is imported.
 
 ## Looks
 

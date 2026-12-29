@@ -17,14 +17,16 @@ from utils import settings
 from utils.language import tr
 
 FORMAT = "kinovolume-lab"
-VERSION = 1
+VERSION = 2
 SUFFIX = ".kvlab"
 BACKUPS = 3
 AUTOSAVE_SECONDS = 60
 
 # From a version to the next: a function that takes and returns the whole document.
 # A change of the format adds one here, raises VERSION and needs a new golden file.
-MIGRATIONS = {}
+MIGRATIONS = {
+    1: lambda document: document,       # sections say who made them; until then, all people
+}
 
 # Names in the file that say more than the common one in the program
 _NAMES = {

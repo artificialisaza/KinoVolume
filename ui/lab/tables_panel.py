@@ -25,7 +25,7 @@ _CHOICE = Qt.UserRole + 1
 # What is shown at first; the rest can be switched on
 _FIRST = {
     "observations": ("film_title", "type", "track", "category", "start_timecode", "duration_s",
-                     "measure", "value", "unit", "uncertainty", "label", "note", "tags"),
+                     "measure", "value", "unit", "uncertainty", "origin", "label", "note", "tags"),
     "shots": ("film_title", "number", "start_timecode", "duration_s", "transition", "origin",
               "confidence", "brightness", "motion", "label", "note", "tags"),
     "themes": ("theme", "code", "film_title", "start_timecode", "duration_s",
@@ -142,6 +142,12 @@ class TableModel(QAbstractTableModel):
     @property
     def columns(self):
         return self._table.columns
+
+    def has_values(self, name):
+        """Whether any row has something in this column that is worth a look."""
+        plain = (None, "", "manual")            # what people made themselves needs no word
+        return name in self._table.columns and any(
+            value not in plain for value in self._table.column(name))
 
     @property
     def total(self):
@@ -373,6 +379,7 @@ class DataTable(QWidget):
         self.shown = None               # names of columns; None: as at first
         self._widths = {}
         self._names = {}
+        self._laid_out = None
         self._old = True                # what is shown isn't the latest
         self._busy = False
         self._timer = QTimer(self, singleShot=True, interval=_DELAY)
@@ -408,10 +415,12 @@ class DataTable(QWidget):
         finally:
             self._busy = False
         self._names = dict(self.model.names)
-        if (table.columns, self._names) != before:
+        first = self._first(), self.model.total > 0
+        if (table.columns, self._names) != before or first != self._laid_out:
             if self._names != before[1]:
                 self._widths = {}
             self._lay_out()
+            self._laid_out = first
         self._tell_count()
         self._mark(scroll=False)
         self.view.verticalScrollBar().setValue(place)
@@ -427,8 +436,11 @@ class DataTable(QWidget):
 
     def _first(self):
         first = _FIRST[self.name]
-        return ([name for name in self.model.columns if name not in _NOT_FIRST]
-                if first is None else first)
+        if first is None:
+            return [name for name in self.model.columns if name not in _NOT_FIRST]
+        # Columns with nothing in them are in the way, unless something can be written there
+        return [name for name in first if name in _EDITED or not self.model.total
+                or self.model.has_values(name)]
 
     def _lay_out(self):
         header, metrics = self.view.horizontalHeader(), self.view.fontMetrics()
@@ -439,9 +451,12 @@ class DataTable(QWidget):
                 texts = [self.model.title(name) + "    ", *(
                     self.model.data(self.model.index(row, index)) or ""
                     for row in range(min(_LOOKED_AT, self.model.rowCount())))]
-                self._widths[name] = min(_WIDEST, 18 + max(
-                    metrics.horizontalAdvance(text) for text in texts))
-            header.resizeSection(index, self._widths.get(name, 80))
+                wide = min(_WIDEST, 18 + max(metrics.horizontalAdvance(text) for text in texts))
+                if self.model.total:            # else it would be only that of the title
+                    self._widths[name] = wide
+            else:
+                wide = self._widths.get(name, 80)
+            header.resizeSection(index, wide)
         name, order = self.model._sorted
         header.blockSignals(True)
         header.setSortIndicator(self.model.columns.index(name)
@@ -461,8 +476,9 @@ class DataTable(QWidget):
         return menu
 
     def show_column(self, name, on):
-        shown = [entry for entry in self.model.columns
-                 if entry in (self.shown if self.shown is not None else self._first())]
+        # Also those that are only hidden because nothing is in them yet
+        before = self.shown or _FIRST[self.name] or self._first()
+        shown = [entry for entry in self.model.columns if entry in before]
         if on != (name in shown):
             shown = [*shown, name] if on else [entry for entry in shown if entry != name]
         if shown:

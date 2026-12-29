@@ -7,7 +7,7 @@ from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtWidgets import QApplication
 
-from utils import crash_log, language
+from utils import crash_log, fonts, language
 from utils.settings import load_setting
 
 # A whole film in one picture can have more pixels than Pillow takes for an attack, and the only
@@ -50,6 +50,7 @@ def _translate_qt(app):
 def main():
     # First, so that a failure while the interface loads is recorded too.
     crash_log.install()
+    fonts.keep_the_list()
     _choose_language()
     from ui.main_window import MainWindow
 

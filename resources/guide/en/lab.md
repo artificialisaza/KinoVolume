@@ -124,9 +124,35 @@ An extra: nothing is heard until you ask for it. Choose “Loudness and pitch”
   in “Charts”, in “Tables”, on “Sections”, and to sort “Pictures”.
 - “Tones over time”, in “Charts”, makes a figure for a page.
 
+To hear the film while it plays, turn on the small loudspeaker below the picture. It stays on
+until you turn it off.
+
 Loudness says how loud the file is, not how loud the cinema was, so compare it inside one film.
 “Pitch” follows one voice; with several at once it jumps. “What it means” in “Charts” has the
 rest.
+
+## Subtitles, speech and music
+
+These are extras too. Each fills a track, and you can use its sections like your own: on
+“Sections”, “Pictures” and “Films”, in “Charts” and in “Tables”.
+
+**Subtitles.** Drop an `.srt` or `.vtt` file on the Lab, or choose “Import tables, shot lists or
+subtitles…” in the menu “Project”. Click a line to see its frame. If the words come too early or
+too late, go to the frame where the first one is said and press “First one here”. Afterwards the
+words are in the picture, and the filter of the table “Observations” finds every place where a
+word is said.
+
+**Speech and music.** “Speech and music…”, beside “Analyse”, lets a program listen and mark where
+somebody speaks and where there is music. The first time, a file of 16 MB is fetched from the
+internet. After that everything happens on your computer; your film never leaves it.
+
+The program makes mistakes, so what it found looks paler until you checked it:
+
+1. Turn on the small loudspeaker below the picture, click a pale section and press Space.
+2. Press “It's right”, change it, or press “Delete”. The next one comes by itself.
+
+Tables and charts say how many sections nobody has checked. It often misses singing, and speech
+under music. Looking again keeps everything that you checked or changed.
 
 ## Sections: shots and words as small volumes
 
@@ -247,7 +273,8 @@ In the menu “Project”:
 - “Export a research package…” for one folder with everything another person needs to check
   your work: project, tables, charts, codebook. No films are in it. Your notes are: read them
   once more.
-- “Import tables or shot lists…” brings back tables that you changed in a spreadsheet.
+- “Import tables, shot lists or subtitles…” brings back tables that you changed in a
+  spreadsheet, and takes shot lists of other programs and subtitles.
 
 ## If something doesn't work
 

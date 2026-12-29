@@ -131,9 +131,36 @@ Un extra: no se escucha nada hasta que lo pidas. Elige “Sonoridad y altura” 
   medición: en “Gráficos”, en “Tablas”, en “Secciones” y para ordenar “Imágenes”.
 - “Tonos en el tiempo”, en “Gráficos”, hace una figura para una página.
 
+Para oír la película mientras avanza, activa el altavoz pequeño debajo de la imagen. Queda activo
+hasta que lo apagues.
+
 La sonoridad dice qué tan fuerte suena el archivo, no qué tan fuerte sonaba el cine; compárala
 dentro de una misma película. “Altura” sigue una sola voz; con varias a la vez salta de una a otra.
 “Qué significa”, en “Gráficos”, explica el resto.
+
+## Subtítulos, habla y música
+
+También son extras. Cada uno llena una pista, y sus secciones se usan como las tuyas: en
+“Secciones”, “Imágenes” y “Películas”, en “Gráficos” y en “Tablas”.
+
+**Subtítulos.** Suelta un archivo `.srt` o `.vtt` sobre el Laboratorio, o elige “Importar tablas,
+listas de planos o subtítulos…” en el menú “Proyecto”. Haz clic en una línea para ver su
+fotograma. Si las palabras llegan demasiado pronto o demasiado tarde, ve al fotograma donde se dice
+la primera y pulsa “El primero aquí”. Después las palabras aparecen en la imagen, y el filtro de la
+tabla “Observaciones” encuentra cada lugar donde se dice una palabra.
+
+**Habla y música.** “Habla y música…”, junto a “Analizar”, deja que un programa escuche y marque
+dónde habla alguien y dónde hay música. La primera vez se descarga de internet un archivo de 16 MB.
+Después todo ocurre en tu computador; tu película nunca sale de él.
+
+El programa se equivoca, así que lo que encontró se ve más pálido hasta que lo compruebes:
+
+1. Activa el altavoz pequeño debajo de la imagen, haz clic en una sección pálida y pulsa la barra
+   espaciadora.
+2. Pulsa “Está bien”, cámbiala, o pulsa “Eliminar”. La siguiente llega sola.
+
+Las tablas y los gráficos dicen cuántas secciones no ha comprobado nadie. A menudo se le escapan el
+canto y el habla bajo la música. Buscar de nuevo conserva todo lo que comprobaste o cambiaste.
 
 ## Secciones: planos y palabras como volúmenes pequeños
 
@@ -256,8 +283,8 @@ En el menú “Proyecto”:
 - “Exportar un paquete de investigación…” para una carpeta con todo lo que otra persona necesita
   para comprobar tu trabajo: proyecto, tablas, gráficos, libro de códigos. No contiene películas.
   Tus notas sí: léelas una vez más.
-- “Importar tablas o listas de planos…” trae de vuelta tablas que cambiaste en una hoja de
-  cálculo.
+- “Importar tablas, listas de planos o subtítulos…” trae de vuelta tablas que cambiaste en una
+  hoja de cálculo, y recibe listas de planos de otros programas y subtítulos.
 
 ## Si algo no funciona
 

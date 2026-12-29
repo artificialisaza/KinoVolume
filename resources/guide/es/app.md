@@ -35,7 +35,8 @@ películas y compararlas, está la [guía del Laboratorio](lab.md).
 
 Todo empieza con una buena parte. Reproduce con la barra espaciadora, avanza fotograma a fotograma
 con las flechas, y pon el comienzo con `I` y el final con `O`. Los botones con una línea y una
-flecha van al corte anterior o al siguiente. Un doble clic entre dos cortes toma el plano entero.
+flecha van al corte anterior o al siguiente. El altavoz pequeño deja oír la película mientras
+avanza. Un doble clic entre dos cortes toma el plano entero.
 
 “Paso” toma solo un fotograma de cada dos, tres o diez. Así las partes largas quedan más pequeñas y
 más rápidas.

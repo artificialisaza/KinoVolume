@@ -5,6 +5,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from lab.units import clock, timecode
 from models.frame_service import FORWARD, REVERSE, FrameService
 from ui.lab import style
+from ui.widgets.film_sound import FilmSound
 from ui.widgets.transport_bar import SPEEDS, TransportBar
 from utils.language import tr
 
@@ -21,6 +22,8 @@ class LabPlayer(QObject):
         self.session, self.slices = session, slices
         self.service = FrameService(self)
         self.bar = TransportBar()
+        self.sound = FilmSound(self.bar, "lab", self)
+        self.sound.silent.connect(session.message)
         self.bar.readout.setFont(style.digits(12))
         self._direction = 0
         self._arriving = False
@@ -49,6 +52,7 @@ class LabPlayer(QObject):
         self._path = self.session.file_of(self.session.source_id)
         self.session.shown = None
         self.service.set_video(self._path)
+        self.sound.set_film(self._path, self.session.source.fps if self._path else 0)
         self._on_cursor()
         self.read_slices()
         self.picture_changed.emit()
@@ -69,6 +73,7 @@ class LabPlayer(QObject):
     def _arrived(self, frame, picture):
         self.session.shown = (self.session.source_id, frame, picture)
         if self._direction:
+            self.sound.follow(frame)
             self._arriving = True
             try:
                 self.session.go_to(frame)
@@ -132,6 +137,7 @@ class LabPlayer(QObject):
             position = first
         self._set_direction(direction)
         self.service.play(position, low, high, direction, self.bar.speed(), self.bar.loop())
+        self.sound.play(position, self.bar.speed(), direction == FORWARD)
 
     def toggle(self):
         if self._direction:
@@ -184,10 +190,13 @@ class LabPlayer(QObject):
 
     def _set_direction(self, direction):
         self._direction = direction
+        if not direction:
+            self.sound.pause()
         self.bar.set_playing(direction)
 
     def close(self):
         """End the threads.  Returns whether they ended in time."""
         self._wait.stop()
+        self.sound.close()
         ended = self.service.close()
         return self.slices.close() and ended

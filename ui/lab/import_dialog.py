@@ -14,7 +14,8 @@ from lab.wording import with_unit
 from ui.lab import style
 from utils.language import counted, tr
 
-FILES = tr("Tables and shot lists (*.csv *.tsv *.txt *.json *.edl);;All files (*)")
+FILES = tr("Tables, shot lists and subtitles (*.csv *.tsv *.txt *.json *.edl *.srt *.vtt);;"
+           "All files (*)")
 _ID = Qt.UserRole
 _WORDS = {"Shot": ("1 shot", "{n} shots"), "Annotation": ("1 section", "{n} sections"),
           "Measurement": ("1 measurement", "{n} measurements"), "Track": ("1 track", "{n} tracks"),

@@ -12,6 +12,8 @@ from utils.language import tr
 PALETTE = ("#e69f00", "#56b4e9", "#1fbf92", "#f0e442", "#4f8fd0", "#e8743b", "#cc79a7",
            "#b0b0b0", "#8c7ae6", "#a8d65c", "#6fd3d0", "#b98252", "#f4b8d4", "#7c9c4a")
 
+SUBTITLES = "subtitles"         # tag of tracks whose texts are what is said, not names
+
 
 def next_color(project):
     """A colour of the palette that is used least, also across tracks and themes."""
@@ -90,7 +92,8 @@ def code_spans(history, track_id, spans, category="", label="", text=None):
                          if (item.start, item.end) == (start, end)), None)
             if same is not None:
                 values = {"category": category} if category else {"label": label}
-                result.append(history.change(same.id, **values))
+                # Also one that a program found with this word: now a person says so
+                result.append(history.change(same.id, origin="manual", confidence=1.0, **values))
                 continue
             make_room(history, track_id, source, start, end)
             item = Annotation(source=source, track=track_id, category=category, start=start,
@@ -105,22 +108,96 @@ def _in_track(project, track_id, source_id):
             if item.track == track_id]
 
 
+def said_at(project, source_id, frame, hidden=()):
+    """The subtitles at a frame, one for each track of them that isn't hidden."""
+    said = {track.id for track in project.tracks.values() if SUBTITLES in track.tags
+            and track.id not in hidden}
+    return [item.label for item in project.in_source("annotations", source_id)
+            if item.track in said and item.start <= frame < item.end] if said else []
+
+
 def make_room(history, track_id, source_id, start, end, but=None):
-    """Shorten, divide or remove the sections of a track between two frames."""
+    """Shorten, divide or remove the sections of a track between two frames.
+
+    What is left of one that a program found is still only found: nobody looked at it.
+    """
     for item in _in_track(history.project, track_id, source_id):
         if item.id == but or item.end <= start or item.start >= end:
             continue
         if item.start < start and item.end > end:
-            history.change(item.id, end=start)
+            history.change(item.id, end=start, origin=item.origin)
             history.add(Annotation(source=source_id, track=track_id, category=item.category,
                                    start=end, end=item.end, label=item.label, note=item.note,
-                                   tags=item.tags))
+                                   tags=item.tags, origin=item.origin,
+                                   confidence=item.confidence))
         elif item.start < start:
-            history.change(item.id, end=start)
+            history.change(item.id, end=start, origin=item.origin)
         elif item.end > end:
-            history.change(item.id, start=end)
+            history.change(item.id, start=end, origin=item.origin)
         else:
             history.delete(item.id)
+
+
+def put_found(history, track_id, source_id, found):
+    """Sections that a program found: ``(start, end, word id, how sure)``, in order.
+
+    They replace those that were found before, unless somebody confirmed them, wrote about
+    them or put them in a group.  Beside those they only fill what is free.  Returns how many
+    there are now that nobody has looked at.
+    """
+    project = history.project
+    grouped = {member.ref for group in project.groups.values() for member in group.members}
+    old, taken = {}, []
+    for item in _in_track(project, track_id, source_id):
+        if item.origin == "auto" and not (item.note or item.tags or item.id in grouped):
+            old[item.start, item.end, item.category] = item
+        else:
+            taken.append((item.start, item.end))
+    new, stay = [], []
+    for start, end, word, sure in found:
+        for first, last in _free(start, end, sorted(taken)):
+            same, sure = old.pop((first, last, word), None), round(float(sure), 3)
+            if same is None:
+                new.append(Annotation(source=source_id, track=track_id, category=word, start=first,
+                                      end=last, origin="auto", confidence=sure))
+            else:
+                stay.append((same.id, sure))
+    with history.group(tr("Sections found automatically")):
+        history.delete(*(item.id for item in old.values()))
+        for item_id, sure in stay:
+            history.change(item_id, confidence=sure)
+        history.add(*new)
+    return len(new) + len(stay)
+
+
+def _free(start, end, taken):
+    """What is left of a stretch without those that are taken."""
+    for first, last in taken:
+        if last <= start or first >= end:
+            continue
+        if first > start:
+            yield start, first
+        start = last
+    if start < end:
+        yield start, end
+
+
+def confirm(history, item_ids):
+    """Say of sections that a program found that they are right."""
+    with history.group(tr("Confirm")):
+        for item_id in item_ids:
+            history.change(item_id, origin="manual", confidence=1.0)
+
+
+def to_check(project, item):
+    """The sections of its track in its film that a program found and nobody confirmed.
+
+    Those after *item* come first, so that the first one is the next to look at.
+    """
+    found = sorted((other for other in _in_track(project, item.track, item.source)
+                    if other.origin == "auto" and other.id != item.id),
+                   key=lambda other: (other.start < item.start, other.start))
+    return [other.id for other in found]
 
 
 def room_for(project, item, start, end):

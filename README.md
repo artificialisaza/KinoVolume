@@ -734,7 +734,9 @@ The Lab is a third tab beside Mask Selection and the previews. It is for studyin
 
 **Analyse.** "Analyse" measures brightness, colour and, if you like, movement, and finds the cuts. Always check them: judged by eye, about 97 of 100 found cuts were right and about 95 of 100 real ones were found on a five-minute stretch of *Night of the Living Dead*, and about 93 and 95 of 100 on *Design for Dreaming*, both films the method was adjusted on. In old films that were converted to 24 or 25 pictures per second, repeated pictures no longer make so many false cuts; to benefit in a project you already have, choose "Find cuts again". Very fast montage is much harder: in one of the quickest passages of *Man with a Movie Camera* only 20 of 34 cuts were found. Dissolves, wipes, fades to white and shots under four frames have to be added by hand. Cuts you correct or confirm survive a new analysis.
 
-**Listen**, if you want to. "Loudness and pitch", in the list beside "Analyse", adds a picture of the tones, the loudness (ITU-R BS.1770) and the pitch of the clearest tone to the timeline. Their averages can be used in charts, tables and on volumes like any other measure. Loudness is that of the file, so compare it inside one film; pitch follows one voice.
+**Listen**, if you want to. "Loudness and pitch", in the list beside "Analyse", adds a picture of the tones, the loudness (ITU-R BS.1770) and the pitch of the clearest tone to the timeline. Their averages can be used in charts, tables and on volumes like any other measure. Loudness is that of the file, so compare it inside one film; pitch follows one voice. The small loudspeaker below the picture, here and in Mask Selection, lets you hear the film while it plays.
+
+**Let a program look first**, also only if you want to. "Speech and music…", in the same list, marks where somebody speaks and where there is music (with [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet), a 16 MB file that is fetched once; the film never leaves your computer). What it found looks paler until you say "It's right" or change it, and tables and charts count what nobody has checked. It's a start, not a measurement: compared with captions that a computer made, it found about 4 of 10 seconds with speech in *Design for Dreaming*, a musical, and 6 of 10 in *Night of the Living Dead*. Subtitles (`.srt`, `.vtt`) come in as a track: move them until they fit, read them in the picture, and find every place where a word is said.
 
 **Label and measure.** Make tracks with your own words and give each a colour and a key. A word goes on a shot, on several shots or on any stretch between two marks: click it, press its key, or drag it onto the timeline, a volume or a film. Pull its ends to make it longer or shorter. Measure points, lines, angles, regions, time spans and the speed of a movement. A group collects similar sections of several films, highlights them everywhere and shows them side by side at the same time scale.
 
@@ -748,9 +750,9 @@ The Lab is a third tab beside Mask Selection and the previews. It is for studyin
 | Export tables… | CSV, TSV or JSON. A blank cell means "not known", never 0 |
 | Export the 3D view… | A picture up to 4 times as large as on screen, with scale bar, names and legend, or a video in which the frame travels or the camera moves |
 | Export a research package… | One folder with the project, all tables, charts, codebook and program versions, without films and without paths of your computer |
-| Import tables or shot lists… | Lab tables that you changed in a spreadsheet, shot lists of other programs, and EDL files. You see what will change first |
+| Import tables, shot lists or subtitles… | Lab tables that you changed in a spreadsheet, shot lists of other programs, EDL files, and subtitles. You see what will change first |
 
-A project is one `.kvlab` file. It stores where films are only in the settings of your computer; if a film was moved, "Find…" links it again. Your notes are part of a package, so read them once more before you publish.
+A project is one `.kvlab` file. Older versions of KinoVolume can't open one that was saved with this version; this version opens all older ones. It stores where films are only in the settings of your computer; if a film was moved, "Find…" links it again. Your notes are part of a package, so read them once more before you publish.
 
 ## Output folder structure
 

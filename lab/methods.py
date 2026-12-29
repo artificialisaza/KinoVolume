@@ -26,6 +26,8 @@ _LOUDNESS = ("ITU-R (2023). Recommendation BS.1770-5: Algorithms to measure audi
              "loudness and true-peak audio level. https://www.itu.int/rec/R-REC-BS.1770-5-202311-I")
 _MCLEOD = ("McLeod, P. and Wyvill, G. (2005). A smarter way to find pitch. Proc. International "
            "Computer Music Conference, 138–141. https://hdl.handle.net/2027/spo.bbp2372.2005.107")
+_YAMNET = ("Plakal, M. and Ellis, D. (2020). YAMNet [neural network, Apache 2.0]. "
+           "https://github.com/tensorflow/models/tree/master/research/audioset/yamnet")
 _SMALL = (tr("Pictures are first made 320 pixels wide, so that films of different sizes can be "
              "compared. "))
 _EDIT = tr("Transfers, restorations and tinting change it: compare films from similar sources.")
@@ -256,6 +258,26 @@ SECTIONS = {
             tr("Old optical sound tracks have little above 6000 Hz, so films of different age "
                "can't be compared by it. Hiss raises it in quiet places. It has nothing to do with "
                "the brightness of the picture.")),
+    },
+    "Found automatically": {
+        "sound_found": Page(
+            tr("Speech and music"),
+            tr("Where somebody speaks and where there is music, as a program hears it. Both can "
+               "be there at once. These sections are marked as found automatically until you say "
+               "that they are right or change them."),
+            tr("YAMNet, a neural network that Google trained with sounds from YouTube, listens to "
+               "0.96 seconds at a time, every 0.48 seconds, and scores 521 kinds of sound from 0 "
+               "to 1. Speech is the highest score among speaking, whispering and shouting; music "
+               "that among all music and instruments. A section begins where the score reaches "
+               "0.3 (0.5 for “Only what is clear”, 0.15 for “Also what is doubtful”) and lasts "
+               "until it is below half of that. Pauses under 1.5 seconds are passed over, sections "
+               "under 1 second left out. How sure it is: the average score."),
+            tr("It is a help to begin with, not a measurement. In two films of 1956 and 1968 it "
+               "found 4 and 6 of every 10 seconds with a caption; 8 and 4 of every 10 seconds that "
+               "it marked had one (captions that a computer made, with mistakes of their own). It "
+               "misses singing and speech under music, and takes some effects and noise for "
+               "either. Its scores aren't chances. Check the sections before you count them."),
+            _YAMNET),
     },
     "Pictures of a section": {
         "stills": Page(

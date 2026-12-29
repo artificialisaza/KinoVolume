@@ -243,6 +243,7 @@ class _Chart:
         self.keys = None                        # a legend below: handles, columns, style
         self.title = ""                         # better than that of the kind
         self.notes = []                         # under the chart
+        self.unseen = set()                     # sections in it that nobody has confirmed
         self.films = {film["source_id"]: film for film in self.records("films")}
 
     def records(self, name):
@@ -513,6 +514,10 @@ class _Chart:
         self.notes.insert(0, f"n = {_count(total, what)}")
         self.where(sources)
 
+    def was_found(self, rows):
+        """Remember which of these sections only a program has seen, to say so below."""
+        self.unseen.update(row["item_id"] for row in rows if row.get("origin") == "auto")
+
     def where(self, sources):
         titles = [str(self.films[source]["film_title"]) for source in sources]
         text = titles[0] if len(titles) == 1 else tr("{titles} films", titles=len(titles))
@@ -573,6 +578,10 @@ class _Chart:
             self.figure.suptitle(textwrap.fill(title, self.columns(size)), x=0.01, ha="left",
                                  fontsize=size, fontweight="bold", color=self.ink)
         size = self.letters * 0.85
+        if self.unseen and not self.explained:
+            self.notes.append(counted(
+                len(self.unseen), "1 section was found automatically and isn't confirmed",
+                "{n} sections were found automatically and aren't confirmed"))
         lines = [". ".join(self.notes) + "."] if self.notes and self.spec.get("below", True) else []
         if not self.explained:
             lines += filter(None, str(self.spec.get("note") or "").splitlines())
@@ -1205,6 +1214,7 @@ def _categories(chart):
                        + tr(". Time in several sections of one word counts once; % of the time "
                             "that is drawn"))
     chart.count(rows, "section")
+    chart.was_found(row for here in rows.values() for row in here)
 
 
 def _spans(rows):
@@ -1230,6 +1240,8 @@ def _together(chart):
         if row["category_id"] and row["source_id"] in sources:
             spans.setdefault(row["category_id"], {}).setdefault(row["source_id"], []).append(
                 (row["start_frame"], row["end_frame"]))
+            if common([(row["start_frame"], row["end_frame"])], _range(chart, row["source_id"])):
+                chart.was_found([row])
     words = [word for word in words if word[0] in spans]
     if len(words) < 2:
         raise _NoChart(tr("This chart needs sections with at least two different words, best in "
@@ -1388,6 +1400,7 @@ def _topics(chart, sources):
               if topic.rows and topic.id not in chart.spec["without"]]
     if not result:
         raise _NoChart(tr("Nothing of this is in the films or the section that you chose"))
+    chart.was_found(row for topic in result for rows in topic.rows.values() for row in rows)
     return result, {source: covered(spans) for source, spans in around.items()}
 
 

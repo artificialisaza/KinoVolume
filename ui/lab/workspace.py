@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter,
     QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from lab import LabError, package, store
+from lab import LabError, package, store, subtitles
 from lab.results import volume_values
 from lab.shots import Detection
 from lab.sound import MEASURES
@@ -20,6 +20,7 @@ from ui.lab.choices import open_section
 from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES, ExportDialog
 from ui.lab.figure_dialog import FigureDialog
 from ui.lab.film_page import FilmPage
+from ui.lab.find_dialog import FindDialog
 from ui.lab.groups_panel import GroupsPanel
 from ui.lab.import_dialog import FILES, ImportDialog
 from ui.lab.inspector import Inspector
@@ -31,6 +32,7 @@ from ui.lab.sections_view import SectionsView
 from ui.lab.session import LabSession
 from ui.lab.side_panel import FilmList, TrackList
 from ui.lab.strips import StripsView
+from ui.lab.subtitle_dialog import SubtitleDialog
 from ui.lab.tables_panel import TablesPanel
 from ui.lab.timeline import TONES
 from ui.locate_video import ask_for_video
@@ -45,7 +47,7 @@ from utils.settings import load_setting, save_setting
 logger = logging.getLogger(__name__)
 
 PROJECTS = tr("Lab projects (*{suffix})", suffix=store.SUFFIX)
-_LISTS = (".csv", ".tsv", ".json", ".edl")
+_LISTS = (".csv", ".tsv", ".json", ".edl", *subtitles.ENDINGS)
 NARROW = 1200                   # below this one view shows, and the right panel is a drawer
 _DRAWER = 390
 _MESSAGE_MS = 7000
@@ -239,6 +241,7 @@ class LabWorkspace(QWidget):
         self._analyse_menu.addAction(tr("Only the stretch that is shown"),
                                      lambda: self.analyse(stretch=self.session.window))
         self._analyse_menu.addAction(tr("Loudness and pitch"), self.listen)
+        self._analyse_menu.addAction(tr("Speech and music…"), self.ask_find)
         self._analyse_menu.addSeparator()
         for title, sensitivity in _SENSITIVITY:
             self._analyse_menu.addAction(
@@ -363,7 +366,7 @@ class LabWorkspace(QWidget):
         for name in ("save", "save_as"):
             menu.addAction(self._actions[name])
         menu.addSeparator()
-        menu.addAction(tr("Import tables or shot lists…"), self.ask_import)
+        menu.addAction(tr("Import tables, shot lists or subtitles…"), self.ask_import)
         menu.addAction(tr("Export charts…"), lambda: self.export(CHARTS))
         menu.addAction(tr("Export tables…"), lambda: self.export(TABLES))
         menu.addAction(tr("Export the 3D view as a picture or video…"), self.save_view)
@@ -457,15 +460,20 @@ class LabWorkspace(QWidget):
         self.notice.offer(text, (BUTTON_TEXT, lambda: reveal(paths[0])), close=tr("Close"))
 
     def ask_import(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, tr("Import tables or shot lists"),
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Import tables, shot lists or subtitles"),
                                                 self._folder(), FILES)
         if paths:
             self.import_files(paths)
 
     def import_files(self, paths):
         """Show what the files would bring; the dialog does it."""
+        said = [path for path in paths if path.lower().endswith(subtitles.ENDINGS)]
         try:
-            dialog = ImportDialog(self.session, paths, self)
+            if said and len(paths) > 1:
+                raise LabError(tr("Import subtitles one file at a time, so that each finds its "
+                                  "film"))
+            dialog = (SubtitleDialog if said else ImportDialog)(
+                self.session, paths[0] if said else paths, self)
         except LabError as error:
             QMessageBox.warning(self, tr("Can't be imported"), f"{error}.".replace("..", "."))
             return
@@ -684,6 +692,16 @@ class LabWorkspace(QWidget):
             self.tell(tr("Something is being calculated already. It can be cancelled below"))
         else:
             session.listen(source_id, self.page.timeline.show_sound)
+
+    def ask_find(self):
+        """Ask what a program should look for in the film or in all of them."""
+        session = self.session
+        if not session.source_id:
+            self.tell(tr("Add a film first"))
+        elif not session.file_of(session.source_id):
+            self.tell(tr("{title} isn't on this computer", title=session.source.title))
+        else:
+            self._open_dialog(FindDialog(session, self.explain, self))
 
     def find_shots(self, settings=None):
         if not self.session.source_id:

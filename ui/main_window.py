@@ -107,7 +107,8 @@ from ui.widgets.export_status import ExportStatus
 from utils import language, recent, unsaved
 from utils.captures import capture_name, captures_dir, default_output
 from utils.crash_log import log_dir
-from processing.export_job import ExportQueue
+from processing import object_detector
+from processing.export_job import ExportJob, ExportQueue
 from processing.generation import complete, prepare
 from utils.language import tr
 from utils.settings import load_setting, save_setting
@@ -135,6 +136,7 @@ class MainWindow(QMainWindow):
         self.shelf = ResultShelf(self)
         self._to_discard = []  # chosen in the question on closing
         self.exports = ExportQueue(self)
+        self._model_job = None          # while a model is fetched
         self._closing_after_exports = False
         self._looked = False  # for what the last session left
 
@@ -559,7 +561,7 @@ class MainWindow(QMainWindow):
 
     def _on_video_loaded(self, video_source):
         self.state.set_video_source(video_source)
-        self.playback.open(video_source.file_path, video_source.frame_count)
+        self.playback.open(video_source.file_path, video_source.frame_count, video_source.fps)
         self.frame_scrubber.configure(video_source.frame_count, video_source.fps)
         # Switch to Mask Preview
         self._btn_mask.setChecked(True)
@@ -896,6 +898,9 @@ class MainWindow(QMainWindow):
                 self._closing_after_exports = answer == "finish"
                 event.ignore()
                 return
+        if self._model_job is not None:
+            self._model_job.cancel()
+            self._model_job.wait()
         self.playback.close()
         self.queue_desk.shut()
         if self._lab is not None:
@@ -1511,63 +1516,45 @@ class MainWindow(QMainWindow):
         self._on_preview_mask()
 
     def _on_download_model(self, model_name):
-        """Download an AI model in a background thread."""
+        """Fetch an AI model in the background."""
         from PySide6.QtWidgets import QMessageBox, QProgressDialog
-        from PySide6.QtCore import QThread, Signal as QtSignal
-
-        progress = QProgressDialog(
+        if self._model_job is not None:
+            return
+        window = QProgressDialog(
             tr("Downloading {model_name} model…", model_name=model_name), tr("Cancel"),
-            0, 100, self
-        )
-        progress.setWindowTitle(tr("Model Download"))
-        progress.setMinimumDuration(0)
-        progress.setValue(0)
+            0, 100, self)
+        window.setWindowTitle(tr("Model Download"))
+        window.setWindowModality(Qt.WindowModal)
+        window.setMinimumDuration(0)
+        window.setAutoClose(False)
+        window.setAutoReset(False)
+        window.setValue(0)
 
-        class DownloadWorker(QThread):
-            progress_update = QtSignal(int, int)
-            finished = QtSignal(str)   # path or empty on error
-            error = QtSignal(str)
+        def close():
+            self._model_job = None
+            window.canceled.disconnect()
+            window.close()
+            window.deleteLater()
 
-            def __init__(self, name):
-                super().__init__()
-                self._model_name = name
-
-            def run(self):
-                try:
-                    from processing.object_detector import download_model
-                    path = download_model(
-                        self._model_name,
-                        progress_callback=lambda dl, total: self.progress_update.emit(dl, total),
-                    )
-                    self.finished.emit(str(path))
-                except Exception as e:
-                    self.error.emit(str(e))
-
-        worker = DownloadWorker(model_name)
-
-        def on_progress(downloaded, total):
-            if total > 0:
-                progress.setValue(int(downloaded * 100 / total))
-            else:
-                progress.setValue(0)
-
-        def on_finished(path):
-            progress.close()
+        def done(path):
+            close()
             self.cuboid_controls.set_ai_download_complete()
             QMessageBox.information(self, tr("Download Complete"),
                                     tr("Model saved to:\n{path}", path=path))
-            worker.deleteLater()
 
-        def on_error(msg):
-            progress.close()
-            QMessageBox.critical(self, tr("Download Failed"), msg)
-            worker.deleteLater()
+        def failed(reason):
+            close()
+            QMessageBox.critical(self, tr("Download Failed"), reason)
 
-        worker.progress_update.connect(on_progress)
-        worker.finished.connect(on_finished)
-        worker.error.connect(on_error)
-        progress.canceled.connect(worker.terminate)
-        worker.start()
+        job = ExportJob("model", partial(object_detector.download_model, model_name), self)
+        job.progress.connect(window.setValue)
+        job.saved.connect(done)
+        job.failed.connect(failed)
+        job.cancelled.connect(close)
+        job.finished.connect(job.deleteLater)
+        window.canceled.connect(job.cancel)
+        self._model_job = job
+        job.start()
 
     # --- Orthogonal helpers ---
 

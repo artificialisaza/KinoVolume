@@ -216,17 +216,38 @@ class Track(Item):
 
 @dataclass(frozen=True, kw_only=True)
 class Annotation(Item):
-    """A labelled section of a film."""
+    """A labelled section of a film.
+
+    *origin* is "auto" for one that a program found and nobody has confirmed.  *confidence*
+    says how sure it was, 0 to 1; what a person made has 1.
+    """
 
     source: str
     track: str
     category: str = ""
     start: int
     end: int
+    origin: str = "manual"
+    confidence: float = 1.0
 
     def check(self):
-        _check_span(f"“{self.label}”" if self.label else tr("The section"),
-                    self.start, self.end)
+        what = f"“{self.label}”" if self.label else tr("The section")
+        _check_span(what, self.start, self.end)
+        _need(self.origin in ORIGINS, tr("{what}: “{origin}” isn't a way to find it", what=what,
+                                         origin=self.origin))
+        _need(_is_number(self.confidence) and 0 <= self.confidence <= 1,
+              tr("{what}: the confidence is between 0 and 1", what=what))
+
+    def changed(self, **values):
+        """The same section with other values.
+
+        Whoever says where it is or what it is has looked at it: then it is theirs.
+        """
+        if self.origin == "auto" and "origin" not in values and any(
+                getattr(self, name) != values[name]
+                for name in ("category", "label", "start", "end") if name in values):
+            values = {**values, "origin": "manual", "confidence": 1.0}
+        return super().changed(**values)
 
 
 @dataclass(frozen=True, kw_only=True)

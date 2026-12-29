@@ -358,6 +358,7 @@ def test_generate_while_a_job_runs_comes_next_and_opens(window):
     mine = desk.queue.waiting()[0]
     assert mine.show and mine.mode == "Cuboid"
     _done(window)
+    wait(lambda: window.shelf.current is not None, 10)       # it is opened after the last job
     assert window.shelf.current.folder == mine.folder and window.current_view() == "3d"
     assert window.generate_panel.generate_btn.text() == "Generate"
 

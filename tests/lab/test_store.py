@@ -10,7 +10,7 @@ from lab import LabError, store
 from lab.model import LabProject
 from tests.lab.projects import two_films
 
-GOLDEN = Path(__file__).with_name("golden_v1.kvlab")
+GOLDEN = {version: Path(__file__).with_name(f"golden_v{version}.kvlab") for version in (1, 2)}
 
 
 @pytest.fixture
@@ -33,7 +33,7 @@ def test_the_file_is_plain(path, tmp_path):
     store.save(project, path)
     text = Path(path).read_text(encoding="utf-8")
     document = json.loads(text)
-    assert (document["format"], document["version"]) == ("kinovolume-lab", 1)
+    assert (document["format"], document["version"]) == ("kinovolume-lab", 2)
     assert "Größe" in text                       # readable, not \u00f6
     assert document["sources"][1]["fps"] == [24000, 1001]
     assert document["sources"][0]["title"] == "Film Ä"
@@ -44,8 +44,9 @@ def test_the_file_is_plain(path, tmp_path):
         tmp_path / "results" / "v")
 
 
-def test_the_golden_file_always_opens():
-    project = store.load(GOLDEN)
+@pytest.mark.parametrize("version", GOLDEN)
+def test_the_golden_files_always_open(version):
+    project = store.load(GOLDEN[version])
     assert project.title == "Rivers" and project.researcher == "Ä. Name"
     assert project.sources["B"].fps == Fraction(24000, 1001)
     assert project.annotations["a1"].note == "Größe, “x”"
@@ -54,8 +55,13 @@ def test_the_golden_file_always_opens():
     assert project.charts["c1"].spec["trend"] == 3
     assert project.extra == {"from_the_future": {"a": 1}}
     counts = {name: len(getattr(project, name)) for name in store.COLLECTIONS}
-    assert counts == {"sources": 2, "volumes": 1, "categories": 2, "tracks": 2, "annotations": 3,
+    assert counts == {"sources": 2, "volumes": 1, "categories": 2, "tracks": 2,
+                      "annotations": 2 + version,
                       "measurements": 1, "shots": 3, "groups": 1, "charts": 1}
+    # Version 1 didn't know who made a section: it was always a person
+    found = {name: (item.origin, item.confidence) for name, item in project.annotations.items()}
+    assert found.pop("a4", None) == (None if version == 1 else ("auto", 0.62))
+    assert set(found.values()) == {("manual", 1.0)}
 
 
 def test_unknown_fields_survive(path):
@@ -111,7 +117,7 @@ def test_the_last_three_versions_are_kept(path):
 
 def test_a_newer_file_is_refused(path):
     store.save(LabProject(), path)
-    text = Path(path).read_text().replace('"version": 1', '"version": 7')
+    text = Path(path).read_text().replace('"version": 2', '"version": 7')
     Path(path).write_text(text)
     with pytest.raises(LabError, match="newer KinoVolume.*7"):
         store.load(path)
@@ -120,6 +126,8 @@ def test_a_newer_file_is_refused(path):
 
 def test_an_older_file_goes_through_every_step(path, monkeypatch):
     store.save(two_films(), path)
+    text = Path(path).read_text(encoding="utf-8").replace('"version": 2', '"version": 1')
+    Path(path).write_text(text, encoding="utf-8")
     monkeypatch.setattr(store, "VERSION", 3)
     monkeypatch.setitem(store.MIGRATIONS, 1, lambda d: {**d, "title": d["title"] + " 2"})
     monkeypatch.setitem(store.MIGRATIONS, 2, lambda d: {**d, "title": d["title"] + " 3"})

@@ -77,7 +77,8 @@ COLUMNS = {
     "number": tr("Place in the film, from 1"),
     "transition": tr("How the shot begins: cut or fade"),
     "origin": tr("auto (found by the program) or manual (made or confirmed by a person)"),
-    "confidence": tr("Certainty that its first cut is one, 0 to 1. Not a probability"),
+    "confidence": tr("How sure the program was of the section, or of the cut at the beginning of the "
+                     "shot, 0 to 1. Not a probability"),
     "partial": tr("yes: it begins or ends where the film was not analysed, so it may be longer"),
     "found_at_frame": tr("Where the program saw the cut; blank: it did not"),
     "topic_id": tr("Word, label or group"), "topic": tr("Its name"),

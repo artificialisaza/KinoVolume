@@ -35,7 +35,8 @@ comparing them, there is the [guide to the Lab](lab.md).
 
 Everything begins with a good part. Play with the space bar, go frame by frame with the arrow
 keys, and set the beginning with `I` and the end with `O`. The buttons with a line and an arrow
-go to the cut before or after. A double click between two cuts takes the whole shot.
+go to the cut before or after. The small loudspeaker lets you hear the film while it plays. A
+double click between two cuts takes the whole shot.
 
 “Skip” takes only every second, third or tenth frame. Long parts get smaller and faster by it.
 

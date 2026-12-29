@@ -58,6 +58,7 @@ class Plan:
     problems: list = field(default_factory=list)    # sentences for the user
     films: dict = field(default_factory=dict)       # unknown film id -> (title, rows)
     detected: bool = True               # the shots come from a project, not another program
+    text: str = tr("Import table")      # what is undone
 
     def counts(self):
         """How many new items there are of each kind, by the name of the class."""
@@ -108,6 +109,38 @@ def plan_shots(project, source_id, shots, problems=()):
     return result
 
 
+def plan_subtitles(project, source_id, sections, name, problems=()):
+    """What the subtitles of a film would do.  *sections*: see ``lab.subtitles.sections``.
+
+    They come into the track of that name if it holds subtitles and has none of this film yet.
+    """
+    if not sections:
+        raise LabError(tr("No subtitle is inside the film"))
+    if not name.strip():
+        raise LabError(tr("A track needs a name"))
+    result = Plan(problems=list(problems), text=tr("Import subtitles"))
+    name, names = name.strip(), {track.name for track in project.tracks.values()}
+    track = next((track for track in project.tracks.values()
+                  if track.name == name and coding.SUBTITLES in track.tags), None)
+    if track is not None:
+        here = [(item.start, item.end, item.label) for item in project.in_source(
+            "annotations", source_id) if item.track == track.id]
+        if here == list(sections):
+            result.same = len(here)
+            return result
+        if here:                                    # another language or version
+            track = None
+    if track is None:
+        number, own = 2, name
+        while name in names:
+            name, number = f"{own} {number}", number + 1
+        track = Track(name=name, kind="text", tags=(coding.SUBTITLES,))
+        result.new.append(track)
+    result.new += [Annotation(source=source_id, track=track.id, start=start, end=end, label=text)
+                   for start, end, text in sections]
+    return result
+
+
 def apply(history, wanted, take=()):
     """Do what a plan says; *take* has the ids of conflicts where the table is right.
 
@@ -121,7 +154,7 @@ def apply(history, wanted, take=()):
         except LabError as error:
             problems.append(str(error))
     project = history.project
-    with history.group(tr("Import table")):
+    with history.group(wanted.text):
         # Shots that are replaced go first, and groups take their members at the end
         for conflict in wanted.conflicts:
             if conflict.id in take and conflict.shots is not None:
@@ -383,10 +416,14 @@ class _Reader:
         values = {"source": source_id, "track": track_id, "category": category,
                   "start": start, "end": end,
                   **_given(record, {"label": "label", "note": "note", "tags": "tags"})}
+        origin = {"origin": record.get("origin") or "manual",
+                  "confidence": _amount(record.get("confidence") or "1")}
         item_id = record.get("item_id")
         here = self.project.annotations.get(item_id)
         if here is not None and item_id not in found:
             found.add(item_id)
+            if record.get("origin") and origin["origin"] != here.origin:
+                values |= origin        # else a word that was changed in it says who did it
             self.check(replace(here, **values))
             self.compare(here, values)
             return
@@ -401,7 +438,7 @@ class _Reader:
             return
         found.add(item_id)
         item = Annotation(source=source_id, track=track_id, category=category, start=start,
-                          end=end, **self.common(record, item_id))
+                          end=end, **origin, **self.common(record, item_id))
         self.check(item)
         self.items[item.id] = item
 

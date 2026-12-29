@@ -734,6 +734,26 @@ class LabSession(QObject):
             partial(listen, path, source, SoundCache(self.path)),
             saved=done, failed=self.message.emit)
 
+    def find_things(self, source_id, finder, names, sensitivity):
+        """Let a program look for *names* in the background; it makes sections of them."""
+        path, source = self._paths.get(source_id), self.project.sources[source_id]
+        if path is None:
+            self.message.emit(tr("{title} isn't on this computer", title=source.title))
+            return None
+
+        def done(numbers):
+            if self.project.sources.get(source_id) is None:
+                return
+            made = self.attempt(finder.put, self.history, source_id, numbers, names, sensitivity)
+            if made is not None:
+                self.message.emit(tr("Found in {title}: {found}", title=source.title, found=", "
+                                     .join(f"{finder.kinds[name]} {count}"
+                                           for name, count in made.items())))
+        return self.jobs.add(
+            tr("Looking through {title}", title=source.title),
+            partial(finder.look, path, source, finder.cache(self.path)), saved=done,
+            failed=lambda text: self.message.emit(f"{source.title}: {text}"))
+
     def find_shots(self, source_id, settings=None):
         """Look for cuts in what was analysed; returns the changes."""
         features = self.features(source_id)

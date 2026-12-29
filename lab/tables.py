@@ -33,14 +33,14 @@ _SPAN = ("start_frame", "end_frame", "start_s", "end_s", "duration_s",
 OBSERVATIONS = (
     "item_id", "type", *_FILM, "track", "category", "track_id", "category_id", *_SPAN,
     "measure", "value", "unit",
-    "uncertainty", "method", "x", "y", "width", "height", "label", "note", "tags",
-    "created", "modified", "geometry")
+    "uncertainty", "method", "x", "y", "width", "height", "origin", "confidence", "label",
+    "note", "tags", "created", "modified", "geometry")
 SHOTS = ("shot_id", *_FILM, "number", *_SPAN, "transition", "origin", "confidence",
          "partial", "label", "note", "tags", "created", "modified", "found_at_frame")
 THEMES = ("theme_id", "theme", "code", "color", "member", "member_type", "item_id", *_FILM,
           *_SPAN, "share_of_film_percent", "label", "note")
 TOPICS = ("topic_id", "topic", "code", "color", "item_id", *_FILM, *_SPAN,
-          "share_of_film_percent")
+          "share_of_film_percent", "origin")
 FILMS = ("source_id", "film_title", "file_name", "director", "year", "archive", "fps",
          "frame_count", "duration_s", "width_px", "height_px", "pixel_aspect",
          "times_are_approximate", "fingerprint", "note")
@@ -115,7 +115,8 @@ def observations(project):
             records.append({**base, "type": "annotation",
                             "track": project.tracks[item.track].name,
                             "category": category.name if category else None,
-                            "track_id": item.track, "category_id": item.category or None})
+                            "track_id": item.track, "category_id": item.category or None,
+                            "origin": item.origin, "confidence": item.confidence})
             continue
         shape = item.geometry
         base |= {"type": item.kind, "method": item.method,
@@ -203,11 +204,13 @@ def topics(project, key=NAMES, features=None):
     for topic in topics_of(project, key):
         for part in topic.stretches:
             source = project.sources[part.source]
+            section = project.annotations.get(part.item)
             records.append({
                 "topic_id": topic.id, "topic": topic.name, "code": topic.code,
                 "color": topic.color, "item_id": part.item or None, **_film(source),
                 **_span(part.start, part.end, source),
                 "share_of_film_percent": percent(part.end - part.start, source.frame_count),
+                "origin": section.origin if section else None,
                 **means(features, names, source.id, part.start, part.end)})
     return Table.of("topics", (*TOPICS, *names), records)
 

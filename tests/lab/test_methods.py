@@ -16,7 +16,8 @@ STATISTICS = {"count": "shots", "total": "duration_s"}
 @pytest.mark.parametrize("name", [*MEASURES, *GEOMETRY, *charts.KINDS, "asl", "msl", "sd",
                                   "variation", "trend", "moving_average", "rank_correlation",
                                   *(kind for kind in KINDS if kind not in STILLS), "stills",
-                                  "hue", "coverage", "overlap", "matrix", "difference", "shots"])
+                                  "hue", "coverage", "overlap", "matrix", "difference", "shots",
+                                  "sound_found"])
 def test_there_is_a_page(name):
     page = methods.page(name)
     assert page is not None

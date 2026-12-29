@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from models.frame_service import FORWARD, REVERSE, FrameService
 from ui.preview.known_cuts import CutLoader
+from ui.widgets.film_sound import FilmSound
 from ui.widgets.transport_bar import SPEEDS
 from utils.language import tr
 
@@ -72,6 +73,8 @@ class Playback(QObject):
         self._closed = False
 
         self.service = FrameService(self)
+        self.sound = FilmSound(self._bar, "mask", self)
+        self.sound.silent.connect(scrubber.show_note)
         self.service.frame_ready.connect(self._show)
         self.service.stopped.connect(self._on_stopped)
         self.service.failed.connect(self._on_failed)
@@ -125,7 +128,7 @@ class Playback(QObject):
 
     # --- which video, which view ---
 
-    def open(self, path, frame_count):
+    def open(self, path, frame_count, fps):
         """Call before the scrubber is configured for the new video."""
         self._stop_cut_search()
         self._set_direction(0)
@@ -133,6 +136,7 @@ class Playback(QObject):
         self._last = max(0, frame_count - 1)
         self._cuts = None
         self.service.set_video(path)
+        self.sound.set_film(path, fps)
         self._cut_loader.load(path)
 
     def set_active(self, active):
@@ -157,6 +161,7 @@ class Playback(QObject):
         self._stop_cut_search()
         self._cut_loader.load(None)
         self._active = False
+        self.sound.close()
         return self.service.close()
 
     # --- moving ---
@@ -184,6 +189,7 @@ class Playback(QObject):
             position = first
         self._set_direction(direction)
         self.service.play(position, low, high, direction, self._bar.speed(), loop)
+        self.sound.play(position, self._bar.speed(), direction == FORWARD)
 
     def shuttle(self, direction):
         """J and L: play this way, faster each time."""
@@ -219,6 +225,7 @@ class Playback(QObject):
         self._viewer.set_frame(picture)
         if self._direction:  # while dragging, the playhead is ahead already
             self._scrubber.show_position(index)
+            self.sound.follow(index)
         self.frame_shown.emit(index)
 
     def _on_failed(self, index):
@@ -233,6 +240,8 @@ class Playback(QObject):
     def _set_direction(self, direction):
         self._direction = direction
         self._bar.set_playing(direction)
+        if not direction:
+            self.sound.pause()
 
     def _on_button(self, name):
         # Clicking a button doesn't take the focus from a number box on macOS.

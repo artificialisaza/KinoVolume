@@ -1,13 +1,14 @@
 """Topics: what is found in several films under one name.
 
 A topic is a group, a word of a track, or a label that was written on anything.  Taken by
-name, a word and a label that are written alike are the same topic.
+name, a word and a label that are written alike are the same topic.  Subtitles are what is
+said, not names, so they are none.
 """
 
 from collections import namedtuple
 from dataclasses import dataclass
 
-from lab.coding import PALETTE
+from lab.coding import PALETTE, SUBTITLES
 from lab.units import seconds
 
 NAMES, GROUPS, LABELS = "names", "groups", "labels"
@@ -90,9 +91,10 @@ def _by_name(project, with_words):
             word = project.categories.get(item.category)
             if word is not None:
                 put(word.name, word.color, item)
+    said = {track.id for track in project.tracks.values() if SUBTITLES in track.tags}
     for items in (project.annotations, project.measurements, project.shots):
         for item in items.values():
-            if item.end > item.start:
+            if item.end > item.start and getattr(item, "track", "") not in said:
                 put(item.label, "", item)
     result = []
     for place, (key, stretches) in enumerate(found.items()):
