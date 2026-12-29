@@ -89,18 +89,15 @@ app = BUNDLE(
     },
 )
 
-# PyInstaller 6 workaround: BUNDLE(coll) leaves MacOS/ empty on macOS arm64.
-# Copy the COLLECT output into the .app bundle manually.
+# Some versions of PyInstaller 6 left MacOS/ empty on macOS arm64. Only then is the
+# COLLECT output copied into the bundle: doing it always made the app twice as large
+# and broke its signature.
 import os, shutil
-_app_macos = os.path.join(
-    os.path.dirname(os.path.abspath(SPEC)),
-    'dist', 'KinoVolume.app', 'Contents', 'MacOS'
-)
-_collect_dir = os.path.join(
-    os.path.dirname(os.path.abspath(SPEC)),
-    'dist', 'KinoVolume'
-)
-if os.path.isdir(_collect_dir) and os.path.isdir(_app_macos):
+_dist = os.path.join(os.path.dirname(os.path.abspath(SPEC)), 'dist')
+_app_macos = os.path.join(_dist, 'KinoVolume.app', 'Contents', 'MacOS')
+_collect_dir = os.path.join(_dist, 'KinoVolume')
+_is_empty = not os.path.lexists(os.path.join(_app_macos, 'KinoVolume'))
+if _is_empty and os.path.isdir(_collect_dir) and os.path.isdir(_app_macos):
     for _item in os.listdir(_collect_dir):
         _src = os.path.join(_collect_dir, _item)
         _dst = os.path.join(_app_macos, _item)

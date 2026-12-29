@@ -349,6 +349,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - Page Sections: `Scene.reach` keeps one scale for all volumes of a page or sheet.
 - Charts: `lab/charts.py` prepares numbers, `lab/figures.py` draws with matplotlib. Import
   `figures` only when needed (0.5 s). A saved chart holds its settings, never a picture.
+- `macos.spec` copies the collected files into `MacOS/` only when PyInstaller left that folder
+  empty. Doing it always doubled the app (1.8 GB) and broke its signature. After a build,
+  `codesign --verify --deep --strict dist/KinoVolume.app` has to be silent.
 - `macos.spec` names matplotlib's SVG and PDF parts and copies the libraries' version
   records: without them the built app can't save such charts, and nothing here shows it.
   Try saving in a built app after changing either.
