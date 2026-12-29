@@ -9,7 +9,9 @@ place at the end, so a stopped export leaves the existing files as they were.
 import logging
 import os
 import tempfile
+from dataclasses import asdict
 
+from config import APP_NAME
 from export.fill_mesh import SMOOTH_EDGES, export_fill
 from export.fill_scene import layout_from_settings, list_frames
 from export.loaded_pictures import LoadedPictures
@@ -183,6 +185,27 @@ def save_fill(result, path, paths, layout, edges=None, max_texture=0,
         **({"visible_parts": show.to_json()} if show is not None and show.on else {}),
     }))
     return path
+
+
+def save_print(result, path, paths, layout, how, show=None, colors=False,
+               progress=_no_progress):
+    """Write a Fill as one solid body for a 3D printer; returns the body."""
+    from export import print_file, print_solid
+    from utils.export_metadata import record_mesh_export
+
+    # Finding the surface is most of the work; the file is written at the end.
+    body = print_solid.make(print_solid.Outlines(paths, show), layout, how, progress, colors)
+    print_file.save(body, path, title=os.path.splitext(os.path.basename(path))[0],
+                    program=APP_NAME)
+    _note(result["output_dir"], lambda folder: record_mesh_export(folder, {
+        "file": os.path.basename(path), "for": "3D printing", "colours": bool(colors),
+        **asdict(how),
+        "size_mm": [round(float(side), 1) for side in body.size],
+        "volume_cm3": round(body.volume, 1), "pieces": body.pieces,
+        "pieces_left_out": body.left_out, "picture_flipped": layout.picture_flipped,
+        **({"visible_parts": show.to_json()} if show is not None and show.on else {}),
+    }))
+    return body
 
 
 def _note(folder, record):

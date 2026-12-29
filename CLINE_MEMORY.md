@@ -82,6 +82,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/video_recorder.py` | writes MP4, PNGs or ProRes on a thread; whole or not at all |
 | `ui/preview/render_video.py`, `render_dialog.py` | renders a film picture by picture; its settings |
 | `ui/preview/blender_job.py`, `export/blender_scene.py`, `resources/blender/open_in_blender.py` | asks the view for every moment of a film; writes pictures and `scene.json` and starts Blender; builds the scene inside Blender |
+| `export/print_solid.py`, `print_file.py`, `print_picture.py` | a Fill as one closed body; STL and 3MF; a picture of it without a graphics card |
+| `ui/print_dialog.py`, `ui/print_preview.py` | "Save for 3D Printing…"; the body that turns, made on a thread |
 | `ui/preview/record_panel.py` | records the view live |
 | `ui/preview/captions.py` | title, credit, timecode, time ruler and fades, drawn on a picture |
 | `ui/preview/moves_panel.py`, `safe_frame.py`, `ui/widgets/move_timeline.py` | the strip for camera moves, and the frame of the video |
@@ -224,6 +226,14 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   the node group. Change all or none.
 - A new kind of surface in the view has to appear in `Preview3D.surfaces()`.
 - To compare, render the same moment in both with "Standard" view transform (the script sets it).
+
+### Printing
+
+- Inside `print_solid` lengths are cells and the field is `[time][height up][width]`, positive
+  inside. Whatever changes the field must keep the outermost cells negative, or the body has holes.
+- View (x, y, z) becomes (x, -z, y) on the plate: a turn, not a mirror. `side_of` gives the
+  preview the camera of the view.
+- An exception raised in `progress` stops `make`; the preview uses that to drop outdated wishes.
 
 ## The Lab
 

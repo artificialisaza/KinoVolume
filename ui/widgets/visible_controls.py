@@ -19,7 +19,7 @@ class VisibleControls(QWidget):
     #: The user changed something; carries a ``Show``.
     changed = Signal(object)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, label="Show:"):
         super().__init__(parent)
         self._show = Show()
         self._last = {}          # what -> the values it had last
@@ -29,7 +29,8 @@ class VisibleControls(QWidget):
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(4)
         grid.setColumnStretch(1, 1)
-        grid.addWidget(QLabel("Show:"), 0, 0)
+        self.title = QLabel(label)
+        grid.addWidget(self.title, 0, 0)
         self.what = QComboBox()
         self.what.setAccessibleName("Visible parts of the frames")
         self.what.setToolTip("Which parts of the frames are visible; the rest is see-through")

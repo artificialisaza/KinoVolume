@@ -53,7 +53,7 @@ class _AdaptiveStack(QStackedWidget):
         self.adjustSize()
 
 from config import APP_NAME, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, SIDEBAR_WIDTH
-from export.export_result import export_result, has_mesh, save_fill, save_orthogonal
+from export.export_result import export_result, has_mesh, save_fill, save_orthogonal, save_print
 from export.loaded_pictures import LoadedPictures
 from models.project_state import ProjectState
 from models.result import (
@@ -426,6 +426,7 @@ class MainWindow(QMainWindow):
         self.session_desk.build_menu(file_menu)
         file_menu.addSeparator()
         file_menu.addAction("Save for Blender…", self._save_for_blender)
+        file_menu.addAction("Save for 3D Printing…", self._save_for_printing)
         edit_menu = self.menuBar().addMenu("&Edit")
         edit_menu.addAction(self.settings_desk.undo_action)
         edit_menu.addAction(self.settings_desk.redo_action)
@@ -444,6 +445,29 @@ class MainWindow(QMainWindow):
 
         view.set_moves(True)
         view.moves_panel.open_dialog(BLENDER)
+
+    def _save_for_printing(self):
+        """What moves through a filled volume, as one solid body."""
+        view, result = self._preview_3d, self._last_result
+        if (self.current_view() != "3d" or view is None or not result
+                or result_kind(result) != "cuboid_fill"):
+            self.statusBar().showMessage(
+                "First open a Cuboid Fill as a volume, with “3D”. Only its frames can become "
+                "a solid body.", 8000)
+            return
+        from export.print_picture import side_of
+        from ui.print_dialog import PrintDialog
+
+        paths, layout, _ = view.fill_view()
+        right, _, back = view.camera.goal().axes()
+        dialog = PrintDialog(paths, layout, view.visible_parts(), self, side_of(right, back))
+        if not dialog.exec():
+            return
+        path = self._ask_view_path("print", dialog.extension())
+        if path:
+            self._run_view_export(path, partial(
+                save_print, dict(result), path, paths, layout, dialog.how(),
+                show=dialog.show_parts(), colors=dialog.colors()))
 
     def _show_lab_guide(self):
         """The guide lies beside the Lab that it speaks of."""

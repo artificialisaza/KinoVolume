@@ -45,6 +45,7 @@ handed to an agent that has never seen this project.
 | [028](028-looks.md) | Looks to keep and use again; volumes on comparison sheets | P1 | M | LOW | 012, 026, 027 | DONE |
 | [029](029-blender.md) | The volume and its camera move as a Blender scene | P2 | M | LOW | 013, 027 | DONE |
 | [030](030-pictures-of-shots.md) | Lab: one picture for each shot (still, average, movement), sorted by any measure | P1 | M | LOW | 020, 026 | DONE |
+| [031](031-print.md) | The volume as a solid body for a 3D printer (STL, 3MF) | P2 | M | LOW | 027 | DONE, no real print yet |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -121,7 +122,6 @@ Effort: S under half a session, M about one, L one to two, XL several.
 ## Later ideas (no plan yet)
 
 For artists:
-- Solid, printable volume from cut-out frames (STL or 3MF).
 - Curved, twisted or spiral time axis; volumes that follow a drawn path.
 - Two films woven into one volume, or one film's motion shaping another.
 - Backgrounds with gradients, soft shadows, depth of field.

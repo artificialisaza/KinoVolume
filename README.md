@@ -682,6 +682,14 @@ The thin frame in the view is what the video will show. Files can be MP4 (H.264,
 - The pictures shine by themselves. To light them with lamps, set "Lamps" to 1 in the node group "KinoVolume".
 - Lines, frame numbers, titles, fades and blends other than Standard aren't part of it. The read-me beside each file tells you what applies.
 
+### Printing it
+
+"File > Save for 3D Printing…" turns a filled volume into one solid body: the space between the frames is filled, so a walk becomes a curved form you can hold. It works with frames that were cut out and with whatever "Show" can find, for example what moves. The preview turns when you drag it and shows what will be saved.
+
+- Choose the longest side in millimetres, how fine and how smooth it is, and whether it stands on a floor with supports for the parts that would float.
+- STL opens in every program for 3D printers. 3MF can also hold the colours of the film, for printers and printing services that have them.
+- The body has the pose and the length in time that you see in the 3D view. A print shows silhouettes: faces have no depth in time.
+
 ## The Lab
 
 The Lab is a third tab beside Mask Selection and the previews. It is for studying films: find the shots, label sections, measure, compare several films and publish the numbers. When you open it, it offers to take in the film and the result you were working on; "Add…" brings in other films.
