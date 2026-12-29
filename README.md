@@ -247,6 +247,8 @@ If you are new to the app, start with a short frame range and a higher sampling 
 - **One scale for all**: a second is as long in every film, so a longer stretch is a longer picture. A ruler stands under them.
 - **All equally long**: the middle of one film stands under the middle of the other, to compare how they are built.
 
+*Picture: 3D view* puts the volumes themselves on the page. Choose a **Look** and all are seen from the same side with the same background, or take each as you left it. They are drawn equally large, whatever they last; to compare lengths, use a picture with time along its side.
+
 Each result says which part of the film it shows and how many frames were taken, and a line at the bottom says how the page is to be read. Double-click a name to write another one. Save it as PNG, TIFF or PDF.
 
 ## Mode guide
@@ -596,6 +598,18 @@ Three toolbar buttons open small panels:
 - **Views and navigation**: the views above, zoom speed, zoom direction, and "Two-finger scroll zooms" if you prefer that. These choices are remembered.
 - **Spin**: speed and direction (−180 to 180 degrees per second), axis, and Swing for turning back and forth. It shows how long one turn takes, which helps when planning a video. Holding the volume with the mouse pauses the spin.
 - **Cut open**: hides part of the volume along time, width, height, or the direction you look in. Slab keeps only a slice. It changes the view only: **exported files stay whole**.
+
+### Looks
+
+A look is how a volume is shown: camera, background, opacity, blend, what stays visible, planes, cut and scan. **The button with the three coloured circles** in the 3D toolbar opens the list.
+
+- **Every result comes back as you left it**, also after opening a session.
+- **Ready-made looks**: on white paper, flat from the side, opened in the middle, one frame with the others faint, glass, only what moves, frames far apart. *As at the start* takes everything back.
+- **Save This Look…** keeps yours under a name. You choose what belongs to it: with only "Background, opacity…" ticked, using it later leaves the camera where it is.
+- **As in Another Result** takes over the look of a volume you opened before.
+- **Same Look for Every Volume** shows the next ones like the one before them, which helps when you compare.
+
+A look fits films of any size and length: places and distances are parts of the volume. It changes only the view, never the result or its files.
 
 ### Only what moves stays visible
 

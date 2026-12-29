@@ -1,15 +1,8 @@
 """Settings of one mode under a name: some built in, the others the user's own."""
 
-import json
-import logging
-import os
-
 from models import recipe
-from utils import settings
+from utils.named_store import NamedStore
 
-logger = logging.getLogger(__name__)
-
-_FORMAT = 1
 STANDARD = "Standard settings"
 
 
@@ -91,63 +84,11 @@ BUILT_IN = {
 }
 
 
-class PresetStore:
-    """The user's own presets, in one small file beside the settings."""
+class PresetStore(NamedStore):
+    """The user's own presets, by mode."""
 
     def __init__(self):
-        self._path = os.path.join(
-            os.path.dirname(settings.SETTINGS_FILE), ".kinovolume_presets.json")
-
-    def names(self, mode):
-        return sorted(self._load().get(mode, {}), key=str.casefold)
-
-    def get(self, mode, name):
-        """The recipe under this name, or None."""
-        return self._load().get(mode, {}).get(name)
+        super().__init__(".kinovolume_presets.json", "presets")
 
     def save(self, mode, name, made):
-        """Keep *made* under *name*, instead of what was there.  Raises OSError."""
-        presets = self._load()
-        presets.setdefault(mode, {})[name] = recipe.only(made, mode)
-        self._write(presets)
-
-    def delete(self, mode, name):
-        presets = self._load()
-        if presets.get(mode, {}).pop(name, None) is not None:
-            self._write(presets)
-
-    def rename(self, mode, old, new):
-        presets = self._load()
-        own = presets.get(mode, {})
-        if old in own and new != old:
-            own[new] = own.pop(old)
-            self._write(presets)
-
-    def _load(self):
-        try:
-            with open(self._path, encoding="utf-8") as file:
-                document = json.load(file)
-        except FileNotFoundError:
-            return {}
-        except (OSError, ValueError):
-            logger.warning("The presets in %s can't be read", self._path)
-            self._set_aside()
-            return {}
-        found = document.get("presets") if isinstance(document, dict) else None
-        if not isinstance(found, dict):
-            return {}
-        return {mode: {name: made for name, made in own.items() if isinstance(made, dict)}
-                for mode, own in found.items() if isinstance(own, dict)}
-
-    def _set_aside(self):
-        """A damaged file is kept: the next save would write over it."""
-        try:
-            os.replace(self._path, self._path + ".damaged")
-        except OSError:
-            pass
-
-    def _write(self, presets):
-        partial = self._path + ".partial"
-        with open(partial, "w", encoding="utf-8") as file:
-            json.dump({"version": _FORMAT, "presets": presets}, file, ensure_ascii=False)
-        os.replace(partial, self._path)
+        super().save(mode, name, recipe.only(made, mode))

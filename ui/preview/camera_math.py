@@ -22,6 +22,10 @@ VIEWS = {
     "left": (-90.0, 0.0), "right": (90.0, 0.0),
     "top": (0.0, 90.0), "bottom": (0.0, -90.0),
 }
+# Views along the pictures of a filled volume: the side of the picture that is seen in
+# depth, and which way to turn (yaw, pitch) to see a little of the front
+_EDGE_ON = {"left": (0, 1, 0), "right": (0, -1, 0), "top": (1, 0, -1), "bottom": (1, 0, 1)}
+_MOST_TURNED = 5.0       # degrees
 HOME = (0.7, 0.5, -1.2)  # three-quarter view, times the volume's diagonal
 _MARGIN = 1.08           # room around a volume that is made to fit
 
@@ -217,9 +221,28 @@ def fit(dims, like, aspect):
     return _pose(like, centre, (right, up, back), max(float(distance.max()), 1e-6))
 
 
-def view(name, dims, like, aspect):
-    """One of :data:`VIEWS`, fitting the box, in the projection of *like*."""
+def fitted(pose, dims, new_dims):
+    """*pose* around a volume of *dims*, moved so that it does the same for *new_dims*."""
+    factor = np.linalg.norm(new_dims) / np.linalg.norm(dims)
+    middle, new_middle = np.divide(dims, 2), np.divide(new_dims, 2)
+
+    def there(point):
+        return tuple(map(float, new_middle + np.subtract(point, middle) * factor))
+    return replace(pose, position=there(pose.position), focal=there(pose.focal))
+
+
+def view(name, dims, like, aspect, gap=0.0):
+    """One of :data:`VIEWS`, fitting the box, in the projection of *like*.
+
+    *gap* is the space between flat pictures that stand one behind another.  From the
+    side and without perspective they would all be seen edge-on, so not at all; the
+    camera then turns a few degrees, so that each shows its outer half beside the next.
+    """
     yaw, pitch = VIEWS[name]
+    if gap > 0 and like.parallel and name in _EDGE_ON:
+        axis, turn_yaw, turn_pitch = _EDGE_ON[name]
+        turn = min(np.degrees(np.arctan2(2 * gap, dims[axis])), _MOST_TURNED)
+        yaw, pitch = yaw + turn_yaw * turn, pitch + turn_pitch * turn
     return fit(dims, from_angles((0, 0, 0), 1, yaw, pitch, view_angle=like.view_angle,
                                  parallel=like.parallel), aspect)
 

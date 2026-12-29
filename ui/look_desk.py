@@ -1,0 +1,209 @@
+"""Looks: how volumes are shown, kept for each result, under a name, or the same for all."""
+
+from PySide6.QtCore import QObject
+from PySide6.QtWidgets import (
+    QCheckBox, QDialog, QDialogButtonBox, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox,
+    QVBoxLayout,
+)
+
+from models.result import scene_id
+from ui.preview import look as looks
+from utils import settings
+from utils.named_store import NamedStore
+
+_SAME = "same_look"
+_GROUP = "3d"
+
+
+class LookDesk(QObject):
+    """Works for one main window.  Its 3D view asks :meth:`wanted` and tells :meth:`left`."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self._window = window
+        self._view = None
+        self._shared = None     # the look of the volume that was on screen last
+        self.paused = False     # somebody else is using the view for a while
+        self.same = bool(settings.load_setting(_SAME, False))
+        self.store = NamedStore(".kinovolume_looks.json", "looks")
+        self.menu = QMenu("Looks", window)
+        self.menu.setToolTipsVisible(True)
+
+    def serve(self, view):
+        self._view = view
+        view.looks = self
+        view.looks_clicked.connect(self._open_menu)
+
+    # --- for each result ----------------------------------------------------------------
+
+    def _item(self, scene):
+        return next((item for item in self._window.shelf.items
+                     if item.result is not None and scene_id(item.result) == scene), None)
+
+    def left(self, scene, look):
+        """The volume of *scene* goes; it looked like this."""
+        if self.paused:
+            return
+        self._shared = look
+        item = self._item(scene)
+        if item is not None:
+            item.look = look
+
+    def wanted(self, scene):
+        """The look for a volume that is about to be drawn; None for the usual one."""
+        if self.paused:
+            return None
+        if self.same and self._shared is not None:
+            # How far apart the planes are is a setting of the sidebar, the same for all anyway
+            return looks.without(self._shared, looks.PLANES)
+        item = self._item(scene)
+        return item.look if item is not None else None
+
+    def remember(self):
+        """Note how the volume on screen looks now, without changing anything."""
+        view = self._view
+        if view is not None and view.scene() is not None and not view.director.active:
+            self.left(view.scene(), view.look())
+
+    def set_same(self, on):
+        self.same = on
+        settings.save_setting(_SAME, on)
+
+    # --- the menu -------------------------------------------------------------------------
+
+    def _open_menu(self, corner):
+        self.fill_menu()
+        self.menu.popup(corner)
+
+    def fill_menu(self):
+        """Offer what fits the volume on screen."""
+        menu, is_fill = self.menu, self._view.is_fill()
+        menu.clear()
+        for name, look in looks.BUILT_IN.items():
+            action = menu.addAction(name, lambda look=look: self.use(look))
+            if name in looks.NEED_FILL and not is_fill:
+                action.setEnabled(False)
+                action.setToolTip("Needs the frames inside a filled Cuboid")
+        own = self.store.names(_GROUP)
+        if own:
+            menu.addSeparator()
+            for name in own:
+                menu.addAction(name, lambda name=name: self.use_own(name))
+        menu.addSeparator()
+        menu.addAction("Save This Look…", self.save)
+        others = [item for item in self._window.shelf.items
+                  if item.look and item is not self._item(self._view.scene())]
+        if others:
+            take = menu.addMenu("As in Another Result")
+            for item in others:
+                take.addAction(f"{item.title}  ({item.name})",
+                               lambda look=item.look: self.use(look))
+        same = menu.addAction("Same Look for Every Volume")
+        same.setCheckable(True)
+        same.setChecked(self.same)
+        same.setToolTip("Volumes that you open next are shown like the one before them.\n"
+                        "Off: each one comes back as you left it")
+        same.toggled.connect(self.set_same)
+        if own:
+            menu.addSeparator()
+            rename, delete = menu.addMenu("Rename"), menu.addMenu("Delete")
+            for name in own:
+                rename.addAction(name, lambda name=name: self.rename(name))
+                delete.addAction(name, lambda name=name: self.delete(name))
+
+    def use(self, look):
+        self._view.set_look(look)
+
+    def use_own(self, name):
+        try:
+            self.use(looks.clean(self.store.get(_GROUP, name)))
+        except ValueError as error:
+            QMessageBox.warning(self._window, "Look not used", str(error))
+
+    def named(self):
+        """``(name, look)`` of all that can be chosen: the built-in ones, then the user's."""
+        found = list(looks.BUILT_IN.items())
+        for name in self.store.names(_GROUP):
+            try:
+                found.append((name, looks.clean(self.store.get(_GROUP, name))))
+            except ValueError:
+                continue
+        return found
+
+    def save(self):
+        look = self._view.look()
+        chosen = self.ask_what_to_save(look)
+        if chosen is None:
+            return
+        name, parts = chosen
+        if not self._may_replace(name):
+            return
+        kept = {part: look[part] for part in parts}
+        self._keep(lambda: self.store.save(_GROUP, name, kept))
+
+    def ask_what_to_save(self, look):
+        """``(name, parts)``, or None."""
+        dialog = SaveLookDialog(look, self._window)
+        return dialog.chosen() if dialog.exec() else None
+
+    def _may_replace(self, name):
+        return self.store.get(_GROUP, name) is None or QMessageBox.question(
+            self._window, "Replace look", f"Replace the look “{name}”?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+
+    def rename(self, name):
+        new, done = QInputDialog.getText(
+            self._window, "Rename look", "New name:", QLineEdit.Normal, name)
+        new = " ".join(new.split())[:80]
+        if done and new and new != name and self._may_replace(new):
+            self._keep(lambda: self.store.rename(_GROUP, name, new))
+
+    def delete(self, name):
+        if QMessageBox.question(
+                self._window, "Delete look", f"Delete the look “{name}”?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+            self._keep(lambda: self.store.delete(_GROUP, name))
+
+    def _keep(self, work):
+        try:
+            work()
+        except OSError as error:
+            QMessageBox.warning(self._window, "Not saved",
+                                f"The looks couldn't be saved.\n\n{error}")
+
+
+class SaveLookDialog(QDialog):
+    """A name, and which parts of the look belong to it."""
+
+    def __init__(self, look, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Save this look")
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Name:"))
+        self.name = QLineEdit()
+        self.name.setMaxLength(80)
+        layout.addWidget(self.name)
+        layout.addWidget(QLabel("What belongs to it? The rest stays as it is when you use it."))
+        self.parts = {}
+        for part, text in looks.PARTS.items():
+            if part in look:
+                box = self.parts[part] = QCheckBox(text)
+                box.setChecked(True)
+                box.toggled.connect(self._refresh)
+                layout.addWidget(box)
+        buttons = QDialogButtonBox()
+        self.save_btn = buttons.addButton("Save", QDialogButtonBox.AcceptRole)
+        buttons.addButton(QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.name.textChanged.connect(self._refresh)
+        self._refresh()
+
+    def _refresh(self, *_):
+        name, parts = self.chosen()
+        self.save_btn.setEnabled(bool(name and parts))
+
+    def chosen(self):
+        return (" ".join(self.name.text().split()),
+                [part for part, box in self.parts.items() if box.isChecked()])

@@ -42,6 +42,7 @@ handed to an agent that has never seen this project.
 | [025](025-settings-you-keep.md) | Undo, presets, sessions, recent files | P1 | M | MED | 024 | DONE, screen check pending |
 | [026](026-many-films.md) | Many films, one setting: a queue and comparison sheets | P1 | L | MED | 025 | DONE, screen check pending |
 | [027](027-only-what-moves.md) | Only what moves stays visible (Fill volumes) | P1 | M | MED | 012, 014 | DONE |
+| [028](028-looks.md) | Looks to keep and use again; volumes on comparison sheets | P1 | M | LOW | 012, 026, 027 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -122,21 +123,16 @@ For artists:
 - Curved, twisted or spiral time axis; volumes that follow a drawn path.
 - Two films woven into one volume, or one film's motion shaping another.
 - Backgrounds with gradients, soft shadows, depth of field.
-- Save a "look" (colours, opacity, camera, scan) and apply it to another film.
 - Sound: spin or scan following the film's loudness.
 - Blender package with the camera move included.
 
 For researchers:
-- Batch: same settings over many films, for comparison sheets.
 - Average image, difference image and motion heat map for a section.
 - Subtitle import as a track; speech and music tracks.
 - A gallery with one still per shot, sortable by any measure.
-- Agreement between two coders.
 - Optional faces, shot scale and object detection, always marked as automatic.
 
 For everyone:
-- Project file that restores the whole session, and recent projects.
-- Presets for each mode, undo for settings, a queue of generations.
 - First-run guide with a small example film; Spanish interface.
 
 ## Not checked

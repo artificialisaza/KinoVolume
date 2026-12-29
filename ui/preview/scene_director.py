@@ -62,7 +62,7 @@ class SceneDirector:
             look = {"front": None} if film.look else {}  # its own choice for its mode
             scan.update_look(**{**before["look"], **look, **film.look})
             view.set_scanning(before["scan"] or film.uses("scan"))
-        self._quietly(change)
+        self.quietly(change)
 
     def follow(self, film):
         """*film* is the borrowed one after a change."""
@@ -91,7 +91,7 @@ class SceneDirector:
                 view.camera.jump(pose, draw=False)
                 self._shown = view.camera.goal()
             view.update_planes()
-        self._quietly(change)
+        self.quietly(change)
         if draw:
             view.plotter.render()
 
@@ -155,7 +155,7 @@ class SceneDirector:
                 view.camera.jump(cm.move_focal(now, np.add(
                     now.focal, (0, 0, (view.dims()[2] - depth) / 2))), draw=False)
             view.update_planes()
-        self._quietly(change)
+        self.quietly(change)
         if before["spinning"]:
             view.set_spinning(True)
         view.plotter.render()
@@ -169,7 +169,7 @@ class SceneDirector:
         player = self._view.scan.player
         player.go_to(min(before["position"], player.n - 1))
 
-    def _quietly(self, change):
+    def quietly(self, change):
         """Do many things and draw once, afterwards."""
         plotter = self._view.plotter
         before, plotter.suppress_rendering = plotter.suppress_rendering, True

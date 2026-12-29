@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from config import APP_NAME
 from models import recipe, session_file
 from ui.locate_video import ask_for_video
+from ui.preview import look
 from ui.results_list import KeepDialog
 from utils import recent, unsaved
 from utils.export_metadata import load_result
@@ -118,23 +119,27 @@ class SessionDesk(QObject):
         window = self._window
         lab = window._lab.session.path if window._lab is not None else self.lab_path
         shelf = window.shelf
+        window.look_desk.remember()
         return {
             "film": session_file.describe(window.state),
             "recipe": recipe.take(window.state),
             "frame": int(window.frame_scrubber.playhead()),
             "view": window.current_view(),
-            "results": [{"path": item.folder} for item in shelf.items
-                        if item.saved and item.result is not None],
+            "results": [{"path": item.folder, **({"look": item.look} if item.look else {})}
+                        for item in shelf.items if item.saved and item.result is not None],
             "open": shelf.current.folder if shelf.current and shelf.current.saved else None,
             "lab": {"path": lab} if lab else None,
         }
 
     def _is_changed(self):
-        """Whether the file is behind.  Another view or frame isn't a change."""
+        """Whether the file is behind.  Another view, look or frame isn't a change."""
         if self.path is None:
             return False
-        now, saved = self.capture(), self._saved
-        return any(now[key] != saved[key] for key in ("film", "recipe", "results", "lab"))
+
+        def what_counts(document):
+            return (document["film"], document["recipe"], document["lab"],
+                    [entry["path"] for entry in document["results"]])
+        return what_counts(self.capture()) != what_counts(self._saved)
 
     def refresh_title(self):
         """The name of the session and of the film in the title of the window."""
@@ -246,7 +251,7 @@ class SessionDesk(QObject):
             window.settings_desk.history.begin()
         missing = 0
         for entry in document["results"]:
-            missing += not self._bring_back(entry["path"])
+            missing += not self._bring_back(entry)
         if missing:
             notes.append("1 result isn't in its place any more" if missing == 1 else
                          f"{missing} results aren't in their place any more")
@@ -276,14 +281,19 @@ class SessionDesk(QObject):
         box.exec()
         return box.clickedButton() is locate
 
-    def _bring_back(self, folder):
+    def _bring_back(self, entry):
         """Put a result on the shelf again.  Returns whether it is still there."""
+        folder = entry["path"]
         try:
             result, _ = load_result(folder)
         except (OSError, ValueError, KeyError, TypeError):
             return False
-        self._window.shelf.add(result, folder, not unsaved.is_marked(folder),
-                               made=os.path.getmtime(folder))
+        item = self._window.shelf.add(result, folder, not unsaved.is_marked(folder),
+                                      made=os.path.getmtime(folder))
+        try:
+            item.look = look.clean(entry["look"]) if "look" in entry else None
+        except ValueError:
+            pass
         return True
 
     def _open_lab_project(self, path, notes):

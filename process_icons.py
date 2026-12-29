@@ -101,3 +101,15 @@ for x, y in curve[0], curve[11], curve[-1]:
     draw.polygon([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], fill=(224, 112, 80, 255))
 moves.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "moves.png"))
 print("  saved resources/icons/moves.png")
+
+# Looks icon: three colours that overlap
+looks = Image.new("RGBA", (32 * S, 32 * S), (0, 0, 0, 0))
+for (x, y), fill in (((16, 11), (224, 224, 224, 255)), ((10.5, 20.5), (224, 112, 80, 255)),
+                     ((21.5, 20.5), (120, 160, 200, 255))):
+    disc = Image.new("RGBA", looks.size, (0, 0, 0, 0))
+    r = 7.6
+    ImageDraw.Draw(disc).ellipse([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S],
+                                 fill=(*fill[:3], 190))
+    looks = Image.alpha_composite(looks, disc)
+looks.resize((32, 32), Image.LANCZOS).save(os.path.join(icons_dir, "looks.png"))
+print("  saved resources/icons/looks.png")

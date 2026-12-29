@@ -124,14 +124,8 @@ class Move:
         """The same move around a volume of another size."""
         if self.dims is None or tuple(self.dims) == tuple(dims):
             return replace(self, dims=tuple(map(float, dims)))
-        factor = math.hypot(*dims) / math.hypot(*self.dims)
-        middle, new_middle = np.divide(self.dims, 2), np.divide(dims, 2)
-
-        def there(point):
-            return tuple(map(float, new_middle + np.subtract(point, middle) * factor))
         return replace(self, dims=tuple(map(float, dims)), keyframes=tuple(
-            k if k.pose is None else replace(k, pose=replace(
-                k.pose, position=there(k.pose.position), focal=there(k.pose.focal)))
+            k if k.pose is None else replace(k, pose=cm.fitted(k.pose, self.dims, dims))
             for k in self.keyframes))
 
     # --- playing -----------------------------------------------------------------

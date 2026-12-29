@@ -190,6 +190,7 @@ class PreviewToolbar(FloatingPanel):
     scan_toggled = Signal(bool)
     record_toggled = Signal(bool)
     moves_toggled = Signal(bool)
+    looks_clicked = Signal(QPoint)
 
     PAN_STEP = 30  # pixels per arrow click
 
@@ -326,7 +327,10 @@ class PreviewToolbar(FloatingPanel):
         info_row.setSpacing(2)
         self._views_btn = _IconBtn("views", "Views, projection and zoom speed")
         self._info_btn = _IconBtn("info", "How to navigate the 3D view")
+        self._looks_btn = _IconBtn("looks", "Looks: keep how this volume is shown, "
+                                   "and use it for others")
         info_row.addWidget(self._views_btn)
+        info_row.addWidget(self._looks_btn)
         info_row.addWidget(self._info_btn)
         self._info_widget.setVisible(False)
         body_layout.addWidget(self._info_widget)
@@ -392,6 +396,8 @@ class PreviewToolbar(FloatingPanel):
         self._bg_btn.clicked.connect(self._show_bg_menu)
         self._capture_btn.clicked.connect(self.capture_clicked)
         self._info_btn.clicked.connect(self.info_clicked)
+        self._looks_btn.clicked.connect(lambda: self.looks_clicked.emit(
+            self._looks_btn.mapToGlobal(QPoint(0, self._looks_btn.height() + 4))))
         self._straighten_btn.clicked.connect(self.straighten_clicked)
         self._invert_time_btn.clicked.connect(self.invert_time_clicked)
         self._reset_view_btn.clicked.connect(self.reset_view_clicked)
@@ -480,6 +486,9 @@ class PreviewToolbar(FloatingPanel):
 
     def show_moves(self, on):
         self._moves_btn.setChecked(on)
+
+    def set_looks_enabled(self, enabled):
+        self._looks_btn.setEnabled(enabled)
 
     def set_moves_enabled(self, enabled):
         self._moves_btn.setEnabled(enabled)

@@ -106,7 +106,7 @@ def test_free_faces_the_viewer(view):
     view.camera.finish()
     view.set_clipping(True)
     view._clip_panel.axis.setCurrentText("Free")
-    assert np.allclose(view._clipping.direction, (1, 0, 0), atol=1e-6)
+    assert np.allclose(view.clipping.direction, (1, 0, 0), atol=1e-6)
 
 
 def test_the_cut_survives_a_redraw_and_ends_with_the_scene(view):
@@ -123,7 +123,7 @@ def test_the_cut_survives_a_redraw_and_ends_with_the_scene(view):
                or actor.GetMapper().GetClippingPlanes().GetNumberOfItems() == 0
                for actor in view._mesh_actors)
     view.set_clipping(True)
-    assert view._clipping.position == 0.5
+    assert view.clipping.position == 0.5
 
 
 def test_planes_that_load_later_are_cut_too(preview3d, make_frames):

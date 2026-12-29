@@ -23,6 +23,7 @@ class ShelvedResult:
     made: float = field(default_factory=time.time)
     size: int = 0
     thumbnail: object = None  # a small picture as an array
+    look: dict | None = None  # how its volume was left in 3D, as in ui.preview.look
 
     @property
     def title(self):

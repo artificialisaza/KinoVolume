@@ -63,6 +63,7 @@ from models import recipe
 from models.result_shelf import ResultShelf
 from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
+from ui.look_desk import LookDesk
 from ui.queue_desk import QueueDesk
 from ui.session_desk import SessionDesk
 from ui.settings_desk import SettingsDesk
@@ -118,6 +119,7 @@ class MainWindow(QMainWindow):
         self._load_stylesheet()
         self._build_ui()
         self.settings_desk = SettingsDesk(self)
+        self.look_desk = LookDesk(self)
         self.session_desk = SessionDesk(self)
         self.queue_desk = QueueDesk(self)
         self._preview_toolbar.insertWidget(
@@ -684,6 +686,7 @@ class MainWindow(QMainWindow):
             self._preview_3d.export_view_clicked.connect(self._export_view)
             self._preview_3d.film_wanted.connect(self._locate_scan_film)
             self._preview_3d.captured.connect(self._report_capture)
+            self.look_desk.serve(self._preview_3d)
             self.preview_stack.addWidget(self._preview_3d)
         return self._preview_3d
 
@@ -828,19 +831,30 @@ class MainWindow(QMainWindow):
         """Put results side by side on one page."""
         from export import comparison_sheet
         from ui.sheet_dialog import SheetDialog
+        from ui.sheet_views import SheetViews
 
         self.playback.pause()
+        views = SheetViews(self)
         dialog = SheetDialog(
             [item for item in self.shelf.items if item.result is not None], list(ticked),
-            captures_dir(self.state.output_dir), self)
-        if dialog.exec():
+            captures_dir(self.state.output_dir), self, views)
+        wanted = dialog.exec()
+        views.close(keep_files=bool(wanted))
+        if wanted:
             sheet, path, width = dialog.chosen()
+
+            def work(progress):
+                try:
+                    return comparison_sheet.save(sheet, path, width, progress)
+                finally:
+                    views.folder.cleanup()
             self.exports.add(
-                "sheet", partial(comparison_sheet.save, sheet, path, width),
+                "sheet", work,
                 saved=self._report_export_done,
                 failed=lambda error: self._report_export_failure(
                     error, os.path.dirname(path), "Comparison sheet"))
         dialog.deleteLater()
+        views.deleteLater()
 
     def _use_settings_of(self, item):
         """Give the sidebar the settings that a result was made with."""
@@ -907,6 +921,7 @@ class MainWindow(QMainWindow):
         if not done or not name.strip():
             return
         old, shown = item.folder, item is self.shelf.current
+        self.look_desk.remember()  # its scene gets another name, too
         try:
             self.shelf.rename(item, name)
         except ValueError as error:

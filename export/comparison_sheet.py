@@ -23,6 +23,7 @@ from models.sheet_pictures import DOWN
 
 ROWS, GRID = "rows", "grid"
 TRUE_TIME, SAME_LENGTH = "true", "same"
+ALIKE, AS_LEFT = "alike", "as left"     # how the volumes of a sheet are looked at
 MOST_PIXELS = 250_000_000
 PDF_MM = 420.0              # width of a PDF, that of an A3 page lying on its side
 
@@ -48,12 +49,37 @@ class Entry:
     length: float = 0.0
     backwards: bool = False     # the last moment comes first
     picture: object = None      # an array as from read_clear, instead of a file
+    box: tuple | None = None    # left, top, right, bottom of the part to show, 0 to 1
+    paper: str | None = None    # the colour behind a picture that is partly clear
+    volume: str = ""            # a view of a volume in space: ALIKE or AS_LEFT
 
     def read(self):
         """The picture as it is, with time from left to right if it has any."""
         picture = read_clear(self.path) if self.picture is None else self.picture
+        if self.box is not None:
+            left, top, right, bottom = cut(self.box, picture.shape[1], picture.shape[0])
+            picture = picture[top:bottom, left:right]
+        if self.paper is not None and picture.shape[2] == 4:
+            picture = _on_paper(picture, self.paper)
         # As in the flat view: the left edge of the frame comes to lie at the bottom
         return np.rot90(picture) if self.time == DOWN else picture
+
+
+def cut(box, width, height):
+    """The pixels ``(left, top, right, bottom)`` of a part of a picture, at least one."""
+    left, right = round(box[0] * width), round(box[2] * width)
+    top, bottom = round(box[1] * height), round(box[3] * height)
+    left, top = min(left, width - 1), min(top, height - 1)
+    return left, top, max(left + 1, right), max(top + 1, bottom)
+
+
+def _on_paper(picture, color):
+    """An RGB copy; the colours of *picture* are multiplied by its opacity already."""
+    color = QColor(color)
+    clear = 255 - picture[:, :, 3]
+    return np.dstack([cv2.add(picture[:, :, channel], cv2.multiply(clear, value, scale=1 / 255))
+                      for channel, value in enumerate(
+                          (color.red(), color.green(), color.blue()))])
 
 
 @dataclass(frozen=True)
@@ -88,6 +114,10 @@ class Sheet:
             lines.append("All rows are equally high.")
         else:
             lines.append("Every picture keeps its proportions.")
+        if any(entry.volume == ALIKE for entry in self.entries):
+            lines.append("Volumes are drawn equally large, whatever they last.")
+        if any(entry.volume == AS_LEFT for entry in self.entries):
+            lines.append("Every volume has a view of its own: their sizes can't be compared.")
         if any(entry.time == DOWN for entry in self.entries):
             lines.append("Pictures of lying cuts are turned: the left edge of the frame is at "
                          "the bottom.")
@@ -355,6 +385,9 @@ def shapes_of(sheet):
         else:
             with Image.open(entry.path) as image:
                 size = image.size
+        if entry.box is not None:
+            left, top, right, bottom = cut(entry.box, *size)
+            size = right - left, bottom - top
         shapes.append(size[::-1] if entry.time == DOWN else size)
     return shapes
 

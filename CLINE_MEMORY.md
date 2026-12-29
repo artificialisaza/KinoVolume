@@ -51,6 +51,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `processing/estimates.py` | memory and disk a result needs |
 | `ui/queue_desk.py`, `ui/queue_list.py`, `ui/batch_dialog.py` | the queue in the window; its list; the same settings for many films |
 | `models/sheet_pictures.py`, `export/comparison_sheet.py`, `ui/sheet_dialog.py` | which pictures a result has and how time runs in them; results on one page |
+| `ui/sheet_views.py` | borrows the 3D view to take pictures of volumes for a sheet, and gives it back |
 | `export/small_pictures.py`, `ui/small_reader.py` | small copies of pictures, read on a thread |
 | `utils/unsaved.py`, `utils/captures.py` | marks, sizes and the Trash; folder and names of captures |
 | `export/fill_scene.py` | which Fill frames are shown, where; used by the preview **and** the export |
@@ -76,6 +77,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/volume_scan.py` | joins a scan's player, marks, film, dragging and keys; the 3D view asks it |
 | `ui/preview/scan_player.py`, `scan_film.py`, `scan_marks.py`, `scan_drag.py`, `scan_panel.py` | its clock; film frames; outline, number and handle; dragging; controls |
 | `ui/preview/motion_timeline.py`, `move_presets.py` | keyframes and what they give at a moment; ready-made moves; no Qt or VTK |
+| `ui/preview/look.py`, `ui/look_desk.py`, `utils/named_store.py` | how a volume is looked at, as a dictionary; looks per result, saved or the same for all; things kept under a name in a file |
 | `ui/preview/scene_director.py` | puts a moment of a film into the 3D view, and everything back afterwards |
 | `ui/preview/video_recorder.py` | writes MP4, PNGs or ProRes on a thread; whole or not at all |
 | `ui/preview/render_video.py`, `render_dialog.py` | renders a film picture by picture; its settings |
@@ -182,6 +184,19 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - With "Show" on, planes are sorted and drawn with SSAA like in a scan. With "Everything",
   planes have no shader property at all and nothing about rendering changes.
 - `VideoJob.run()` doesn't let Qt work: finish loading first in tests.
+
+## Looks
+
+- `look.take(view)` and `look.put(view, look)` are the only way in and out. A new control of the
+  3D view that isn't a setting of the sidebar needs a line in `_READERS`, in `take` and in `put`.
+- Everything in a look is relative to the volume. The camera holds the `dims` it was made for;
+  `camera_math.fitted` moves it to other ones, for looks and for moves.
+- `begin_scene` tells `LookDesk.left` how the old scene looked and asks `wanted` for the new one;
+  `_finish_scene` applies it. While `LookDesk.paused`, neither happens: `SheetViews` uses the view.
+  Empty the view *before* ending the pause, or the last picture's look is kept for that result.
+- Looks change planes, which are settings of the sidebar: `SheetViews` blocks the view's signals.
+- Side views of a filled volume without perspective turn a few degrees (`camera_math._EDGE_ON`);
+  exactly edge-on there is nothing to see.
 
 ## Videos
 

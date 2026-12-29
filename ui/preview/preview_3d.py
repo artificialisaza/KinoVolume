@@ -20,6 +20,7 @@ from config import FILL_TEXTURE_BUDGET, PREVIEW_TEXTURE_MAX
 from export.fill_scene import layout_from_settings, list_frames
 from models.time_map import TimeMap
 from ui.preview import camera_math
+from ui.preview import look as view_look
 from ui.preview.camera_controller import CameraController
 from ui.preview.clipping import Clipping
 from ui.preview.fill_volume import FillVolume
@@ -109,6 +110,9 @@ class Preview3D(QWidget):
 
     # "Export this view..." was clicked.
     export_view_clicked = Signal()
+
+    # "Looks" was clicked; carries where its menu belongs.
+    looks_clicked = Signal(QPoint)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -203,6 +207,10 @@ class Preview3D(QWidget):
         self._toolbar.scan_toggled.connect(self.set_scanning)
         self._toolbar.record_toggled.connect(self.set_recording)
         self._toolbar.moves_toggled.connect(self.set_moves)
+        self._toolbar.looks_clicked.connect(self.looks_clicked)
+        #: Remembers how each volume was left; has ``left(scene, look)`` and ``wanted(scene)``
+        self.looks = None
+        self._look_wanted = None  # for the scene that is about to be drawn
         self._scene_id = None
         self._time_inverted = False
         self._wireframe_on = False
@@ -214,7 +222,7 @@ class Preview3D(QWidget):
         self.navigation = Navigation(
             self.plotter.interactor, self.camera, settings, parent=self)
         self.navigation.picked.connect(self._centre_on_pixel)
-        self._clipping = Clipping()
+        self.clipping = Clipping()
 
         # --- Panels on the left, opened from the toolbar ---
         self._views_panel = ViewsPanel(settings, self)
@@ -223,7 +231,7 @@ class Preview3D(QWidget):
         self._views_panel.closed.connect(lambda: self._show_views_panel(False))
         self._spin_panel = SpinPanel(self.camera, self)
         self._spin_panel.closed.connect(lambda: self.set_spinning(False))
-        self._clip_panel = ClipPanel(self._clipping, self._looking_along, self)
+        self._clip_panel = ClipPanel(self.clipping, self._looking_along, self)
         self._clip_panel.changed.connect(self._draw_clipped)
         self._clip_panel.closed.connect(lambda: self.set_clipping(False))
         self.recorder = LiveRecorder(self)
@@ -294,12 +302,7 @@ class Preview3D(QWidget):
         bl = QLabel("Blend:")
         blend_layout.addWidget(bl)
         self._blend_combo = QComboBox()
-        self._blend_combo.addItems([
-            "Standard",
-            "Ghost (front)", "Ghost (far)",
-            "Depth fade (front)", "Depth fade (far)",
-            "X-ray (front)", "X-ray (far)",
-        ])
+        self._blend_combo.addItems(view_look.BLENDS)
         self._blend_combo.setFixedWidth(150)
         self._blend_combo.setToolTip(
             "Standard — true depth-sorted transparency; every layer is\n"
@@ -401,6 +404,7 @@ class Preview3D(QWidget):
         self._mesh_actors = []
         self._scene_kind = None  # "fill", "orthogonal" or None for the others
         self._bg_transparent = False  # track transparent background for captures
+        self._background = None       # as in a look: a name, "clear" or None
         # Cuboid-fill depth ordering.  The stacked frame planes are translucent
         # and VTK renders translucent actors in their add-order rather than
         # depth-sorted, which made the old "Standard" blend composite correctly
@@ -524,17 +528,21 @@ class Preview3D(QWidget):
 
     def _set_bg_color(self, color):
         """Change the 3D plotter background colour.  ``None`` = interface default."""
-        if color is None:
-            self.plotter.set_background("#1e1e1e")
-            self._bg_transparent = False
-        elif color.alpha() == 0:
-            # Transparent background: use black for display, flag for capture
-            self.plotter.set_background("#000000")
-            self._bg_transparent = True
-        else:
-            self.plotter.set_background(color.name())
-            self._bg_transparent = False
+        self.set_background(color if color is None else
+                            view_look.CLEAR if color.alpha() == 0 else color.name())
         self.plotter.render()
+
+    def background(self):
+        """``#rrggbb``, "clear", or None for the colour of the interface."""
+        return self._background
+
+    def set_background(self, name):
+        """Change it without drawing."""
+        self._background = name
+        self._bg_transparent = name == view_look.CLEAR
+        # A transparent one is black on screen; pictures leave it out
+        self.plotter.set_background(
+            {None: "#1e1e1e", view_look.CLEAR: "#000000"}.get(name, name))
 
     def captures_dir(self):
         """The folder for pictures and videos of this view."""
@@ -732,13 +740,18 @@ class Preview3D(QWidget):
             return False
         self.recorder.stop()
         self.moves_panel.leave_scene()
+        if self.looks is not None:
+            if self._scene_id is not None and self._dims is not None:
+                self.looks.left(self._scene_id, view_look.take(self))
+            self._look_wanted = self.looks.wanted(scene) if scene is not None else None
         self._scene_id = scene
-        self._time_inverted = False
+        self._time_inverted = (self._look_wanted or {}).get(
+            view_look.COLOURS, {}).get("inverted", False)
         self._wireframe_on = False
         self.set_spinning(False)
         self.set_clipping(False)
         self.set_scanning(False)
-        self._clipping.reset()
+        self.clipping.reset()
         self._frame_list = []
         self._frames_slider.setValue(100)
         # A quality change must not redraw the scene we are leaving.
@@ -789,10 +802,73 @@ class Preview3D(QWidget):
         self._toolbar.set_scan_enabled(self.scan.is_available())
         self.scan.set_volume(self._dims, self._time_inverted)
         self._toolbar.set_moves_enabled(True)
+        self._toolbar.set_looks_enabled(True)
         self.moves_panel.enter_scene(self._scene_id)
         if self._wireframe_on or self._scene_kind == "fill":
             self._apply_wireframe()  # fill planes may be kept from another scene
+        wanted, self._look_wanted = self._look_wanted, None
+        if wanted is not None:
+            self.director.quietly(lambda: view_look.put(self, wanted))
         self._apply_opacity()
+
+    def scene(self):
+        """The volume on screen as :meth:`begin_scene` named it, or None."""
+        return self._scene_id if self._dims is not None else None
+
+    def look(self):
+        """How the volume is looked at now: a dictionary as in :mod:`ui.preview.look`."""
+        return view_look.take(self)
+
+    def set_look(self, wanted):
+        """Look at the volume on screen like this."""
+        if self._dims is None:
+            return
+        self.moves_panel.leave()
+        self.set_spinning(False)
+        self.director.quietly(lambda: view_look.put(self, wanted))
+        self._update_quality_note()
+        self.plotter.render()
+
+    def is_fill(self):
+        return self._scene_kind == "fill"
+
+    def is_inverted(self):
+        return self._time_inverted
+
+    def set_inverted(self, inverted):
+        if inverted != self._time_inverted:
+            self._invert_time()
+
+    def is_wireframe(self):
+        return self._wireframe_on
+
+    def set_wireframe(self, on):
+        if on != self._wireframe_on:
+            self._wireframe_on = on
+            self._apply_wireframe()
+
+    def blend(self):
+        return self._blend_combo.currentText()
+
+    def set_blend(self, name):
+        self._blend_combo.setCurrentText(name)
+
+    def frames_opacity(self):
+        return self._frames_slider.value() / 100.0
+
+    def set_frames_opacity(self, opacity):
+        self._frames_slider.setValue(round(100 * opacity))
+
+    def planes(self):
+        """``(count, spacing, keep length)`` of a filled volume."""
+        return self._fill_sliders.values()
+
+    def set_planes(self, count, spacing, keep_length):
+        """Choose them, without drawing."""
+        if (count, spacing, keep_length) != self._fill_sliders.values():
+            self._fill_sliders.set_values(count, spacing, keep_length)
+            self.fill_settings_changed.emit(count, spacing, keep_length)
+            self._show_fill_layout(render=False)
 
     def display_cuboid(self, face_images, dimensions):
         """Render a textured cuboid from 6 face images.
@@ -955,7 +1031,7 @@ class Preview3D(QWidget):
     def _on_plane_added(self, actor):
         if self._wireframe_on:
             actor.GetProperty().SetRepresentationToWireframe()
-        self._clipping.apply([actor], self._dims)
+        self.clipping.apply([actor], self._dims)
 
     def _on_planes_loaded(self):
         if not self._loaded_timer.isActive():
@@ -1032,10 +1108,17 @@ class Preview3D(QWidget):
         view = self.plotter.interactor
         return view.width() / max(1, view.height())
 
+    def gap(self):
+        """The most space between two frames of a filled volume; 0 for a hollow one."""
+        if self._scene_kind != "fill":
+            return 0.0
+        z = self._fill_layout.z
+        return max((after - before for before, after in zip(z, z[1:])), default=0.0)
+
     def show_view(self, name):
         """Go to a view of ``VIEW_BUTTONS``."""
         if self._dims is not None:
-            self.camera.view(name, self.aspect())
+            self.camera.view(name, self.aspect(), self.gap())
 
     def _straighten(self):
         if self._dims is not None:
@@ -1090,7 +1173,7 @@ class Preview3D(QWidget):
     def set_clipping(self, on):
         """Cut the volume open or close it again, with its panel."""
         before = self._clip_panel.isHidden()
-        self._clipping.on = on = on and self._dims is not None
+        self.clipping.on = on = on and self._dims is not None
         if on:
             self._clip_panel.refresh()
         self._clip_panel.setVisible(on)
@@ -1117,7 +1200,7 @@ class Preview3D(QWidget):
         self._apply_opacity(render=not self.camera.is_moving())
 
     def _apply_clipping(self):
-        self._clipping.apply(
+        self.clipping.apply(
             self._mesh_actors + self._fill.actors(hidden=True)
             + list(self._frames.actors().values()) + self.scan.extra_actors(),
             self._dims, self.scan.halved())
@@ -1224,8 +1307,7 @@ class Preview3D(QWidget):
 
     def _toggle_wireframe(self):
         """Toggle between solid and wireframe rendering for all meshes."""
-        self._wireframe_on = not self._wireframe_on
-        self._apply_wireframe()
+        self.set_wireframe(not self._wireframe_on)
         self.plotter.render()
 
     def _apply_wireframe(self):
@@ -2007,6 +2089,7 @@ class Preview3D(QWidget):
         self._toolbar.set_clip_enabled(False)
         self._toolbar.set_scan_enabled(False)
         self._toolbar.set_moves_enabled(False)
+        self._toolbar.set_looks_enabled(False)
         self.set_moves(False)
         self.plotter.render()
 

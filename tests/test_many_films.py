@@ -602,7 +602,7 @@ def _entry(title="A film", length=10.0, size=(200, 50), color=(200, 30, 30), tim
 def _array(image):
     return np.frombuffer(image.constBits(), np.uint8).reshape(
         image.height(), image.bytesPerLine())[:, :3 * image.width()].reshape(
-            image.height(), image.width(), 3)
+            image.height(), image.width(), 3).copy()    # the image goes, and its memory
 
 
 def _draw(sheet, width=1200):
