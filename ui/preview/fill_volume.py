@@ -377,6 +377,12 @@ class FillVolume(QObject):
         wanted = fit_size(*self._size, self._requested_limit())
         return self._size, smallest, smallest[0] * smallest[1] < wanted[0] * wanted[1]
 
+    def set_budget(self, budget):
+        """Another amount of memory; pictures that suit it better are read at once."""
+        if budget != self._budget:
+            self._budget = budget
+            self._sharpen()
+
     def _requested_limit(self):
         limits = [n for n in (self._quality, self._hardware) if n]
         return min(limits, default=0)

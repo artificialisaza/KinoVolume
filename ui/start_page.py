@@ -7,13 +7,16 @@ from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
 )
 
-from utils import recent
+from utils import language, recent
 from utils.language import tr
 
 _STYLE = """
 QLabel#startTitle { color: #e8e8e8; font-size: 26px; font-weight: 600; }
 QLabel#startHint { color: #8c8c8c; font-size: 13px; }
 QLabel#startHead { color: #b0b0b0; font-size: 12px; font-weight: 600; }
+QPushButton#quiet { background: transparent; border: none; color: #9a9a9a; padding: 4px 10px; }
+QPushButton#quiet:hover { color: #ffffff; }
+QPushButton#quiet:checked { color: #ffffff; font-weight: 600; }
 QListWidget { background: transparent; border: none; color: #d8d8d8; font-size: 13px;
               outline: 0; }
 QListWidget::item { padding: 6px 8px; border-radius: 4px; }
@@ -31,6 +34,8 @@ class StartPage(QWidget):
     go_on_wanted = Signal()
     recent_wanted = Signal(str, str)  # kind, path
     first_steps_wanted = Signal()
+    language_wanted = Signal(str)     # a code of utils/language.py
+    settings_wanted = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -89,7 +94,34 @@ class StartPage(QWidget):
         self.recent_list.itemActivated.connect(self._on_recent)
         self._box.addWidget(self.recent_list)
         self._box.addStretch(3)
+        self._box.addLayout(self._foot())
         self.refresh("")
+
+    def _foot(self):
+        """The languages, each by its own name, and the way to all settings."""
+        row = QHBoxLayout()
+        row.setSpacing(2)
+        row.addStretch()
+        self.languages = {}
+        for code, name in language.LANGUAGES.items():
+            button = self.languages[code] = QPushButton(name)
+            button.setObjectName("quiet")
+            button.setCheckable(True)
+            button.setChecked(code == language.language())
+            button.clicked.connect(lambda _=False, code=code: self._on_language(code))
+            row.addWidget(button)
+        row.addSpacing(14)
+        self.settings_button = QPushButton(tr("Settings…"))
+        self.settings_button.setObjectName("quiet")
+        self.settings_button.clicked.connect(self.settings_wanted)
+        row.addWidget(self.settings_button)
+        row.addStretch()
+        return row
+
+    def _on_language(self, code):
+        for other, button in self.languages.items():        # the one that is spoken now
+            button.setChecked(other == language.language())
+        self.language_wanted.emit(code)
 
     @staticmethod
     def _hint(text):

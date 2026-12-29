@@ -31,6 +31,8 @@ películas y compararlas, está la [guía del Laboratorio](lab.md).
 6. La parte que se usa, de Entrada a Salida.
 7. Reproducir, ir al siguiente corte, poner Entrada y Salida.
 
+El engranaje de arriba a la derecha abre los [ajustes](#ajustes). Ahí también está el idioma.
+
 ### Elegir una parte de la película
 
 Todo empieza con una buena parte. Reproduce con la barra espaciadora, avanza fotograma a fotograma
@@ -170,13 +172,14 @@ Cada resultado vuelve como lo dejaste.
 
 ## Llévatelo
 
-Todo lo que sacas de una vista va a la carpeta “Captures”, al lado de tus resultados.
+Todo lo que sacas de una vista va a la carpeta “Captures”, al lado de tus resultados, o a la carpeta
+que elijas en los ajustes.
 
 ### Una imagen
 
 La cámara en la barra de arriba a la derecha guarda lo que ves. El botón del fondo, a su lado,
 cambia lo que hay detrás del volumen: un color, nada (“Transparente”) o un degradado. Con “Dos
-colores…” haces el tuyo.
+colores…” haces el tuyo. Para imprimir, los ajustes tienen un tamaño mayor.
 
 ### Un video
 
@@ -233,12 +236,32 @@ también te ofrece seguir donde estabas.
   muestra un segundo igual de largo en cada película; “Todos igual de largos” pone el medio de uno
   debajo del medio del otro.
 
+## Ajustes
+
+“Ajustes…” está detrás del engranaje de arriba a la derecha, en la primera página, en el menú de la
+app (⌘,) y en el menú “Proyecto” del Laboratorio. Lo que eliges vale de inmediato.
+
+| Página | Qué hay |
+| --- | --- |
+| “General” | El idioma, y si la app empieza con la primera página o con lo que estaba abierto la última vez |
+| “Guardar” | Las carpetas de los resultados y de las imágenes y videos, qué pasa con los resultados que no guardaste, los tipos de archivo |
+| “Vista 3D” | El aspecto con el que empieza un volumen nuevo, su calidad, el tamaño de las imágenes del botón de la cámara, cómo acerca el ratón |
+| “Video” | Con qué empieza “Crear video” |
+| “Laboratorio” | Si una película nueva se analiza sola |
+| “Almacenamiento” | Lo que la app guarda en este computador, cuánto ocupa, y botones para eliminarlo |
+
+Para cambiar el idioma, elígelo en la primera página o en “General”. La app se abre de nuevo, y
+vuelve lo que estaba abierto. [Muéstrame los ajustes](#show-settings)
+
+“Como al principio” deshace todo menos el idioma y las carpetas.
+
 ## Si algo no funciona
 
 | Qué ves | Qué hacer |
 | --- | --- |
 | Tarda mucho, o se llena el disco | Toma una parte más corta, un “Paso” mayor, un marco más pequeño, o “Vacío (solo bordes)” |
 | El volumen gira despacio | Menos “Fotogramas”, o menos “Calidad” |
+| La app habla el idioma equivocado | Abajo en la primera página están los dos idiomas |
 | Es solo un bloque negro | Baja la “Opacidad”, o elige “Lo que se mueve” o “Partes claras” en “Mostrar” |
 | La imagen está al revés | Visto de frente, un volumen relleno es como un espejo. Pulsa `2` para verlo por detrás |
 | Se movió una película | La app la busca al lado de los resultados y después te pregunta |

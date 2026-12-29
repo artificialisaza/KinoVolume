@@ -5,10 +5,11 @@ about the same events (and keys: ``q`` closes the view).
 """
 
 import math
+import weakref
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 
-from utils.settings import load_setting, save_setting
+from utils import preferences
 
 DEGREES_PER_PIXEL = 0.25
 WHEEL_NOTCH = 1.08       # how much closer one notch goes
@@ -25,18 +26,32 @@ _BUTTONS = {
 
 
 class NavigationSettings:
-    """How zooming feels to this user; remembered between sessions."""
+    """How zooming feels to this user; remembered between sessions.
+
+    Every volume has one of these, and they all follow when one of them is changed.
+    """
+
+    NAMES = "zoom_speed", "invert_zoom", "scroll_zooms"
+    _all = weakref.WeakSet()
 
     def __init__(self):
-        speed = load_setting("zoom_speed", 1.0)
-        self.zoom_speed = min(4.0, max(0.1, float(speed))) if isinstance(
-            speed, (int, float)) else 1.0
-        self.invert_zoom = bool(load_setting("invert_zoom", False))
-        self.scroll_zooms = bool(load_setting("scroll_zooms", False))
+        self._load()
+        self._all.add(self)
+
+    def _load(self):
+        for name in self.NAMES:
+            setattr(self, name, preferences.get(name))
 
     def save(self):
-        for name in ("zoom_speed", "invert_zoom", "scroll_zooms"):
-            save_setting(name, getattr(self, name))
+        for name in self.NAMES:
+            preferences.put(name, getattr(self, name))
+        self.follow()
+
+    @classmethod
+    def follow(cls):
+        """What is written down counts for every volume from now on."""
+        for settings in cls._all:
+            settings._load()
 
 
 class Navigation(QObject):

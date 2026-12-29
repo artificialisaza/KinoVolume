@@ -31,6 +31,8 @@ comparing them, there is the [guide to the Lab](lab.md).
 6. The part that is used, from In to Out.
 7. Play, go to the next cut, set In and Out.
 
+The gear at the top right opens the [settings](#settings). The language is there, too.
+
 ### Choose a part of the film
 
 Everything begins with a good part. Play with the space bar, go frame by frame with the arrow
@@ -164,13 +166,14 @@ Every result comes back as you left it.
 
 ## Take it with you
 
-Everything that you take of a view goes to the folder “Captures”, beside your results.
+Everything that you take of a view goes to the folder “Captures”, beside your results, or to the
+folder that you choose in the settings.
 
 ### A picture
 
 The camera in the bar at the top right saves what you see. The button for the background beside
 it changes what is behind the volume: one colour, nothing at all (“Transparent”), or a gradient.
-“Two colours…” makes one of your own.
+“Two colours…” makes one of your own. For print, the settings have a larger size.
 
 ### A video
 
@@ -225,12 +228,32 @@ go on where you were.
   a second equally long in every film; “All equally long” puts the middle of one under the
   middle of the other.
 
+## Settings
+
+“Settings…” is behind the gear at the top right, on the first page, in the menu of the app
+(⌘,) and in the menu “Project” of the Lab. What you choose counts at once.
+
+| Page | What is there |
+| --- | --- |
+| “General” | The language, and whether the app begins with the first page or with what was open the last time |
+| “Saving” | The folders for results and for pictures and videos, what happens to results that you didn't save, the kinds of file |
+| “3D view” | The look that a new volume begins with, its quality, the size of the pictures of the camera button, how the mouse zooms |
+| “Video” | What “Render video” begins with |
+| “Lab” | Whether a new film is analysed by itself |
+| “Storage” | What the app keeps on this computer, how much it is, and buttons that delete it |
+
+To change the language, choose it on the first page or at “General”. The app opens again, and what
+was open comes back. [Show me the settings](#show-settings)
+
+“As at the Beginning” takes back everything but the language and the folders.
+
 ## If something doesn't work
 
 | What you see | What to do |
 | --- | --- |
 | It takes very long, or the disk gets full | Take a shorter part, a higher “Skip”, a smaller frame, or “Void (edges only)” |
 | The volume is slow to turn | Fewer “Frames”, or a lower “Quality” |
+| The app speaks the wrong language | Both languages are at the bottom of the first page |
 | It is only a black block | Lower the “Opacity”, or choose “What moves” or “Bright parts” under “Show” |
 | The picture is the wrong way round | Seen from the front, a filled volume is like a mirror. Press `2` for its back |
 | A film was moved | The app looks for it beside the results and then asks you |

@@ -197,7 +197,7 @@ DMG-only packaging (no rebuild):
 
 **New here?** *Help > First Steps with an Example Film* leads you in ten small steps from a short film of 1897 to a first volume and into the Lab. It shows where to press, and can do each step for you. **[The guide](resources/guide/en/app.md)** explains the rest with pictures; it is under Help, too.
 
-**¿En español?** KinoVolume starts in Spanish on a computer that is set to Spanish. *Help > Language · Idioma* changes it; it applies the next time you open the app. Las guías también están en español: [la aplicación](resources/guide/es/app.md) y [el Laboratorio](resources/guide/es/lab.md).
+**¿En español?** KinoVolume starts in English. *Español* at the bottom of the first page, or in **Settings**, changes it: the app opens again and brings back what was open. La aplicación empieza en inglés; con *Español*, abajo en la primera página, se abre de nuevo en español. Las guías también están en español: [la aplicación](resources/guide/es/app.md) y [el Laboratorio](resources/guide/es/lab.md).
 
 1. Click **Open Film…** and choose a source clip, or drop it on the window.
 2. Use the frame scrubber to choose the frame range you want to process.
@@ -225,6 +225,21 @@ If you are new to the app, start with a short frame range and a higher sampling 
 | Preview buttons | Toggle between mask, 2D result, and 3D result | Helps you validate settings before committing to another run |
 | Auto-name subfolder | Creates `{video}_{mode}_{timestamp}` | Keeps experimental runs separated and easier to revisit |
 | Unsaved results | Ask when you close, ask before the next one, or save every one | Tries don't pile up in your folder |
+
+### Settings
+
+The gear at the top right, *Settings…* on the first page, or ⌘, on a Mac. Everything counts at once.
+
+| Page | What you choose |
+| --- | --- |
+| General | Language (English, Spanish, or that of the computer); whether the app begins with the first page or with what was open the last time; back to how it all was at the beginning |
+| Saving | Folder for results; a folder of your own for pictures and videos (else `Captures`, beside the results); what happens to results you didn't save; PNG or TIFF, glTF or OBJ, paper size; whether metadata says where the film is |
+| 3D view | The look a new volume begins with, one look for all, quality, memory for filled volumes, size of the pictures of the camera button (as on screen or 4K), zoom |
+| Video | Size, speed and kind of file that *Render video…* begins with |
+| Lab | Analyse new films by themselves |
+| Storage | AI models that were fetched, analyses the Lab keeps, recent films, log files: how much they are, and buttons that delete them |
+
+The format and the paper in the sidebar are for the next results; Settings say what each start begins with. Films, results, looks and presets are never touched by a reset. If the folder for pictures is on a disk that isn't connected, they go to `Captures` until it's back.
 
 ### Undo, presets and sessions
 

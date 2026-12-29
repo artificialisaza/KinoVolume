@@ -333,8 +333,8 @@ class PreviewToolbar(FloatingPanel):
         util_row.setSpacing(2)
         self._bg_btn = _IconBtn("bg-color", tr("Change preview background colour"))
         self._capture_btn = _IconBtn("camera", tr("Take a snapshot of the current view\n"
-                                                  "(saved in the Captures folder, beside the "
-                                                  "results)"))
+                                                  "(“Saving” in the settings says where it "
+                                                  "goes)"))
         self._sound_btn = _IconBtn("sound", SOUND_TIP)
         self._sound_btn.setCheckable(True)
         self._sound_btn.setVisible(False)

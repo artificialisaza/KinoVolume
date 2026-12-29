@@ -27,6 +27,7 @@ from processing.region_job import measure_region
 from processing.sound_reader import listen
 from ui.lab.cursor import LabCursor
 from ui.preview.known_cuts import KnownCuts
+from utils import preferences
 from utils.language import tr
 
 logger = logging.getLogger(__name__)
@@ -229,6 +230,8 @@ class LabSession(QObject):
             self._paths[source.id] = path
             self.history.add(source, text=tr("Add film"))
             known = source
+            if preferences.get("analyse_new_films"):
+                self.analyse_with_cuts(source.id)
         self._paths[known.id] = path
         self.films_changed.emit()
         self.show_film(known.id)
@@ -713,6 +716,13 @@ class LabSession(QObject):
                     AnalysisSettings(motion=motion), start, end),
             saved=done, failed=lambda error: self.message.emit(
                 tr("The analysis failed: {error}", error=error)))
+
+    def analyse_with_cuts(self, source_id, motion=False, stretch=None):
+        """The features of a film, and then its cuts if there are none yet."""
+        def then():
+            if not self.project.in_source("shots", source_id):
+                self.find_shots(source_id)
+        return self.analyse(source_id, motion, stretch, then)
 
     def listen(self, source_id, then=None):
         """Calculate loudness, pitch and tones of a film in the background."""

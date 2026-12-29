@@ -6,7 +6,8 @@
 
 ## Decisions
 
-- **The app starts in the language of the computer** if it has it, else in English. Help →
+- **The app starts in the language of the computer** if it has it, else in English (*changed by
+  [039](039-settings.md): always in English until another one is chosen*). Help →
   "Language · Idioma" changes it. That works from the next start, because many texts are made while
   the app loads.
 - **English stays in the code**, as `tr("Save…")`. A language is one file,

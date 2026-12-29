@@ -3,12 +3,11 @@ import os
 import sys
 
 from PIL import Image
-from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+from PySide6.QtCore import QLibraryInfo, QLocale, QTimer, QTranslator
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtWidgets import QApplication
 
-from utils import crash_log, fonts, language
-from utils.settings import load_setting
+from utils import crash_log, fonts, language, preferences, restart
 
 # A whole film in one picture can have more pixels than Pillow takes for an attack, and the only
 # pictures that are opened here are results.
@@ -34,8 +33,8 @@ def _configure_opengl():
 
 def _choose_language():
     """Before any window is imported: many texts are made while their module loads."""
-    chosen = os.environ.get("KINOVOLUME_LANGUAGE") or load_setting(language.SETTING)
-    computer = (*QLocale.system().uiLanguages(), QLocale().name())
+    chosen = os.environ.get("KINOVOLUME_LANGUAGE") or preferences.get(language.SETTING)
+    computer = language.know_computer((*QLocale.system().uiLanguages(), QLocale().name()))
     language.use(language.best(chosen, computer))
 
 
@@ -63,7 +62,11 @@ def main():
     _translate_qt(app)
     window = MainWindow()
     window.show()
-    sys.exit(app.exec())
+    QTimer.singleShot(0, lambda: window.session_desk.begin(restart.GO_ON in sys.argv))
+    ended = app.exec()
+    if window.preferences_desk.restart_wanted:
+        restart.start_again(go_on=window.session_desk.remembered)
+    sys.exit(ended)
 
 
 if __name__ == "__main__":

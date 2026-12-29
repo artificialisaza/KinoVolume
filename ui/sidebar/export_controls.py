@@ -17,11 +17,10 @@ from PySide6.QtWidgets import (
 
 from ui.sidebar.quiet import quiet
 from ui.widgets.choice import Choice
+from utils import preferences
 from utils.captures import default_output
 from utils.language import tr
-from utils.settings import (
-    load_last_output_dir, load_setting, save_last_output_dir, save_setting,
-)
+from utils.settings import load_last_output_dir, save_last_output_dir
 
 
 class ExportControls(QGroupBox):
@@ -37,6 +36,8 @@ class ExportControls(QGroupBox):
         last_dir = load_last_output_dir()
         if last_dir:
             self._state.output_dir = last_dir
+        self._state.image_format = preferences.get("image_format")
+        self._state.mesh_format = preferences.get("mesh_format")
         self._build_ui()
         self._connect_signals()
 
@@ -104,8 +105,8 @@ class ExportControls(QGroupBox):
                                                                 "next"),
                             (tr("Save every one"), "keep")):
             self.keep_combo.addItem(text, value)
-        self.keep_combo.setCurrentIndex(max(0, self.keep_combo.findData(
-            load_setting("unsaved_results", "close"))))
+        self.keep_combo.setCurrentIndex(
+            self.keep_combo.findData(preferences.get("unsaved_results")))
         self.keep_combo.setToolTip(
             tr("Results are kept until you decide. Those you don't want go to the Trash.\n"
                "Without “Auto-name subfolder” every result is saved at once."))
@@ -125,6 +126,7 @@ class ExportControls(QGroupBox):
         row1.addStretch()
         row1.addWidget(QLabel(tr("Paper:")))
         self.paper_combo = Choice(["A4", "A3", "Letter", "Legal", "Tabloid"])
+        self.paper_combo.setCurrentText(preferences.get("paper"))
         self.paper_combo.setToolTip(tr("Paper size for the printable unfold PDF"))
         self.paper_combo.setMinimumWidth(70)
         row1.addWidget(self.paper_combo)
@@ -156,15 +158,15 @@ class ExportControls(QGroupBox):
             tr("Lets KinoVolume find the video when you open these results again.\n"
                "The location can contain your user name; turn this off before\n"
                "sharing the folder with others."))
-        self.video_path_check.setChecked(load_setting("include_video_path", True))
+        self.video_path_check.setChecked(preferences.get("include_video_path"))
         self._state.include_video_path = self.video_path_check.isChecked()
         layout.addWidget(self.video_path_check)
 
         # Set default output directory
         if not self._state.output_dir:
-            default_dir = default_output()
-            self._state.output_dir = default_dir
-            self.dir_edit.setText(default_dir)
+            self._state.output_dir = default_output()
+        self.dir_edit.setText(self._state.output_dir)
+        self.show_settings()
 
     def _connect_signals(self):
         self.format_combo.currentTextChanged.connect(self._on_format_changed)
@@ -173,13 +175,13 @@ class ExportControls(QGroupBox):
         self.auto_subfolder_check.toggled.connect(self._update_subfolder_label)
         self.auto_subfolder_check.toggled.connect(self.keep_combo.setEnabled)
         self.keep_combo.currentIndexChanged.connect(
-            lambda _: save_setting("unsaved_results", self.keep_combo.currentData()))
+            lambda _: preferences.put("unsaved_results", self.keep_combo.currentData()))
         self.pdf_btn.clicked.connect(self.export_pdf_clicked.emit)
         self.video_path_check.toggled.connect(self._on_video_path_toggled)
 
     def _on_video_path_toggled(self, on):
         self._state.include_video_path = on
-        save_setting("include_video_path", on)
+        preferences.put("include_video_path", on)
 
     def _on_format_changed(self, text):
         self._state.image_format = text.lower()
@@ -190,13 +192,32 @@ class ExportControls(QGroupBox):
         self.settings_changed.emit()
 
     def _browse_dir(self):
-        chosen = QFileDialog.getExistingDirectory(self, tr("Select Output Directory"))
+        chosen = QFileDialog.getExistingDirectory(
+            self, tr("Select Output Directory"), self._state.output_dir)
         if chosen:
-            self._state.output_dir = chosen
-            self.dir_edit.setText(chosen)
-            self._update_subfolder_label()
-            self.settings_changed.emit()
-            save_last_output_dir(chosen)
+            self.set_output_dir(chosen)
+
+    def set_output_dir(self, folder):
+        """Every result goes there from now on."""
+        self._state.output_dir = folder
+        self.dir_edit.setText(folder)
+        self._update_subfolder_label()
+        self.settings_changed.emit()
+        save_last_output_dir(folder)
+
+    def follow(self, name):
+        """A preference of the app was changed elsewhere: show it here, where it counts."""
+        value = preferences.get(name)
+        if name == "image_format":
+            self.format_combo.setCurrentText(value.upper())
+        elif name == "mesh_format":
+            self.mesh_combo.setCurrentText(value)
+        elif name == "paper":
+            self.paper_combo.setCurrentText(value)
+        elif name == "unsaved_results":
+            self.keep_combo.setCurrentIndex(self.keep_combo.findData(value))
+        elif name == "include_video_path":
+            self.video_path_check.setChecked(value)
 
     def _update_subfolder_label(self):
         if not self.auto_subfolder_check.isChecked() or not self._state.output_dir:

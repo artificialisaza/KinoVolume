@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from config import FILL_TEXTURE_BUDGET, PREVIEW_TEXTURE_MAX
+from config import PREVIEW_TEXTURE_MAX
 from export import backdrop
 from export.fill_scene import layout_from_settings, list_frames
 from export.time_shape import KINDS, TWIST, TimeShape
@@ -52,6 +52,7 @@ from ui.widgets.visible_controls import VisibleControls
 from ui.widgets.view_panels import (
     VIEW_BUTTONS, ClipPanel, SoundPanel, SpinPanel, ViewsPanel, panel_style,
 )
+from utils import preferences
 from utils.captures import capture_path, captures_dir
 from utils.language import tr
 
@@ -70,6 +71,9 @@ _QUALITY_PRESETS = {
 _SAFE_TEXTURE_LIMIT = 8192
 # "Full" asks first above this amount of picture data
 _FULL_WARN_BYTES = 2 * 1024**3
+
+# The longer side of a large picture of the camera button
+_LARGE_CAPTURE = 3840
 
 # Scenes that can be exported as they are shown
 _EXPORT_TIPS = {
@@ -92,6 +96,11 @@ _NAVIGATION_HELP = (
 
 _SLIDER_MS = 16        # the fill sliders redraw at most this often
 _LOADED_MS = 100       # newly loaded planes are shown in batches
+
+
+def _memory():
+    """Bytes of pictures that a volume may keep, as the settings of the app say."""
+    return preferences.get("fill_memory") * 1_000_000
 
 
 class Preview3D(QWidget):
@@ -434,7 +443,7 @@ class Preview3D(QWidget):
         # only when viewed from the back.  For a true "Standard" we keep the
         # planes sorted back-to-front relative to the camera so every layer is
         # visible from any angle.  The planes themselves belong to FillVolume.
-        self._fill = FillVolume(self.plotter, FILL_TEXTURE_BUDGET, parent=self)
+        self._fill = FillVolume(self.plotter, _memory(), parent=self)
         self._fill.plane_added.connect(self._on_plane_added)
         self._fill.changed.connect(self._on_planes_loaded)
         # One frame travelling through the volume
@@ -549,6 +558,16 @@ class Preview3D(QWidget):
                 self._current_max_tex = _QUALITY_PRESETS[preset]
                 return
 
+    def choose_quality(self, label):
+        """Draw the volume on screen again in another quality."""
+        if label != self.quality():
+            self.set_quality(label)
+            self._on_quality_changed(self._quality_combo.currentText())
+
+    def show_navigation(self):
+        """How zooming feels was changed elsewhere."""
+        self._views_panel.show_settings()
+
     def _set_bg_color(self, color):
         """From the menu: a QColor, or a name as in export.backdrop."""
         if isinstance(color, QColor):
@@ -581,9 +600,18 @@ class Preview3D(QWidget):
         """The folder for pictures and videos of this view."""
         return captures_dir(self._output_dir)
 
+    def set_memory(self):
+        """The amount of memory in the settings of the app is another one now."""
+        self._fill.set_budget(_memory())
+
     def _capture(self):
         """Save a PNG screenshot of the 3D view at the current preview quality."""
         path = capture_path(self.captures_dir(), self._capture_name, "3d", "png")
+        size = self.capture_size()
+        if size != self.plotter.render_window.GetSize() and not self.recorder.running:
+            self._capture_larger(path, size)
+            self.captured.emit(path)
+            return
 
         handle = self.scan.show_handle(False)  # a tool, not part of the picture
         self.plotter.render()
@@ -593,6 +621,26 @@ class Preview3D(QWidget):
         self.scan.show_handle(handle)
         self.plotter.render()
         self.captured.emit(path)
+
+    def capture_size(self):
+        """The pixels of a picture that is taken now, as the settings of the app say.
+
+        Never less than on screen, and never more than the graphics card can draw.
+        """
+        width, height = self.plotter.render_window.GetSize()
+        longer = side = max(width, height)
+        if preferences.get("capture_size") == preferences.LARGE:
+            side = max(longer, min(_LARGE_CAPTURE, self.director.largest_side()))
+        return round(width * side / longer), round(height * side / longer)
+
+    def _capture_larger(self, path, size):
+        """The same view, drawn once more with more pixels."""
+        self.director.start_pictures(clear=self._bg_transparent)
+        try:
+            Image.fromarray(self.director.take(size)).save(path)
+        finally:
+            self.director.end_pictures()
+            self.plotter.render()
 
     def _on_quality_changed(self, text):
         """Redraw the current scene at the newly selected quality."""
@@ -1971,7 +2019,7 @@ class Preview3D(QWidget):
         if picture is not None:
             height, width = picture.shape[:2]
             picture = self._fit(picture, *picture_limit(
-                width, height, FILL_TEXTURE_BUDGET))
+                width, height, _memory()))
         if self._frames.set_picture(frame, picture):
             self._draw_frames_soon()
 

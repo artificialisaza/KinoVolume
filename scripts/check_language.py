@@ -110,7 +110,9 @@ def lists():
         "ways to combine": {f"{name}|combine" for name in tables.COMBINE},
         "anything else": ["Picture", "{n} chosen shots", "{n} chosen sections",
                           "{n} chosen items",
-                          "KinoVolume uses this language the next time that you open it"],
+                          "KinoVolume uses this language the next time that you open it",
+                          "KinoVolume opens again to speak {language}.",
+                          "What is open now comes back.", "Later"],
         "months": language._MONTHS,
     }
 

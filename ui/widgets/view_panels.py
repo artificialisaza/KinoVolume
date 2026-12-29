@@ -12,6 +12,7 @@ from ui.preview.camera_controller import SPIN_AXES
 from ui.preview.clipping import AXES
 from ui.preview.sound_picture import KINDS
 from ui.preview.sound_wall import PLACES
+from ui.sidebar.quiet import quiet
 from ui.widgets.choice import Choice
 from ui.widgets.floating_panel import FloatingPanel
 from utils.language import tr
@@ -138,7 +139,7 @@ class ViewsPanel(ViewPanel):
         self.scroll.setChecked(settings.scroll_zooms)
         self.scroll.toggled.connect(lambda on: self._set("scroll_zooms", on))
         self.wide(self.scroll)
-        self._on_speed(self.speed.value())
+        self.show_settings()
 
     def _on_speed(self, percent):
         self._speed_note.setText(f"{percent} %")
@@ -149,6 +150,18 @@ class ViewsPanel(ViewPanel):
     def _set(self, name, on):
         setattr(self._settings, name, on)
         self._settings.save()
+
+    def showEvent(self, event):
+        self.show_settings()
+        super().showEvent(event)
+
+    def show_settings(self):
+        """They can be changed in the settings of the app and at another volume too."""
+        with quiet(self.speed, self.invert, self.scroll):
+            self.speed.setValue(round(self._settings.zoom_speed * 100))
+            self.invert.setChecked(self._settings.invert_zoom)
+            self.scroll.setChecked(self._settings.scroll_zooms)
+        self._speed_note.setText(f"{self.speed.value()} %")
 
     def show_parallel(self, parallel):
         self.parallel.blockSignals(True)

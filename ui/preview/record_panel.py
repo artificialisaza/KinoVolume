@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton
 from ui.preview.scene_director import read_window
 from ui.preview.video_recorder import RecorderError, VideoRecorder, even
 from ui.widgets.view_panels import ViewPanel
+from utils.captures import captures_name
 from utils.language import tr
 from utils.reveal import BUTTON_TEXT, reveal
 
@@ -204,7 +205,8 @@ class RecordPanel(ViewPanel):
         elif recorder.error:
             self.text.setText(recorder.error)
         elif recorder.path is not None:
-            text = tr("Saved {seconds:.1f} s in Captures.", seconds=recorder.seconds())
+            text = tr("Saved {seconds:.1f} s in {place}.", seconds=recorder.seconds(),
+                      place=captures_name())
             if recorder.repeated:
                 pictures = "picture" if recorder.repeated == 1 else "pictures"
                 text += (tr(" Drawing was too slow for {repeated} {pictures}, which repeat the "

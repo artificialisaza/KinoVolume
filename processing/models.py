@@ -91,6 +91,20 @@ def is_here(model):
     return os.path.isfile(path_of(model))
 
 
+def is_fetched(model):
+    """Whether it lies in the cache folder: only then it can be deleted."""
+    return is_here(model) and path_of(model) != resource_path("models", model.file)
+
+
+def delete(model):
+    """Take a fetched model away; it can be fetched again.  Those of the app stay."""
+    if is_fetched(model):
+        try:
+            os.unlink(path_of(model))
+        except OSError:
+            logger.warning("Could not delete %s", path_of(model))
+
+
 def fetch(model, progress=lambda done, total: None):
     """The path of a model, fetched first if it isn't here.
 

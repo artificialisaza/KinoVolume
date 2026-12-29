@@ -223,7 +223,7 @@ class KeepDialog(QDialog):
         title.setWordWrap(True)
         layout.addWidget(title)
         note = QLabel(tr("Tick the ones to keep. The others go to the Trash, where you can still "
-                         "get them back. Pictures and videos in Captures always "
+                         "get them back. Pictures and videos that you saved always "
                          "stay.") if trash else
                       tr("The ones you tick are saved and come back with the session. The others "
                          "stay in the list of results, not saved."))

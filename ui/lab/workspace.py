@@ -39,6 +39,7 @@ from ui.locate_video import ask_for_video
 from ui.widgets.export_status import ExportStatus
 from ui.widgets.short_label import ShortLabel
 from ui.widgets.transport_bar import transport_icon
+from utils import preferences
 from utils.find_video import find_video
 from utils.language import moment, tr
 from utils.reveal import BUTTON_TEXT, reveal
@@ -58,6 +59,7 @@ _SENSITIVITY = ((tr("Fewer cuts"), 30), (tr("Normal"), 50), (tr("More cuts"), 70
 
 class LabWorkspace(QWidget):
     cuts_changed = Signal()             # the cuts of the film that is shown
+    settings_wanted = Signal()          # of the whole app
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -373,6 +375,7 @@ class LabWorkspace(QWidget):
         menu.addAction(tr("Export a research package…"), lambda: self.export(PACKAGE))
         menu.addSeparator()
         menu.addAction(tr("What the numbers mean…"), self.explain)
+        menu.addAction(tr("Settings…"), self.settings_wanted.emit)
 
     # -- files that go out and come in ---------------------------------------------------
 
@@ -638,7 +641,8 @@ class LabWorkspace(QWidget):
             volume = session.add_volume(source_id, **values) if source_id and values else None
         if volume is not None:
             self.films.open(volume.id)
-        if source_id and not session.features(source_id).done.any():
+        if (source_id and not session.features(source_id).done.any()
+                and not (preferences.get("analyse_new_films") and session.is_analysing())):
             self.notice.offer(_NOT_ANALYSED, (tr("Analyse"), self.analyse))
 
     def shows(self, path):
@@ -677,11 +681,7 @@ class LabWorkspace(QWidget):
 
         if self.notice.words.text() == _NOT_ANALYSED:       # it happens now
             self.notice.clear()
-
-        def then():
-            if not session.project.in_source("shots", source_id):
-                session.find_shots(source_id)
-        session.analyse(source_id, motion, stretch, then)
+        session.analyse_with_cuts(source_id, motion, stretch)
 
     def listen(self):
         """Loudness, pitch and tones of the film, and show them in the timeline."""

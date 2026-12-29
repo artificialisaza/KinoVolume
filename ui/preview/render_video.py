@@ -18,8 +18,9 @@ from ui.preview import captions as text
 from ui.preview.captions import Captions
 from ui.preview.motion_timeline import State
 from ui.preview.video_recorder import (
-    MP4, PRORES, RecorderError, VideoRecorder, is_transparent,
+    MP4, PRORES, RecorderError, VideoRecorder, find_ffmpeg, is_transparent,
 )
+from utils import preferences
 from utils.language import tr
 
 #: name -> size in pixels
@@ -45,6 +46,14 @@ class VideoSettings:
     kind: str = MP4
     background: str | None = None   # a colour; None is the one on screen
     captions: Captions = field(default_factory=Captions)
+
+    @classmethod
+    def at_start(cls):
+        """As the settings of the app say."""
+        width, height = preferences.get("video_size").split("x")
+        kind = preferences.get("video_kind")
+        return cls((int(width), int(height)), preferences.get("video_rate"),
+                   kind if kind != PRORES or find_ffmpeg() else MP4)
 
 
 class SpinAndScan:

@@ -4,6 +4,8 @@ import os
 import re
 from datetime import datetime
 
+from utils import preferences
+
 FOLDER = "Captures"
 
 
@@ -13,8 +15,19 @@ def default_output():
 
 
 def captures_dir(output_dir):
-    """One folder for all modes, beside the results and never inside one."""
+    """One folder for all modes, beside the results and never inside one.
+
+    Or the folder that was chosen in the settings, as long as it is there: a disk can be away.
+    """
+    own = preferences.get("captures_folder")
+    if own and os.path.isdir(own):
+        return own
     return os.path.join(output_dir or default_output(), FOLDER)
+
+
+def captures_name():
+    """What the folder of :func:`captures_dir` is called, for messages."""
+    return os.path.basename(captures_dir("")) or FOLDER
 
 
 def capture_name(result):

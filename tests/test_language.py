@@ -69,9 +69,10 @@ def test_a_language_that_is_not_there_is_english(speak):
 
 
 @pytest.mark.parametrize("chosen, computer, spoken", (
-    ("", ("es-419", "en-CO"), "es"), ("en", ("es-419",), "en"), (None, ("fr-FR", "es-ES"), "es"),
-    ("es", (), "es"), ("", ("ja-JP",), "en"), ("nonsense", ("C",), "en")))
-def test_the_choice_counts_and_then_the_computer(chosen, computer, spoken):
+    ("", ("es-419", "en-CO"), "es"), ("en", ("es-419",), "en"), ("es", (), "es"),
+    ("", ("fr-FR", "es-ES"), "es"), ("", ("ja-JP",), "en"),
+    (None, ("es-ES",), "en"), ("nonsense", ("es-ES",), "en")))
+def test_the_choice_counts_and_the_computer_only_if_it_was_chosen(chosen, computer, spoken):
     assert language.best(chosen, computer) == spoken
 
 
@@ -260,25 +261,31 @@ def test_the_windows_open_without_a_missing_text(code):
 
 def test_the_language_is_chosen_in_the_help_menu(qapp, isolated_user_files):
     from ui.main_window import MainWindow
+    language.know_computer(("es-CO",))
     window = MainWindow()
+    asked = []
+    window.preferences_desk.ask_to_restart = lambda code: asked.append(code)    # "Later"
     menu = next(menu for menu in window.findChildren(QMenu) if "Idioma" in menu.title())
-    first, english, spanish = menu.actions()
-    assert first.isChecked() and [english.text(), spanish.text()] == ["English", "Español"]
+    english, spanish, computer = menu.actions()
+    assert english.isChecked() and [english.text(), spanish.text()] == ["English", "Español"]
     spanish.trigger()
-    assert load_setting(language.SETTING) == "es"
-    assert "próxima vez" in window.statusBar().currentMessage()     # said in the new language
-    english.trigger()
-    assert load_setting(language.SETTING) == "en"
-    assert "next time" in window.statusBar().currentMessage()
-    first.trigger()
-    assert not load_setting(language.SETTING) and first.isChecked()
+    assert load_setting(language.SETTING) == "es" and asked == ["es"]
+    assert not window.preferences_desk.restart_wanted
+    english.trigger()                   # what is spoken already: nothing to ask
+    assert load_setting(language.SETTING) == "en" and asked == ["es"]
+    computer.trigger()
+    assert load_setting(language.SETTING) == "" and computer.isChecked() and asked == ["es"] * 2
     window.close()
+    language.know_computer(())
 
 
-def test_the_app_starts_in_the_chosen_language(monkeypatch, speak):
+def test_the_app_starts_in_english_and_then_in_the_chosen_language(monkeypatch, speak):
     import main
     monkeypatch.delenv("KINOVOLUME_LANGUAGE", raising=False)
     from utils.settings import save_setting
+    monkeypatch.setattr(main.QLocale, "uiLanguages", lambda self: ["es-CO"], raising=False)
+    main._choose_language()
+    assert language.language() == "en"                      # a Spanish computer, nothing chosen
     save_setting(language.SETTING, "es")
     main._choose_language()
     assert language.language() == "es"

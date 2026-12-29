@@ -15,6 +15,7 @@ from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent,
 )
 from ui.widgets.choice import Choice
+from utils.captures import captures_name
 from utils.language import counted, tr
 from utils.reveal import BUTTON_TEXT, reveal
 
@@ -52,10 +53,12 @@ def _saved_scenes(job):
     count = len(job.saved)
     if job.by_hand:
         folders = tr("a folder") if count == 1 else tr("{count} folders", count=count)
-        return (tr("Saved {folders} in Captures. {by_hand}. “Read me.txt” says how to open the "
-                   "scene in Blender.", folders=folders, by_hand=job.by_hand))
+        return (tr("Saved {folders} in {place}. {by_hand}. “Read me.txt” says how to open the "
+                   "scene in Blender.", folders=folders, place=captures_name(),
+                   by_hand=job.by_hand))
     scenes = tr("the scene") if count == 1 else tr("{count} scenes", count=count)
-    return tr("Saved {scenes} in Captures. A double click opens it in Blender.", scenes=scenes)
+    return tr("Saved {scenes} in {place}. A double click opens it in Blender.", scenes=scenes,
+              place=captures_name())
 
 
 class RenderDialog(QDialog):
@@ -398,7 +401,8 @@ class RenderDialog(QDialog):
             self.status.setText(_saved_scenes(job))
         else:
             films = counted(len(job.saved), "1 video", "{n} videos")
-            self.status.setText(tr("Saved {films} in Captures.", films=films))
+            self.status.setText(tr("Saved {films} in {place}.", films=films,
+                                   place=captures_name()))
         if job.missing:
             self.status.setText(
                 tr("{words} In {missing} pictures the travelling frame couldn't be read, so they "

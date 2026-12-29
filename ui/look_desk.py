@@ -6,13 +6,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from models.result import scene_id
+from models.result import result_kind, scene_id
 from ui.preview import look as looks
-from utils import settings
+from utils import preferences
 from utils.language import tr
 from utils.named_store import NamedStore
 
-_SAME = "same_look"
+_SAME, _START = "same_look", "start_look"
 _GROUP = "3d"
 
 
@@ -25,7 +25,7 @@ class LookDesk(QObject):
         self._view = None
         self._shared = None     # the look of the volume that was on screen last
         self.paused = False     # somebody else is using the view for a while
-        self.same = bool(settings.load_setting(_SAME, False))
+        self.same = preferences.get(_SAME)
         self.store = NamedStore(".kinovolume_looks.json", "looks")
         self.menu = QMenu(tr("Looks"), window)
         self.menu.setToolTipsVisible(True)
@@ -51,14 +51,42 @@ class LookDesk(QObject):
             item.look = look
 
     def wanted(self, scene):
-        """The look for a volume that is about to be drawn; None for the usual one."""
+        """The look for a volume that is about to be drawn; None for the usual one.
+
+        A result that was open before comes back as it was left; a new one begins as the
+        settings of the app say.
+        """
         if self.paused:
             return None
         if self.same and self._shared is not None:
             # How far apart the planes are is a setting of the sidebar, the same for all anyway
             return looks.without(self._shared, looks.PLANES)
         item = self._item(scene)
-        return item.look if item is not None else None
+        found = item.look if item is not None else None
+        if found is None:
+            result = item.result if item is not None else self._window._last_result
+            found = self._at_start(result_kind(result) == "cuboid_fill")
+        return found
+
+    def _at_start(self, is_fill):
+        """The look that new volumes begin with, or None for the usual one."""
+        place, _, name = preferences.get(_START).partition(":")
+        found = None
+        if place == "app" and (is_fill or name not in looks.NEED_FILL):
+            found = looks.BUILT_IN.get(name)
+        elif place == "own":
+            try:
+                found = looks.clean(self.store.get(_GROUP, name))
+            except ValueError:          # another program wrote in the file, or it is gone
+                found = None
+        return None if found is None else looks.without(found, looks.PLANES)
+
+    def start_choices(self):
+        """``(name, value)`` for the settings of the app, the usual one first."""
+        found = [(tr(name), f"app:{name}") for name, look in list(looks.BUILT_IN.items())[1:]
+                 if looks.PLANES not in look]       # those are a setting of the sidebar
+        own = [(name, f"own:{name}") for name in self.store.names(_GROUP)]
+        return [(tr(next(iter(looks.BUILT_IN))), ""), *found, *own]
 
     def remember(self):
         """Note how the volume on screen looks now, without changing anything."""
@@ -68,7 +96,7 @@ class LookDesk(QObject):
 
     def set_same(self, on):
         self.same = on
-        settings.save_setting(_SAME, on)
+        preferences.put(_SAME, on)
 
     # --- the menu -------------------------------------------------------------------------
 
@@ -158,6 +186,8 @@ class LookDesk(QObject):
         new = " ".join(new.split())[:80]
         if done and new and new != name and self._may_replace(new):
             self._keep(lambda: self.store.rename(_GROUP, name, new))
+            if preferences.get(_START) == f"own:{name}":
+                preferences.put(_START, f"own:{new}")
 
     def delete(self, name):
         if QMessageBox.question(

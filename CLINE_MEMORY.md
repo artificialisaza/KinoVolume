@@ -103,6 +103,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `lab/shots.py`, `lab/shot_lists.py`, `lab/stats.py` | finding and correcting cuts; importing lists; ASL and the like |
 | `ui/locate_video.py` | asks for a missing film |
 | `utils/language.py`, `resources/language/es.json`, `scripts/check_language.py` | the words of the interface in other languages; what lacks |
+| `utils/preferences.py` | what is chosen once for the whole app: names, usual values, what makes sense |
+| `ui/preferences_window.py`, `ui/preferences_desk.py` | the window with those settings; carries them out in the main window, language, restart |
+| `utils/restart.py` | opens the app again when it has ended (`main.py`), for the language |
 | `ui/widgets/choice.py`, `ui/widgets/short_label.py` | a list that shows translations and speaks English; a line that ends in … |
 | `ui/preview/known_cuts.py` | cuts of an analysed film for the timeline and the 3D strip |
 | `ui/widgets/view_panels.py` | the Views, Spin and Cut open panels |
@@ -435,7 +438,7 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
   Version 1 folders still load. Never put the path anywhere else in the file.
 - Only `FillVolume` may touch the Fill actors. Its planes arrive after the scene is set
   up: reset the clipping range when they do, and use `plane_added` for new actors.
-- Fill pictures share 1.5 GB (`FILL_TEXTURE_BUDGET`). "Full" is reduced to fit and says so.
+- Fill pictures share 1.5 GB (`fill_memory` in the settings). "Full" is reduced to fit and says so.
 - When comparing renders, use a new `pv.Plotter` for each scene. A bare plotter reused
   after `clear()` drew with an old camera; the app's own preview doesn't.
 - `Preview3D` is one shared widget: inversion, wireframe and clip flags outlive a scene.
@@ -444,8 +447,8 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - An export works on what it was given when it was added. Nothing in it may read
   `ProjectState` or a widget. Trimesh exports can be cancelled only between steps.
 - Don't generate into the folder of a running export; `MainWindow` refuses it.
-- Captures of every view go to `captures_dir(state.output_dir)`; name them with
-  `capture_path`. `_present_result` tells the views where before it draws.
+- Captures of every view go to `captures_dir(state.output_dir)`, which knows the folder of the
+  settings; name them with `capture_path`, and in messages the folder with `captures_name()`. `_present_result` tells the views where before it draws.
 - `reason_against`, `prepare` and `complete` in `processing/generation.py` serve Generate and the
   queue. A new check or a new entry in the metadata belongs there, or the two differ.
 - A job reads its own `ProjectState`, never the window's. The queue holds while the window
@@ -461,6 +464,11 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
 - A new setting needs a line in `recipe.FIELDS`, a widget in the panel's `show_settings`, a value
   in `presets.py` and one in `OTHER` (`tests/test_settings_you_keep.py`). Undo, presets, sessions
   and the batch then know it. Names in `FIELDS` are part of saved files.
+- **Settings of the app** (`utils/preferences.py`) are not settings of a volume (`recipe.FIELDS`).
+  A new one needs a line in `PREFERENCES`, a row in `ui/preferences_window.py`, a branch in
+  `PreferencesDesk.follow` if it can count at once, and a line in both guides. Read them with
+  `preferences.get`, never `load_setting`: a value that makes no sense then counts as not chosen.
+  The language is English until somebody chooses another one, whatever the computer speaks.
 - `show_settings` never announces a change (`ui/sidebar/quiet.py`). What the user changes must
   end in one of the signals in `SettingsDesk.watch`, or undo doesn't see it.
 - ⌘O, ⌘S and ⌘Z also belong to the Lab. While it is open the window's own keys are *removed*:

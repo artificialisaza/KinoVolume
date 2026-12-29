@@ -46,7 +46,7 @@ class MovesPanel(QWidget):
         self._recording = False
         self._updating = False
         self.dialog = None           # while it's open
-        self.settings = VideoSettings()
+        self.settings = VideoSettings.at_start()
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.PreciseTimer)
         self._timer.setInterval(_TICK_MS)

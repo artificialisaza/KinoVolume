@@ -53,6 +53,7 @@ handed to an agent that has never seen this project.
 | [036](036-found-automatically.md) | Extras: subtitles as a track, speech and music found by a program, hearing the film while it plays | P2 | M | MED | 023, 035 | DONE |
 | [037](037-people-and-things.md) | Extras: faces, shot scale, people, animals and vehicles found by a program | P3 | M | LOW | 036 | DONE |
 | [038](038-two-colours-behind.md) | A background that goes from one colour to another | P3 | S | LOW | 028, 029 | DONE |
+| [039](039-settings.md) | Settings for the whole app; it starts in English and the language is easy to find | P1 | M | LOW | 033 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 

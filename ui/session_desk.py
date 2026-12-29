@@ -3,7 +3,7 @@
 import logging
 import os
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
@@ -13,15 +13,18 @@ from ui.locate_video import ask_for_video
 from ui.preview import look
 from ui.results_list import KeepDialog
 from ui.tour import was_seen
-from utils import recent, unsaved
+from utils import preferences, recent, unsaved
 from utils.export_metadata import load_result
 from utils.find_video import find_video
 from utils.language import counted, tr
+from utils.settings import load_setting, save_setting
 
 logger = logging.getLogger(__name__)
 
 _FILES = tr("KinoVolume sessions (*{suffix})", suffix=session_file.SUFFIX)
 _LAB = ".kvlab"
+_GOING_ON = "going_on"      # while what was open the last time comes back
+_SETTLED = 5000             # ms until that surely worked
 
 
 class SessionDesk(QObject):
@@ -34,6 +37,7 @@ class SessionDesk(QObject):
         self.lab_path = None    # a Lab project that is opened when the Lab is
         self._saved = None      # what was in the file
         self._keyed = []        # (action, its key): off while the Lab is open
+        self.remembered = False     # what was open is kept for the next start
 
         page = window.start_page
         page.film_wanted.connect(window.video_panel.ask_open)
@@ -223,6 +227,28 @@ class SessionDesk(QObject):
         self.refresh_title()
         return True
 
+    def begin(self, go_on=False):
+        """The window is there: go on with the last time, if that is wanted.
+
+        Not if the app ended while it did so the last time: then it would never open again.
+        """
+        if not go_on and preferences.get("at_start") != preferences.GO_ON:
+            return
+        failed = load_setting(_GOING_ON, False)
+        save_setting(_GOING_ON, not failed)
+        if failed:
+            self._window.statusBar().showMessage(
+                tr("KinoVolume ended when it opened what was there the last time, so it begins "
+                   "with the start page now."), 15000)
+        elif self._last_said():
+            self.go_on()
+        QTimer.singleShot(_SETTLED, self._went_on)
+
+    @staticmethod
+    def _went_on():
+        if load_setting(_GOING_ON, False):
+            save_setting(_GOING_ON, False)
+
     def go_on(self):
         """Bring back what was open when the window closed the last time."""
         try:
@@ -351,10 +377,12 @@ class SessionDesk(QObject):
 
         This runs while the window closes, so nothing that goes wrong may stop it.
         """
+        self._went_on()
         try:
             document = {**self.capture(), "session": self.path}
             if document["film"] is not None or document["results"]:
                 session_file.write(session_file.last_path(), document)
+                self.remembered = True
         except Exception:  # noqa: BLE001 - closing matters more
             logger.exception("The state of this session couldn't be kept")
 

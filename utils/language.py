@@ -14,17 +14,25 @@ import time
 from utils.paths import resource_path
 
 LANGUAGES = {"en": "English", "es": "Español"}
-SETTING = "language"        # what people chose; nothing: the language of the computer
+SETTING = "language"        # what people chose; "": the language of the computer
 MARK = "mark"       # every translated text in brackets, to find the forgotten ones
 _GAP = "\u202f"      # between thousands: a comma would be read as a decimal one
 
 _now = "en"
+_computer = ()      # the languages that the computer is set to, the first one before the others
 _words = {}
 missing = set()     # texts that had no translation, for the tests
 
 
 def language():
     return _now
+
+
+def know_computer(names):
+    """Say what the computer speaks; main.py asks Qt for it."""
+    global _computer
+    _computer = tuple(names)
+    return _computer
 
 
 def use(code):
@@ -49,12 +57,21 @@ def said_in(code, text):
 
 
 def best(chosen, system=()):
-    """The language to use: the chosen one, else the first of the computer's that is there."""
-    for name in (chosen, *system):
+    """The language to use: the chosen one, and English until somebody chooses.
+
+    *system* are those of the computer. They count only if that was chosen, as ``""``.
+    """
+    for name in system if chosen == "" else (chosen,):
         code = str(name or "")[:2].lower()
         if code in LANGUAGES:
             return code
     return "en"
+
+
+def waiting(chosen, system=None):
+    """The code of a chosen language that only counts after a restart, or nothing."""
+    code = best(chosen, _computer if system is None else system)
+    return code if code != _now else ""
 
 
 def tr(text, /, *, sense=None, **values):

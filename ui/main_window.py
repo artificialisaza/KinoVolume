@@ -5,7 +5,7 @@ from functools import partial
 
 import numpy as np
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QActionGroup, QDesktopServices, QIcon
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QButtonGroup,
@@ -83,6 +83,8 @@ from models.result_shelf import ResultShelf
 from models.time_map import TimeMap
 from ui.locate_video import ask_for_video
 from ui.look_desk import LookDesk
+from ui.preferences_desk import PreferencesDesk
+from ui.preferences_window import LAB
 from ui.queue_desk import QueueDesk
 from ui.session_desk import SessionDesk
 from ui.settings_desk import SettingsDesk
@@ -104,14 +106,14 @@ from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
-from utils import language, recent, unsaved
-from utils.captures import capture_name, captures_dir, default_output
+from utils import recent, unsaved
+from utils.captures import capture_name, captures_dir, captures_name, default_output
 from utils.crash_log import log_dir
 from processing import object_detector
 from processing.export_job import ExportJob, ExportQueue
 from processing.generation import complete, prepare
 from utils.language import tr
-from utils.settings import load_setting, save_setting
+from utils.paths import resource_path
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +150,8 @@ class MainWindow(QMainWindow):
         self.queue_desk = QueueDesk(self)
         self._preview_toolbar.insertWidget(
             self._preview_toolbar.indexOf(self._btn_results), self.queue_desk.button)
+        self.preferences_desk = PreferencesDesk(self)
+        self._btn_settings.clicked.connect(lambda: self.preferences_desk.open())
         self.tour = Tour(self, self._tour_strip)
         self._guide = None
         self._build_menus()
@@ -309,6 +313,11 @@ class MainWindow(QMainWindow):
         self._btn_results = ResultsButton(self.shelf)
         self._preview_toolbar.addWidget(self._btn_save)
         self._preview_toolbar.addWidget(self._btn_results)
+        self._btn_settings = QToolButton()
+        self._btn_settings.setIcon(QIcon(resource_path("icons", "settings.png")))
+        self._btn_settings.setToolTip(tr("Settings: language, folders, 3D view, video, storage"))
+        self._btn_settings.setAccessibleName(tr("Settings"))
+        self._preview_toolbar.addWidget(self._btn_settings)
 
         preview_layout.addLayout(self._preview_toolbar)
         self._tour_strip = TourStrip()
@@ -469,30 +478,15 @@ class MainWindow(QMainWindow):
         edit_menu = self.menuBar().addMenu(tr("&Edit"))
         edit_menu.addAction(self.settings_desk.undo_action)
         edit_menu.addAction(self.settings_desk.redo_action)
+        edit_menu.addSeparator()
+        edit_menu.addAction(self.preferences_desk.action)
         help_menu = self.menuBar().addMenu(tr("&Help"))
         help_menu.addAction(tr("First Steps with an Example Film"), self.session_desk.first_steps)
         help_menu.addAction(tr("Guide to KinoVolume"), lambda: self.show_guide("app"))
         help_menu.addAction(tr("Guide to the Lab"), self._show_lab_guide)
         help_menu.addSeparator()
-        self._build_language_menu(help_menu)
+        self.preferences_desk.build_menu(help_menu)
         help_menu.addAction(tr("Open Log Folder"), self._open_log_folder)
-
-    def _build_language_menu(self, menu):
-        """Named in every language, so that nobody is lost in a foreign one."""
-        languages, group = menu.addMenu("Language · Idioma"), QActionGroup(self)
-        chosen = load_setting(language.SETTING)
-        for code, name in (("", tr("Like the computer")), *language.LANGUAGES.items()):
-            action = languages.addAction(name)
-            action.setCheckable(True)
-            action.setChecked(code == (chosen if chosen in language.LANGUAGES else ""))
-            action.triggered.connect(lambda _=False, code=code: self._choose_language(code))
-            group.addAction(action)
-
-    def _choose_language(self, code):
-        save_setting(language.SETTING, code)
-        self.statusBar().showMessage(language.said_in(
-            code or language.language(),
-            "KinoVolume uses this language the next time that you open it"), 8000)
 
     def _save_for_blender(self):
         """The volume on screen and its camera move as a Blender scene."""
@@ -548,6 +542,8 @@ class MainWindow(QMainWindow):
             self.session_desk.first_steps()
         elif place == "lab":
             self._btn_lab.click()
+        elif place == "settings":
+            self.preferences_desk.open()
 
     def _show_lab_guide(self):
         """The guide lies beside the Lab that it speaks of."""
@@ -591,6 +587,10 @@ class MainWindow(QMainWindow):
         in_lab = self._lab is not None and shown is self._lab
         self.settings_desk.set_keys(not in_lab)
         self.session_desk.set_keys(not in_lab)
+
+    def is_closing(self):
+        """Whether it closes by itself, as soon as the exports are finished."""
+        return self._closing_after_exports
 
     def is_generating(self):
         return self._generating_mode is not None
@@ -1195,8 +1195,9 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     def _report_capture(self, path):
-        self.statusBar().showMessage(tr("Saved {basename} in Captures",
-                                        basename=os.path.basename(path)), 5000)
+        self.statusBar().showMessage(tr("Saved {basename} in {folder}",
+                                        basename=os.path.basename(path),
+                                        folder=captures_name()), 5000)
 
     def _export_view(self):
         """Save the volume as it is on screen."""
@@ -1340,6 +1341,7 @@ class MainWindow(QMainWindow):
             from ui.lab.workspace import LabWorkspace
             self._lab = LabWorkspace()
             self._lab.cuts_changed.connect(self._show_lab_cuts)
+            self._lab.settings_wanted.connect(lambda: self.preferences_desk.open(LAB))
             self.preview_stack.addWidget(self._lab)
             if self.session_desk.lab_path:
                 self._lab.open(self.session_desk.lab_path)

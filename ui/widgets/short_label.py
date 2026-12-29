@@ -1,4 +1,4 @@
-"""A line of text that ends in … where the room ends."""
+"""A line of text that is cut with … where the room ends."""
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QPainter
@@ -8,12 +8,13 @@ from PySide6.QtWidgets import QLabel, QStyle, QStyleOption
 class ShortLabel(QLabel):
     """Takes *least* pixels at the minimum, so a long text never pushes other things away.
 
-    The whole text is in the tooltip, unless something else was put there.
+    The whole text is in the tooltip, unless something else was put there.  *cut* says where the
+    … goes; the end of a path says more than its beginning.
     """
 
-    def __init__(self, text="", least=40, parent=None):
+    def __init__(self, text="", least=40, parent=None, cut=Qt.ElideRight):
         super().__init__(text, parent)
-        self._least = least
+        self._least, self._cut = least, cut
 
     def minimumSizeHint(self):
         size = super().minimumSizeHint()
@@ -33,6 +34,6 @@ class ShortLabel(QLabel):
         option.initFrom(self)
         self.style().drawPrimitive(QStyle.PE_Widget, option, painter, self)
         room = self.contentsRect()
-        text = self.fontMetrics().elidedText(self.text(), Qt.ElideRight, room.width())
+        text = self.fontMetrics().elidedText(self.text(), self._cut, room.width())
         self.style().drawItemText(painter, room, int(self.alignment()), self.palette(),
                                   self.isEnabled(), text, self.foregroundRole())

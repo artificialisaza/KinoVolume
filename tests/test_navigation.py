@@ -9,6 +9,7 @@ from PySide6.QtGui import (
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QSpinBox
 
+from tests.conftest import wait
 from ui.preview import camera_math as cm
 
 NONE = Qt.NoModifier
@@ -31,9 +32,9 @@ def pose(view):
 
 
 def show(view):
+    """Shown and active: the first try can get lost behind a window that has just closed."""
     view.show()
-    view.activateWindow()
-    assert QTest.qWaitForWindowActive(view)
+    wait(lambda: view.activateWindow() or view.isActiveWindow())
 
 
 def rest(view):
