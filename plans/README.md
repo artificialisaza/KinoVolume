@@ -52,6 +52,7 @@ handed to an agent that has never seen this project.
 | [035](035-sound.md) | An extra: loudness, pitch and tones in the Lab and beside the volume | P2 | L | LOW | 022, 034 | DONE |
 | [036](036-found-automatically.md) | Extras: subtitles as a track, speech and music found by a program, hearing the film while it plays | P2 | M | MED | 023, 035 | DONE |
 | [037](037-people-and-things.md) | Extras: faces, shot scale, people, animals and vehicles found by a program | P3 | M | LOW | 036 | DONE |
+| [038](038-two-colours-behind.md) | A background that goes from one colour to another | P3 | S | LOW | 028, 029 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
@@ -129,10 +130,8 @@ Effort: S under half a session, M about one, L one to two, XL several.
 
 For artists:
 - Two films woven into one volume, or one film's motion shaping another.
-- Backgrounds with gradients, soft shadows, depth of field.
-
-For researchers:
-- Optional faces, shot scale and object detection, always marked as automatic.
+- Soft shadows and depth of field in the app itself; for now, a Blender scene (029) is the place
+  to try them.
 
 ## Not checked
 

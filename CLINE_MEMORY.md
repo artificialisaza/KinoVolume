@@ -82,6 +82,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/scene_director.py` | puts a moment of a film into the 3D view, and everything back afterwards |
 | `ui/preview/video_recorder.py` | writes MP4, PNGs or ProRes on a thread; whole or not at all |
 | `ui/preview/render_video.py`, `render_dialog.py` | renders a film picture by picture; its settings |
+| `export/backdrop.py`, `ui/preview/two_colors.py` | the background as one word (`#top-#bottom`, one colour, "clear", None): read, drawn, asked for |
 | `ui/preview/blender_job.py`, `export/blender_scene.py`, `resources/blender/open_in_blender.py` | asks the view for every moment of a film; writes pictures and `scene.json` and starts Blender; builds the scene inside Blender |
 | `export/print_solid.py`, `print_file.py`, `print_picture.py` | a Fill as one closed body; STL and 3MF; a picture of it without a graphics card |
 | `ui/print_dialog.py`, `ui/print_preview.py` | "Save for 3D Printing…"; the body that turns, made on a thread |

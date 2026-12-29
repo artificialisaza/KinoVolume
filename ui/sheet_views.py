@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from export import backdrop
 from models.result import result_kind
 from ui.preview import camera_math as cm
 from ui.preview import look as looks
@@ -32,7 +33,7 @@ class View:
 
     path: str
     box: tuple | None
-    paper: str | None       # the colour that the look has behind the volume
+    paper: str | None       # what the look has behind the volume, as export.backdrop
 
 
 class SheetViews(QObject):
@@ -173,7 +174,7 @@ class SheetViews(QObject):
         path = os.path.join(self.folder.name, f"{self._number}.png")
         Image.fromarray(picture).save(path, compress_level=1)
         paper = view.background()
-        return View(path, _box_of(picture), None if paper == looks.CLEAR else paper)
+        return View(path, _box_of(picture), None if paper == backdrop.CLEAR else paper)
 
     # --- afterwards -----------------------------------------------------------------------
 

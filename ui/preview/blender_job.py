@@ -15,7 +15,7 @@ import numpy as np
 import pyvista as pv
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from export import blender_scene
+from export import backdrop, blender_scene
 from export.blender_scene import BlenderError, Moment, Plane, Scene
 from models.video_source import VideoSource
 from ui.preview.fill_volume import budget_limit
@@ -174,13 +174,12 @@ class BlenderJob(QObject):
 
     def _scene(self, name):
         view, settings = self._view, self._settings
-        color = settings.background
-        if color is None and not view.is_transparent():
-            color = view.plotter.background_color
+        ground = settings.background
+        if ground is None:
+            ground = None if view.is_transparent() else view.background() or backdrop.INTERFACE
         stack = view.spacing() is not None
         scene = Scene(
-            name, settings.fps, settings.size, color and pv.Color(color).float_rgb,
-            [], self._moments, stack=stack)
+            name, settings.fps, settings.size, ground, [], self._moments, stack=stack)
         if stack:
             scene.planes, scene.largest = _fill_planes(view)
             scene.show, scene.frame_paths = view.visible_parts(), list(view.fill_view()[0])

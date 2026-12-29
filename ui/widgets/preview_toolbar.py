@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from export import backdrop
 from ui.widgets.floating_panel import FloatingPanel
 from utils.language import tr
 
@@ -74,9 +75,11 @@ class _BgColorPopover(QFrame):
     """Small popup panel with background-colour presets + custom picker.
 
     Emits `color_chosen(QColor)`.  Pass `None` for "default" (interface colour).
+    *gradients* offers two colours as well, as names of :mod:`export.backdrop`.
     """
 
-    color_chosen = Signal(object)  # QColor | None
+    color_chosen = Signal(object)  # QColor | str | None
+    two_colors_wanted = Signal()
 
     # Preset entries: (label, QColor | None)
     _PRESETS = [
@@ -85,8 +88,9 @@ class _BgColorPopover(QFrame):
         (tr("White"), QColor("#ffffff")),
         (tr("Transparent"), QColor(0, 0, 0, 0)),
     ]
+    _GRADIENTS = [(tr("Dark gradient"), backdrop.DARK), (tr("Light gradient"), backdrop.LIGHT)]
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, gradients=False):
         super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setObjectName("bgColorPopover")
@@ -114,10 +118,10 @@ class _BgColorPopover(QFrame):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(3)
 
-        for label, color in self._PRESETS:
+        for label, color in self._PRESETS + (self._GRADIENTS if gradients else []):
             btn = QPushButton(label)
             btn.setFixedHeight(26)
-            if color is not None:
+            if isinstance(color, QColor):
                 # Add a tiny colour swatch on the left via stylesheet
                 css_color = color.name(QColor.HexArgb) if color.alpha() < 255 else color.name()
                 swatch_style = (
@@ -141,6 +145,11 @@ class _BgColorPopover(QFrame):
         custom_btn.setFixedHeight(26)
         custom_btn.clicked.connect(self._pick_custom)
         layout.addWidget(custom_btn)
+        if gradients:
+            two_btn = QPushButton(tr("Two colours…"))
+            two_btn.setFixedHeight(26)
+            two_btn.clicked.connect(self._pick_two)
+            layout.addWidget(two_btn)
 
         self.adjustSize()
 
@@ -154,6 +163,10 @@ class _BgColorPopover(QFrame):
         if dlg.exec():
             self.color_chosen.emit(dlg.selectedColor())
         self.close()
+
+    def _pick_two(self):
+        self.close()  # first: the question shows its colours in the view
+        self.two_colors_wanted.emit()
 
 
 # ---------------------------------------------------------------------------
@@ -170,7 +183,8 @@ class PreviewToolbar(FloatingPanel):
     pan_requested(dx: int, dy: int)   -- dx/dy in pixels: e.g. (-20, 0) = pan left
     rotate_cw_clicked()
     rotate_ccw_clicked()
-    bg_color_changed(color: QColor | None)  -- None = restore default
+    bg_color_changed(color: QColor | str | None)  -- None = restore default, str = a gradient
+    two_colors_clicked()              -- 3D only: ask for a gradient
     capture_clicked()
     """
 
@@ -180,6 +194,7 @@ class PreviewToolbar(FloatingPanel):
     rotate_cw_clicked = Signal()
     rotate_ccw_clicked = Signal()
     bg_color_changed = Signal(object)
+    two_colors_clicked = Signal()
     capture_clicked = Signal()
     info_clicked = Signal()
     straighten_clicked = Signal()
@@ -539,8 +554,9 @@ class PreviewToolbar(FloatingPanel):
     # ------------------------------------------------------------------
 
     def _show_bg_menu(self):
-        popover = _BgColorPopover(self)
+        popover = _BgColorPopover(self, gradients=self._over_3d)
         popover.color_chosen.connect(self.bg_color_changed)
+        popover.two_colors_wanted.connect(self.two_colors_clicked)
         # Position below the bg button
         btn_pos = self._bg_btn.mapToGlobal(QPoint(0, self._bg_btn.height() + 4))
         popover.move(btn_pos)

@@ -615,6 +615,8 @@ A look is how a volume is shown: camera, background, opacity, blend, what stays 
 
 A look fits films of any size and length: places and distances are parts of the volume. It changes only the view, never the result or its files.
 
+**The background** has its own button beside the camera: the colour of the window, black, white, any other colour, transparent, a dark or a light gradient, or *Two colours…* from top to bottom, which you see behind the volume while you choose. It belongs to the look, and pictures, videos, comparison sheets and Blender scenes have it too.
+
 ### Only what moves stays visible
 
 In a Cuboid Fill, **Show** (bottom right of the 3D view) chooses which parts of the frames you see. The rest is see-through, so people become ribbons and walls disappear. Nothing is generated again; you can try it on any Fill volume you already have.

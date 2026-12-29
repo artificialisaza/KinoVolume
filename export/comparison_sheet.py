@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 )
 
 from config import APP_NAME, APP_VERSION
+from export import backdrop
 from export.export_result import Cancelled
 from export.small_pictures import read_clear
 from models.sheet_pictures import DOWN
@@ -52,7 +53,7 @@ class Entry:
     backwards: bool = False     # the last moment comes first
     picture: object = None      # an array as from read_clear, instead of a file
     box: tuple | None = None    # left, top, right, bottom of the part to show, 0 to 1
-    paper: str | None = None    # the colour behind a picture that is partly clear
+    paper: str | None = None    # behind a picture that is partly clear, as export.backdrop
     volume: str = ""            # a view of a volume in space: ALIKE or AS_LEFT
 
     def read(self):
@@ -75,10 +76,15 @@ def cut(box, width, height):
     return left, top, max(left + 1, right), max(top + 1, bottom)
 
 
-def _on_paper(picture, color):
+def _on_paper(picture, name):
     """An RGB copy; the colours of *picture* are multiplied by its opacity already."""
-    color = QColor(color)
+    top, bottom = (QColor(color) for color in backdrop.colors(name))
     clear = 255 - picture[:, :, 3]
+    if top != bottom:
+        rows = np.linspace(top.getRgb()[:3], bottom.getRgb()[:3], len(picture))[:, None]
+        behind = np.rint(rows * (clear[:, :, None] / 255))
+        return np.minimum(picture[:, :, :3] + behind, 255).astype(np.uint8)
+    color = top
     return np.dstack([cv2.add(picture[:, :, channel], cv2.multiply(clear, value, scale=1 / 255))
                       for channel, value in enumerate(
                           (color.red(), color.green(), color.blue()))])

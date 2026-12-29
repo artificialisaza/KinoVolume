@@ -65,6 +65,19 @@ def close_without_asking(monkeypatch):
     monkeypatch.setattr("utils.unsaved._to_trash", lambda folder: not shutil.rmtree(folder))
 
 
+@pytest.fixture(autouse=True)
+def no_question_stays_open(qapp):
+    """A dialog that a test left behind would hold back what later tests wait for."""
+    yield
+    for _ in range(10):
+        left = QApplication.activeModalWidget()
+        if left is None:
+            return
+        left.close()
+        left.setParent(None)
+        left.deleteLater()
+
+
 def finish_exports(window, timeout=20.0):
     """Let the background exports of *window* end."""
     wait(lambda: not window.exports.is_busy(), timeout)

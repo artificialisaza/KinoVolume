@@ -11,13 +11,14 @@ from vtkmodules.vtkRenderingCore import vtkCellPicker
 from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
 
 from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider,
     QVBoxLayout, QWidget,
 )
 
 from config import FILL_TEXTURE_BUDGET, PREVIEW_TEXTURE_MAX
+from export import backdrop
 from export.fill_scene import layout_from_settings, list_frames
 from export.time_shape import KINDS, TWIST, TimeShape
 from export.time_shape import length as time_length
@@ -39,6 +40,7 @@ from ui.preview.scene_director import SSAA, SceneDirector
 from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
+from ui.preview.two_colors import TwoColors
 from ui.preview.volume_scan import VolumeScan
 from ui.preview.volume_sound import VolumeSound
 from ui.widgets.fill_sliders import FillSliders
@@ -131,7 +133,7 @@ class Preview3D(QWidget):
 
         # --- 3D plotter fills the widget ---
         self.plotter = QtInteractor(self)
-        self.plotter.set_background("#1e1e1e")
+        backdrop.paint(self.plotter, None)
         # Enable supersampling antialiasing to smooth visible edges of textured
         # cuboids and cylinders.  SSAA gives the best quality for crisp edges
         # at the cost of a small performance hit; falls back gracefully if the
@@ -201,6 +203,7 @@ class Preview3D(QWidget):
         self._toolbar.zoom_in_clicked.connect(lambda: self.camera.zoom_by(_ZOOM_STEP))
         self._toolbar.zoom_out_clicked.connect(lambda: self.camera.zoom_by(1 / _ZOOM_STEP))
         self._toolbar.bg_color_changed.connect(self._set_bg_color)
+        self._toolbar.two_colors_clicked.connect(self._choose_two_colors)
         self._toolbar.capture_clicked.connect(self._capture)
         self._toolbar.info_clicked.connect(self._show_info_popup)
         self._toolbar.straighten_clicked.connect(self._straighten)
@@ -547,23 +550,32 @@ class Preview3D(QWidget):
                 return
 
     def _set_bg_color(self, color):
-        """Change the 3D plotter background colour.  ``None`` = interface default."""
-        self.set_background(color if color is None else
-                            view_look.CLEAR if color.alpha() == 0 else color.name())
+        """From the menu: a QColor, or a name as in export.backdrop."""
+        if isinstance(color, QColor):
+            color = backdrop.CLEAR if color.alpha() == 0 else color.name()
+        self.set_background(color)
         self.plotter.render()
 
+    def _choose_two_colors(self):
+        """Ask for a gradient; the view shows it while the question is open."""
+        before = self._background
+        dialog = TwoColors(before if backdrop.is_gradient(before) else backdrop.DARK, self)
+        dialog.changed.connect(self._set_bg_color)
+        self._set_bg_color(dialog.name())
+        if not dialog.exec():
+            self._set_bg_color(before)
+        dialog.deleteLater()
+
     def background(self):
-        """``#rrggbb``, "clear", or None for the colour of the interface."""
+        """As in export.backdrop; None is the colour of the interface."""
         return self._background
 
     def set_background(self, name):
         """Change it without drawing."""
         self._background = name
-        self._bg_transparent = name == view_look.CLEAR
+        self._bg_transparent = name == backdrop.CLEAR
         self._place_sound()
-        # A transparent one is black on screen; pictures leave it out
-        self.plotter.set_background(
-            {None: "#1e1e1e", view_look.CLEAR: "#000000"}.get(name, name))
+        backdrop.paint(self.plotter, name)
 
     def captures_dir(self):
         """The folder for pictures and videos of this view."""

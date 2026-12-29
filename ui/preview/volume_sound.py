@@ -9,7 +9,7 @@ from dataclasses import replace
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from export import time_shape
+from export import backdrop, time_shape
 from models.result import result_kind
 from models.time_map import TimeMap
 from ui.preview import sound_picture
@@ -162,11 +162,7 @@ class VolumeSound(QObject):
         return ends[::-1] if turned else ends
 
     def _on_light(self):
-        background = self._view.background()
-        if not background or background[0] != "#":
-            return False
-        red, green, blue = (int(background[i:i + 2], 16) for i in (1, 3, 5))
-        return 0.299 * red + 0.587 * green + 0.114 * blue > 128
+        return backdrop.is_light(self._view.background())
 
     def line(self, width, height):
         """The surface at one moment: two points in a picture, or None."""

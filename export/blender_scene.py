@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PIL import Image
 
+from export import backdrop
 from export.time_shape import Placed, far_to_near, quaternion
 from processing.visible_parts import Strengths, cut_out
 from utils.language import tr
@@ -79,7 +80,7 @@ class Scene:
     name: str
     fps: int
     size: tuple
-    background: tuple | None        # red, green, blue from 0 to 1; None for no background
+    background: str | None          # as in export.backdrop, but None for no background
     planes: list
     moments: list
     stack: bool = False             # the planes are the frames of a filled volume
@@ -93,6 +94,15 @@ class Scene:
 # --- numbers ---------------------------------------------------------------------------------
 
 _AXES = np.array([[-1.0, 0, 0], [0, 0, 1.0], [0, 1.0, 0]])   # a turn, not a mirror
+
+
+def _ground(name):
+    """The background from 0 to 1, in red, green and blue."""
+    if name is None:
+        return {"background": None}
+    top, bottom = ([part / 255 for part in backdrop.parts(color)]
+                   for color in backdrop.colors(name))
+    return {"background": bottom, **({} if top == bottom else {"background_top": top})}
 
 
 def _place(points, dims, scale):
@@ -214,7 +224,7 @@ def _describe(scene, parts):
     return {
         "format": "kinovolume-blender", "version": _VERSION, "name": scene.name,
         "fps": int(scene.fps), "size": list(scene.size), "frames": len(moments),
-        "background": None if scene.background is None else list(scene.background),
+        **_ground(scene.background),
         "mix": _mix(scene, parts),
         "volume": {"scale": channel([(1, depth, 1) for depth in depths])},
         "camera": {

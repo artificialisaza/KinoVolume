@@ -85,10 +85,33 @@ def new_scene(data):
     render.film_transparent = data["background"] is None
     background = next((n for n in world.node_tree.nodes if n.type == "BACKGROUND"), None)
     if background is not None:
-        color = data["background"] or [0, 0, 0]
+        color, top = data["background"] or [0, 0, 0], data.get("background_top")
         background.inputs["Color"].default_value = [*map(to_linear, color), 1]
         background.inputs["Strength"].default_value = 1
+        if top:
+            two_colors(world.node_tree, background, color, top)
     return scene
+
+
+def two_colors(tree, background, bottom, top, steps=16):
+    """From one colour to the other over the height of the picture, whatever the camera does.
+
+    Blender mixes light and KinoVolume the numbers of the colours, so there are steps between.
+    """
+    where = tree.nodes.new("ShaderNodeTexCoord")
+    height = tree.nodes.new("ShaderNodeSeparateXYZ")
+    ramp = tree.nodes.new("ShaderNodeValToRGB")
+    for node, left in ((ramp, 300), (height, 500), (where, 700)):
+        node.location = background.location.x - left, background.location.y
+    stops = ramp.color_ramp.elements
+    for number in range(steps + 1):
+        part = number / steps
+        stop = stops[number] if number in (0, 1) else stops.new(part)
+        stop.position = part
+        stop.color = [*(to_linear(a + (b - a) * part) for a, b in zip(bottom, top)), 1]
+    tree.links.new(where.outputs["Window"], height.inputs[0])
+    tree.links.new(height.outputs[1], ramp.inputs[0])
+    tree.links.new(ramp.outputs[0], background.inputs["Color"])
 
 
 def to_linear(value):

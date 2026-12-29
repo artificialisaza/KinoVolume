@@ -9,6 +9,7 @@ import numpy as np
 from vtkmodules.util.numpy_support import vtk_to_numpy
 from vtkmodules.vtkCommonCore import vtkUnsignedCharArray
 
+from export import backdrop
 from ui.preview import camera_math as cm
 from utils.language import tr
 
@@ -201,18 +202,18 @@ class SceneDirector:
         return self._view.texture_limit() // SSAA
 
     def start_pictures(self, background=None, clear=False):
-        """Get ready to :meth:`take`.  *background* is a colour, None the present one."""
+        """Get ready to :meth:`take`.  *background* None is the present one."""
         plotter, window = self._view.plotter, self._view.plotter.render_window
         self._window = (window.GetSize(), window.GetUseOffScreenBuffers(),
-                        window.GetAlphaBitPlanes(), plotter.background_color,
+                        window.GetAlphaBitPlanes(),
                         self._view.scan.show_handle(False), plotter.suppress_rendering)
         plotter.suppress_rendering = True  # nobody but take() draws in this size
         self._clear = clear
         if clear:
             window.SetAlphaBitPlanes(1)
-            plotter.set_background("black")
+            backdrop.paint(plotter, backdrop.CLEAR)
         elif background is not None:
-            plotter.set_background(background)
+            backdrop.paint(plotter, background)
 
     def take(self, size):
         """The scene as an array of *size*: RGB, or RGBA without a background."""
@@ -238,12 +239,12 @@ class SceneDirector:
         if self._window is None:
             return
         window, plotter = self._view.plotter.render_window, self._view.plotter
-        size, offscreen, alpha, background, handle, suppressed = self._window
+        size, offscreen, alpha, handle, suppressed = self._window
         self._window = None
         window.SetAlphaBitPlanes(alpha)
         window.SetUseOffScreenBuffers(offscreen)
         window.SetSize(size)
-        plotter.set_background(background)
+        backdrop.paint(plotter, self._view.background())
         self._view.scan.marks.set_scale(1.0)
         self._view.scan.show_handle(handle)
         plotter.suppress_rendering = suppressed

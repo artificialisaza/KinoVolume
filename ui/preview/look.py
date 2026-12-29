@@ -9,7 +9,7 @@ No Qt or VTK here; ``view`` is a :class:`~ui.preview.preview_3d.Preview3D`.
 import math
 from dataclasses import fields
 
-from export import time_shape
+from export import backdrop, time_shape
 from export.time_shape import TimeShape
 from processing.visible_parts import Show
 from ui.preview import camera_math as cm
@@ -36,7 +36,6 @@ PARTS = {
 #: These say something only about a filled volume
 OF_FILL = (VISIBLE, PLANES, SHAPE)
 
-CLEAR = "clear"
 BLENDS = ("Standard", "Ghost (front)", "Ghost (far)", "Depth fade (front)", "Depth fade (far)",
           "X-ray (front)", "X-ray (far)")
 _CUT = ("axis", "position", "flip", "slab", "thickness", "direction")
@@ -118,19 +117,10 @@ def _switch(value):
     return value
 
 
-def _background(value):
-    if value in (None, CLEAR):
-        return value
-    if not isinstance(value, str) or len(value) != 7 or value[0] != "#":
-        raise ValueError(value)
-    int(value[1:], 16)
-    return value
-
-
 _READERS = {
     CAMERA: {"view": _one_of([*cm.VIEWS, "home"]), "parallel": _switch, "position": _point,
              "focal": _point, "up": _point, "view_angle": _number(1, 120), "dims": _point},
-    COLOURS: {"background": _background, "opacity": _number(0.02, 1), "blend": _one_of(BLENDS),
+    COLOURS: {"background": backdrop.read, "opacity": _number(0.02, 1), "blend": _one_of(BLENDS),
               "frames": _number(0.05, 1), "wireframe": _switch, "inverted": _switch},
     PLANES: {"count": lambda value: max(0, int(value)), "spacing": _number(0.01, 1000),
              "keep_length": _switch},

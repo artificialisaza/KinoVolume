@@ -168,8 +168,9 @@ Everything that you take of a view goes to the folder “Captures”, beside you
 
 ### A picture
 
-The camera in the bar at the top right saves what you see. The coloured circles or the button
-for the background change what is behind it.
+The camera in the bar at the top right saves what you see. The button for the background beside
+it changes what is behind the volume: one colour, nothing at all (“Transparent”), or a gradient.
+“Two colours…” makes one of your own.
 
 ### A video
 

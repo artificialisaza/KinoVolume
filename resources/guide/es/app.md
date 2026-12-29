@@ -174,8 +174,9 @@ Todo lo que sacas de una vista va a la carpeta “Captures”, al lado de tus re
 
 ### Una imagen
 
-La cámara en la barra de arriba a la derecha guarda lo que ves. Los círculos de color o el botón
-del fondo cambian lo que hay detrás.
+La cámara en la barra de arriba a la derecha guarda lo que ves. El botón del fondo, a su lado,
+cambia lo que hay detrás del volumen: un color, nada (“Transparente”) o un degradado. Con “Dos
+colores…” haces el tuyo.
 
 ### Un video
 

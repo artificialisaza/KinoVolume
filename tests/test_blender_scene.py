@@ -152,6 +152,11 @@ def test_only_what_is_visible_goes_with_its_strength(volume, saved):  # noqa: F8
 
 def test_background_and_none(volume, saved):  # noqa: F811
     assert saved(background="#ff0000")[0]["background"] == [1.0, 0.0, 0.0]
+    assert "background_top" not in saved(background="#ff0000")[0]
+    data = saved(background="#ff0000-#0000ff")[0]           # said from the top
+    assert data["background_top"] == [1.0, 0.0, 0.0] and data["background"] == [0.0, 0.0, 1.0]
+    volume.set_background("#00ff00-#ffffff")
+    assert saved(background=None)[0]["background_top"] == [0.0, 1.0, 0.0]
     volume.set_background("clear")
     assert saved(background=None)[0]["background"] is None
 
@@ -275,15 +280,17 @@ def _bent_and_halved(volume):  # noqa: F811
 
 
 @pytest.mark.skipif(find_blender() is None, reason="needs Blender")
-@pytest.mark.parametrize("prepare", [
-    _as_it_is, _bent, _twisted_and_open, _pulled_out_and_halved, _bent_and_halved])
-def test_blender_shows_the_same_picture(volume, tmp_path, prepare):  # noqa: F811
+@pytest.mark.parametrize("prepare, ground", [
+    (_as_it_is, "#203040"), (_bent, "#203040"), (_twisted_and_open, "#203040"),
+    (_pulled_out_and_halved, "#203040"), (_bent_and_halved, "#203040"),
+    (_as_it_is, "#102050-#f0a040")])
+def test_blender_shows_the_same_picture(volume, tmp_path, prepare, ground):  # noqa: F811
     prepare(volume)
     film = SpinAndScan(volume, volume.director.pose_in_view(), 0.2, spin=True, scan=False)
     ours = pictures(render(volume, [film], tmp_path / "ours", size=SIZE,
-                           background="#203040").saved[0])[0]
+                           background=ground).saved[0])[0]
     job = BlenderJob(volume, volume.director, [film],
-                     VideoSettings(size=SIZE, fps=24, kind=BLENDER, background="#203040"),
+                     VideoSettings(size=SIZE, fps=24, kind=BLENDER, background=ground),
                      str(tmp_path / "scenes"))
     job.run()
     assert not job.error and not job.by_hand, job.by_hand
@@ -296,3 +303,5 @@ def test_blender_shows_the_same_picture(volume, tmp_path, prepare):  # noqa: F81
     theirs = np.array(Image.open(tmp_path / "theirs.png").convert("RGB"), float)
     assert ours.shape == theirs.shape and ours.std() > 10
     assert np.abs(ours - theirs).mean() < 6
+    if prepare is _as_it_is:                                # nothing but ground at the side
+        assert np.abs(ours[:, :3] - theirs[:, :3]).max() < 6
