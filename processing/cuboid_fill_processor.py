@@ -9,6 +9,7 @@ Supports three extraction modes for foreground isolation:
   - AI Segment: U²-Net neural network segmentation
 """
 
+import io
 import os
 
 import numpy as np
@@ -17,6 +18,72 @@ from PIL import Image
 from processing.base_processor import BaseProcessor
 from processing.chroma_processor import apply_chroma_key
 from processing.object_detector import extract_mask, apply_extraction_mask
+from processing.picture_writer import PNG_LEVEL, PictureWriter
+from utils.language import tr
+
+
+def extraction_of(state):
+    """The way the background is removed: ``none``, ``chroma``, ``edge_detect`` or ``ai_segment``."""
+    mode = getattr(state, "extraction_mode", "none")
+    if mode == "none" and getattr(state, "chroma_enabled", False):
+        return "chroma"  # settings from before there were several ways
+    return mode
+
+
+def crop(state, frame):
+    """The part of *frame* inside the borders."""
+    height, width = frame.shape[:2]
+    return frame[state.cuboid_border_top:height - state.cuboid_border_bottom,
+                 state.cuboid_border_left:width - state.cuboid_border_right]
+
+
+def picture_of(state, frame):
+    """What is saved for *frame*: cropped, and without its background if asked."""
+    picture = crop(state, frame)
+    mode = extraction_of(state)
+    if mode == "chroma":
+        return apply_chroma_key(
+            picture, getattr(state, "chroma_color", (0, 0, 0)),
+            getattr(state, "chroma_tolerance", 0.1), getattr(state, "chroma_fade", 0.05))
+    if mode in ("edge_detect", "ai_segment"):
+        mask = extract_mask(
+            picture, mode=mode,
+            prompt_point=getattr(state, "extraction_prompt_point", None),
+            invert=getattr(state, "extraction_invert", False),
+            canny_low=getattr(state, "edge_canny_low", 50),
+            canny_high=getattr(state, "edge_canny_high", 150),
+            dilate_iter=getattr(state, "edge_dilate", 2),
+            min_area=getattr(state, "edge_min_area", 500),
+            ai_model=getattr(state, "ai_model", "u2netp"),
+            ai_confidence=getattr(state, "ai_confidence", 0.5))
+        return apply_extraction_mask(picture, mask, invert=False)
+    return picture
+
+
+def estimate_disk_bytes(state, read_frame, samples=10):
+    """Size of all pictures, from *samples* frames spread over the range.
+
+    read_frame: returns the frame of an index, or None.
+    The AI model is too slow for a quick estimate; its transparency adds about
+    a sixth to a picture, so a quarter is allowed for it.
+    """
+    frames = range(state.initial_frame, state.last_frame + 1, state.sampling_rate)
+    if not len(frames):
+        return 0
+    chosen = np.unique(np.linspace(0, len(frames) - 1, samples).astype(int))
+    tiff = state.image_format == "tiff" and extraction_of(state) == "none"
+    options = ({"format": "TIFF", "compression": "tiff_lzw"} if tiff
+               else {"format": "PNG", "compress_level": PNG_LEVEL})
+    is_ai = extraction_of(state) == "ai_segment"
+    sizes = []
+    for index in chosen:
+        frame = read_frame(frames[int(index)])
+        if frame is not None:
+            buffer = io.BytesIO()
+            picture = crop(state, frame) if is_ai else picture_of(state, frame)
+            Image.fromarray(picture).save(buffer, **options)
+            sizes.append(buffer.tell() * (1.25 if is_ai else 1))
+    return int(np.mean(sizes) * len(frames)) if sizes else 0
 
 
 class CuboidFillProcessor(BaseProcessor):
@@ -26,14 +93,11 @@ class CuboidFillProcessor(BaseProcessor):
         try:
             s = self._state
             vs = self._video
-            fw, fh = vs.width, vs.height
-            l, r = s.cuboid_border_left, s.cuboid_border_right
-            t, b = s.cuboid_border_top, s.cuboid_border_bottom
-            mask_w = fw - l - r
-            mask_h = fh - t - b
+            mask_w = vs.width - s.cuboid_border_left - s.cuboid_border_right
+            mask_h = vs.height - s.cuboid_border_top - s.cuboid_border_bottom
 
             if mask_w < 2 or mask_h < 2:
-                self.error.emit("Mask area is too small (need at least 2×2 px).")
+                self.error.emit(tr("Mask area is too small (need at least 2×2 px)."))
                 return
 
             initial = s.initial_frame
@@ -41,82 +105,26 @@ class CuboidFillProcessor(BaseProcessor):
             sampling = s.sampling_rate
             total = max(1, (last - initial) // sampling + 1)
 
-            # Create frames subdirectory for full frame images
-            frames_dir = os.path.join(self._output_dir, "frames")
-            os.makedirs(frames_dir, exist_ok=True)
-
-            fmt = s.image_format
-            ext = "tiff" if fmt == "tiff" else "png"
-
-            # Chroma-key settings
-            chroma_on = getattr(s, "chroma_enabled", False)
-            chroma_color = getattr(s, "chroma_color", (0, 0, 0))
-            chroma_tol = getattr(s, "chroma_tolerance", 0.1)
-            chroma_fade = getattr(s, "chroma_fade", 0.05)
-
-            # Extraction mode: "none", "chroma", "edge_detect", "ai_segment"
-            extraction_mode = getattr(s, "extraction_mode", "none")
-            # Keep backward compat: if chroma_enabled but extraction_mode not set
-            if chroma_on and extraction_mode == "none":
-                extraction_mode = "chroma"
-
-            extraction_active = extraction_mode != "none"
-
-            # Extraction params
-            prompt_point = getattr(s, "extraction_prompt_point", None)
-            invert = getattr(s, "extraction_invert", False)
-            edge_canny_low = getattr(s, "edge_canny_low", 50)
-            edge_canny_high = getattr(s, "edge_canny_high", 150)
-            edge_dilate = getattr(s, "edge_dilate", 2)
-            edge_min_area = getattr(s, "edge_min_area", 500)
-            ai_model = getattr(s, "ai_model", "u2netp")
-            ai_confidence = getattr(s, "ai_confidence", 0.5)
-
-            # Extraction output must be PNG (supports alpha channel)
-            if extraction_active:
-                ext = "png"
+            frames_dir = self.make_folder("frames")
+            extraction_mode = extraction_of(s)
+            # Only PNG can hold the transparent background
+            ext = "tiff" if s.image_format == "tiff" and extraction_mode == "none" else "png"
 
             count = 0
-
-            for frame_idx, frame in vs.get_frame_range(initial, last, sampling):
-                if self.is_cancelled():
-                    self.cancelled.emit()
-                    return
-
-                masked = frame[t : fh - b, l : fw - r, :]
-
-                # Save full masked frame to disk immediately (not held in RAM)
-                slice_path = os.path.join(frames_dir, f"frame_{count:06d}.{ext}")
-                if extraction_mode == "chroma":
-                    rgba = apply_chroma_key(masked, chroma_color, chroma_tol, chroma_fade)
-                    img = Image.fromarray(rgba)
-                elif extraction_mode in ("edge_detect", "ai_segment"):
-                    mask = extract_mask(
-                        masked,
-                        mode=extraction_mode,
-                        prompt_point=prompt_point,
-                        invert=invert,
-                        canny_low=edge_canny_low,
-                        canny_high=edge_canny_high,
-                        dilate_iter=edge_dilate,
-                        min_area=edge_min_area,
-                        ai_model=ai_model,
-                        ai_confidence=ai_confidence,
-                    )
-                    rgba = apply_extraction_mask(masked, mask, invert=False)
-                    img = Image.fromarray(rgba)
-                else:
-                    img = Image.fromarray(masked)
-                if fmt == "tiff" and not extraction_active:
-                    img.save(slice_path, compression="tiff_lzw")
-                else:
-                    img.save(slice_path)
-
-                count += 1
-                self.progress.emit(count, total)
+            with PictureWriter() as writer:
+                for _, frame in vs.get_frame_range(initial, last, sampling):
+                    if self.is_cancelled():
+                        break
+                    writer.save(picture_of(s, frame),
+                                os.path.join(frames_dir, f"frame_{count:06d}.{ext}"))
+                    count += 1
+                    self.progress.emit(count, total)
+            if self.is_cancelled():
+                self.cancelled.emit()
+                return
 
             if count == 0:
-                self.error.emit("No frames were processed.")
+                self.error.emit(tr("No frames were processed."))
                 return
 
             self.finished.emit({
@@ -128,6 +136,9 @@ class CuboidFillProcessor(BaseProcessor):
                     "depth": count,
                 },
                 "frames_processed": count,
+                # Layer i is film frame source_start + i * source_step.
+                "source_start": initial,
+                "source_step": sampling,
                 "extraction_mode": extraction_mode,
                 "fill_mode": True,
             })

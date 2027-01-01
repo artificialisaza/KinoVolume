@@ -12,9 +12,5 @@ SLITSCAN_MAX_OUTPUT = 12288  # max pixels along time axis for slitscan output
 
 # Object detection / extraction
 DETECTION_MODEL_CACHE_DIR = "~/.cache/kinovolume/models"
-DETECTION_U2NETP_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
-DETECTION_U2NETP_FILENAME = "u2netp.onnx"
-DETECTION_U2NET_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx"
-DETECTION_U2NET_FILENAME = "u2net.onnx"
 DETECTION_INPUT_SIZE = 320       # U²-Net input resolution
 DETECTION_PREVIEW_MAX_SIZE = 512  # max size for single-frame mask preview

@@ -1,0 +1,819 @@
+"""The Lab: projects, pages, panels and what belongs to the whole window."""
+
+import logging
+import os
+from contextlib import suppress
+
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import (
+    QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter,
+    QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+
+from lab import LabError, package, store, subtitles
+from lab.results import volume_values
+from lab.shots import Detection
+from lab.sound import MEASURES
+from ui.guide_window import GuideWindow
+from ui.lab.charts_panel import ChartsPanel
+from ui.lab.choices import open_section
+from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES, ExportDialog
+from ui.lab.figure_dialog import FigureDialog
+from ui.lab.film_page import FilmPage
+from ui.lab.find_dialog import FindDialog
+from ui.lab.groups_panel import GroupsPanel
+from ui.lab.import_dialog import FILES, ImportDialog
+from ui.lab.inspector import Inspector
+from ui.lab.keys import HELP, Keys
+from ui.lab.methods_window import MethodsWindow
+from ui.lab.notice import Notice
+from ui.lab.pictures_view import PicturesView
+from ui.lab.sections_view import SectionsView
+from ui.lab.session import LabSession
+from ui.lab.side_panel import FilmList, TrackList
+from ui.lab.strips import StripsView
+from ui.lab.subtitle_dialog import SubtitleDialog
+from ui.lab.tables_panel import TablesPanel
+from ui.lab.timeline import TONES
+from ui.locate_video import ask_for_video
+from ui.widgets.export_status import ExportStatus
+from ui.widgets.short_label import ShortLabel
+from ui.widgets.transport_bar import transport_icon
+from utils import preferences
+from utils.find_video import find_video
+from utils.language import moment, tr
+from utils.reveal import BUTTON_TEXT, reveal
+from utils.settings import load_setting, save_setting
+
+logger = logging.getLogger(__name__)
+
+PROJECTS = tr("Lab projects (*{suffix})", suffix=store.SUFFIX)
+_LISTS = (".csv", ".tsv", ".json", ".edl", *subtitles.ENDINGS)
+NARROW = 1200                   # below this one view shows, and the right panel is a drawer
+_DRAWER = 390
+_MESSAGE_MS = 7000
+_RECENT, _MOST_RECENT = "lab_recent", 8
+_NOT_ANALYSED = tr("This film wasn't analysed yet. That gives its cuts, brightness and colour.")
+_SENSITIVITY = ((tr("Fewer cuts"), 30), (tr("Normal"), 50), (tr("More cuts"), 70))
+
+
+class LabWorkspace(QWidget):
+    cuts_changed = Signal()             # the cuts of the film that is shown
+    settings_wanted = Signal()          # of the whole app
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.session = LabSession(self)
+        self.session.view_state = self.state
+        self.page = FilmPage(self.session)
+        self.strips = StripsView(self.session)
+        self.sections = SectionsView(self.session, self.page.tools)
+        self.charts = ChartsPanel(self.session)
+        self.pictures = PicturesView(self.session)
+        self.tables = TablesPanel(self.session)
+        self.inspector = Inspector(self.session)
+        self.groups = GroupsPanel(self.session)
+        self.films = FilmList(self.session)
+        self.tracks = TrackList(self.session, self.page.tools)
+        self.notice = Notice()
+        self._seen = None               # the result that was brought here last
+        self._unwanted = False          # changes that the user doesn't want to save
+        self._narrow = False
+        self._right_wide = _DRAWER
+        self._actions = {}
+        self._methods = None            # the window with what the numbers mean
+        self._guide = None              # the window that explains how to work here
+        self.dialog = None              # the one for import or export that is open
+
+        self._make_actions()
+        self._build()
+        self.keys = Keys(self.session, self.page)
+        self.keys.open_item = self.open_item
+        for canvas in (*self.page.canvases(), self.strips.canvas, self.sections.canvas,
+                       self.charts.canvas, self.pictures.canvas):
+            canvas.on_key = self.keys
+        self.tables.set_key_handler(self.keys)
+        for view in (self.page.picture, self.page.volume.canvas, self.page.side, self.page.top,
+                     self.page.timeline, self.tables):
+            view.activated.connect(self.open_item)
+        self.strips.opened.connect(self.open_section)
+        self.strips.chart_wanted.connect(self.chart_of)
+        self.sections.opened.connect(self.open_section)
+        self.charts.opened.connect(self.open_section)
+        self.pictures.opened.connect(self.open_section)
+        self.pictures.save_wanted.connect(self.save_pictures)
+        self.pictures.method_wanted.connect(self.explain)
+        self.charts.export_wanted.connect(lambda: self.export(CHARTS))
+        self.charts.method_wanted.connect(self.explain)
+        self.tables.export_wanted.connect(lambda: self.export(TABLES))
+        for view in (self.page.volume, self.sections):
+            view.figure_wanted.connect(self.save_view)
+        self.inspector.method_wanted.connect(self.explain)
+        self.session.message.connect(self.tell)
+        self.session.saved_changed.connect(self._show_title)
+        self.session.shots_changed.connect(self.cuts_changed)
+        self.session.features_changed.connect(self.cuts_changed)
+        self.setAcceptDrops(True)
+        self.setMinimumSize(900, 480)       # else the panel that becomes a drawer keeps it wide
+        self._show_title()
+        self._offer_recovery()
+
+    # -- building -----------------------------------------------------------------------
+
+    def _make_actions(self):
+        for name, title, key, work in (
+                ("new", tr("New project"), QKeySequence.New, self.new),
+                ("open", tr("Open…"), QKeySequence.Open, self.ask_open),
+                ("save", tr("Save"), QKeySequence.Save, self.save),
+                ("save_as", tr("Save as…"), QKeySequence.SaveAs, self.save_as),
+                ("undo", tr("Undo"), QKeySequence.Undo, self.session.undo),
+                ("redo", tr("Redo"), QKeySequence.Redo, self.session.redo),
+                ("guide", tr("Guide to the Lab"), QKeySequence.HelpContents, self.show_guide),
+                ("keys", tr("Keys"), QKeySequence("?"), self.show_keys)):
+            action = QAction(title, self)
+            action.setShortcut(key)
+            action.setShortcutContext(Qt.WidgetWithChildrenShortcut)
+            action.triggered.connect(lambda _=False, work=work: work())
+            self.addAction(action)
+            self._actions[name] = action
+
+    def _build(self):
+        self._left = QSplitter(Qt.Vertical)
+        self._left.addWidget(self.films)
+        self._left.addWidget(self.tracks)
+        self._left.setStretchFactor(1, 1)
+        self._left.setSizes([170, 400])
+        self._left.setMinimumWidth(max(200, self.films.minimumSizeHint().width()))
+        self._right = QTabWidget()
+        self._right.setDocumentMode(True)
+        self._right.tabBar().setDrawBase(False)
+        self._right.addTab(self.inspector, tr("Details"))
+        self._right.addTab(self.groups, tr("Groups"))
+        self._right.setMinimumWidth(260)
+        self._right.setAutoFillBackground(True)
+        self.pages = QStackedWidget()
+        for page in (self.page, self.strips, self.sections, self.charts, self.pictures):
+            self.pages.addWidget(page)      # new ones at the end: projects keep the number
+        self._middle = QSplitter(Qt.Vertical)
+        self._middle.addWidget(self.pages)
+        self._middle.addWidget(self.tables)
+        self._middle.setStretchFactor(0, 1)
+        self._middle.setSizes([640, 210])
+        self._across = QSplitter(Qt.Horizontal)
+        for widget in (self._left, self._middle, self._right):
+            self._across.addWidget(widget)
+        self._across.setStretchFactor(1, 1)
+        self._across.setSizes([270, 820, 340])
+        self._splitters = {"left": self._left, "middle": self._middle, "across": self._across,
+                           **self.page.splitters}
+        for splitter in (self._left, self._middle, self._across):
+            splitter.setChildrenCollapsible(False)
+
+        self._words = ShortLabel()
+        self._words.setAccessibleName(tr("Messages"))
+        self._clear_words = QTimer(self, singleShot=True, interval=_MESSAGE_MS)
+        self._clear_words.timeout.connect(self._words.clear)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(8, 0, 4, 0)
+        foot.addWidget(self._words, 1)
+        for queue in (self.session.exports, self.session.jobs):
+            foot.addWidget(ExportStatus(queue, self, verb=""))
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addLayout(self._bar())
+        column.addWidget(self.notice)
+        column.addWidget(self._across, 1)
+        column.addLayout(foot)
+        self._words.setMinimumHeight(24)
+
+    def _button(self, text, tip, work=None, menu=None):
+        button = QToolButton()
+        button.setText(text)
+        button.setToolTip(tip)
+        button.setAccessibleName(text or tip)
+        if work is not None:
+            button.clicked.connect(lambda _=False: work())
+        if menu is not None:
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.InstantPopup)
+        return button
+
+    def _bar(self):
+        bar = QHBoxLayout()
+        bar.setContentsMargins(6, 4, 6, 4)
+        bar.setSpacing(4)
+        self._project_menu = QMenu(self)
+        self._project_menu.aboutToShow.connect(self._fill_project_menu)
+        self.title = ShortLabel(least=70)
+        self.title.setStyleSheet("font-weight: bold; margin: 0 6px")
+        bar.addWidget(self._button(tr("Project"), tr("New, open, save"), menu=self._project_menu))
+        bar.addWidget(self._button(tr("Save"), tr("Save the project (⌘S)"), self.save))
+        bar.addWidget(self.title)
+        self._undo = self._button("", tr("Undo"), self.session.undo)
+        self._redo = self._button("", tr("Redo"), self.session.redo)
+        for button, name in ((self._undo, "undo"), (self._redo, "redo")):
+            button.setIcon(transport_icon(name))        # as words, both take room from the pages
+            button.setIconSize(QSize(16, 16))
+            button.setStyleSheet("padding: 4px 6px")
+        bar.addWidget(self._undo)
+        bar.addWidget(self._redo)
+        bar.addStretch(1)
+        self._page_buttons = QButtonGroup(self)
+        for index, text, tip in (
+                (0, tr("One film"), tr("Look at one film and measure it")),
+                (1, tr("Films"), tr("All films under each other, with the sections of the groups")),
+                (2, tr("Sections"), tr("Sections of any films side by side, as volumes")),
+                (4, tr("Pictures"),
+                 tr("One picture for each shot or section: a still, an average, or what moves. "
+                    "Sorted by any measure")),
+                (3, tr("Charts"),
+                 tr("Shot lengths, measures, colours and words, drawn for a text or a slide"))):
+            button = self._button(text, tip)
+            button.setCheckable(True)
+            self._page_buttons.addButton(button, index)
+            bar.addWidget(button)
+        self._page_buttons.button(0).setChecked(True)
+        self._page_buttons.idClicked.connect(self.show_page)
+        bar.addStretch(1)
+        self._analyse_menu = QMenu(self)
+        self._analyse_menu.addAction(tr("Brightness, colour and cuts"), lambda: self.analyse())
+        self._analyse_menu.addAction(tr("Also movement "
+                                        "(slower)"), lambda: self.analyse(motion=True))
+        self._analyse_menu.addAction(tr("Only the stretch that is shown"),
+                                     lambda: self.analyse(stretch=self.session.window))
+        self._analyse_menu.addAction(tr("Loudness and pitch"), self.listen)
+        self._analyse_menu.addAction(tr("Find automatically…"), self.ask_find)
+        self._analyse_menu.addSeparator()
+        for title, sensitivity in _SENSITIVITY:
+            self._analyse_menu.addAction(
+                tr("Find cuts again: {lower}", lower=title.lower()),
+                lambda value=sensitivity: self.find_shots(Detection(sensitivity=value)))
+        self.analyse_button = self._button(
+            tr("Analyse"), tr("Calculate brightness, colour and change for each frame, and find "
+                              "the cuts"),
+            menu=self._analyse_menu)
+        bar.addWidget(self.analyse_button)
+        self._panels = {}
+        for name, text, widget in (("left", tr("Tracks"), self._left),
+                                   ("tables", tr("Tables"), self.tables),
+                                   ("right", tr("Details"), self._right)):
+            button = self._button(text, tr("Show or hide the panel “{words}”", words=text))
+            button.setCheckable(True)
+            button.setChecked(True)
+            button.toggled.connect(lambda _, name=name: self._show_panels())
+            self._panels[name] = (button, widget)
+            bar.addWidget(button)
+        help_menu = QMenu(self)
+        help_menu.addAction(self._actions["guide"])
+        help_menu.addAction(tr("What the numbers mean"), lambda: self.explain())
+        help_menu.addAction(self._actions["keys"])
+        bar.addWidget(self._button(
+            tr("Help"), tr("How to do things here, what the numbers mean, and the keys"),
+            menu=help_menu))
+        return bar
+
+    # -- panels and narrow windows ------------------------------------------------------
+
+    def _show_panels(self):
+        for button, widget in self._panels.values():
+            widget.setVisible(button.isChecked())
+        if self._narrow:
+            self._place_drawer()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        narrow = self.width() < NARROW
+        if narrow != self._narrow:
+            self._narrow = narrow
+            self.page.set_alone(narrow)
+            if narrow:
+                if self.isVisible():
+                    self._right_wide = self._right.width() or self._right_wide
+                self._right.setParent(self)
+                self._panels["right"][0].setChecked(False)
+            else:
+                self._across.addWidget(self._right)
+                left = self._across.sizes()[0]
+                self._across.setSizes([left, self.width() - left - self._right_wide,
+                                       self._right_wide])
+                self._panels["right"][0].setChecked(True)
+            self._show_panels()
+        elif narrow:
+            self._place_drawer()
+
+    def _place_drawer(self):
+        """The right panel lies over the views, against the right edge."""
+        place = self._across.geometry()
+        width = min(_DRAWER, place.width() - 40)
+        self._right.setGeometry(place.right() - width + 1, place.top(), width, place.height())
+        self._right.raise_()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, lambda: self._narrow and self._place_drawer())
+        if self.focusWidget() is None:
+            self.page.picture.setFocus()
+
+    def chart_of(self, kind, values):
+        """A chart of what is on the page “Films”."""
+        self.charts.show_kind(kind, **values)
+        self.show_page(3)
+
+    def show_page(self, index):
+        self._page_buttons.button(index).setChecked(True)
+        self.page.player.pause()
+        self.pages.setCurrentIndex(index)
+        (self.page.picture, self.strips.canvas, self.sections.canvas,
+         self.charts.canvas, self.pictures.canvas)[index].setFocus()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.page.player.pause()
+
+    # -- words --------------------------------------------------------------------------
+
+    def tell(self, text):
+        self._words.setText(text)
+        self._words.setToolTip(text)
+        self._clear_words.start()
+
+    def _show_title(self):
+        history = self.session.history
+        self.title.setText(f"{self.session.title()}{' *' if self.session.has_changes() else ''}")
+        self.title.setToolTip(self.session.path or tr("This project has no file yet"))
+        for button, name, text in ((self._undo, tr("Undo"), history.undo_text()),
+                                   (self._redo, tr("Redo"), history.redo_text())):
+            button.setEnabled(bool(text))
+            button.setToolTip(f"{name}: {text}" if text
+                              else tr("Nothing to {lower}", lower=name.lower()))
+
+    def show_keys(self):
+        QMessageBox.information(self, tr("Keys in the Lab"), HELP)
+
+    # -- projects -----------------------------------------------------------------------
+
+    def _fill_project_menu(self):
+        menu = self._project_menu
+        menu.clear()
+        for name in ("new", "open"):
+            menu.addAction(self._actions[name])
+        recent = [path for path in load_setting(_RECENT, []) if os.path.exists(path)]
+        if recent:
+            more = menu.addMenu(tr("Open recent"))
+            for path in recent:
+                more.addAction(os.path.basename(path), lambda path=path: self.open(path)
+                               ).setToolTip(path)
+        menu.addSeparator()
+        for name in ("save", "save_as"):
+            menu.addAction(self._actions[name])
+        menu.addSeparator()
+        menu.addAction(tr("Import tables, shot lists or subtitles…"), self.ask_import)
+        menu.addAction(tr("Export charts…"), lambda: self.export(CHARTS))
+        menu.addAction(tr("Export tables…"), lambda: self.export(TABLES))
+        menu.addAction(tr("Export the 3D view as a picture or video…"), self.save_view)
+        menu.addAction(tr("Export a research package…"), lambda: self.export(PACKAGE))
+        menu.addSeparator()
+        menu.addAction(tr("What the numbers mean…"), self.explain)
+        menu.addAction(tr("Settings…"), self.settings_wanted.emit)
+
+    # -- files that go out and come in ---------------------------------------------------
+
+    def show_guide(self, heading=""):
+        """Open the guide beside the work, at a heading."""
+        if self._guide is None:
+            self._guide = GuideWindow(self)
+            self._guide.show_wanted.connect(self._show_from_guide)
+        self._guide.show()
+        self._guide.raise_()
+        self._guide.activateWindow()
+        if heading:
+            self._guide.show_heading(heading)
+
+    def _show_from_guide(self, name):
+        pages = ("one-film", "films", "sections", "charts", "pictures")
+        if name in pages:
+            self.show_page(pages.index(name))
+
+    def explain(self, name=""):
+        """Open the pages about the measures, at the one called *name*."""
+        if self._methods is None:
+            self._methods = MethodsWindow(self)
+        self._methods.show_page(name)
+        self._methods.show()
+        self._methods.raise_()
+        self._methods.activateWindow()
+
+    def export(self, kind):
+        if not self.session.project.sources:
+            self.tell(tr("There is nothing to export yet. Add a film first"))
+            return
+        dialog = ExportDialog(self.session, self.charts, self.tables, self)
+        dialog.show_kind(kind)
+        self._open_saving(dialog)
+
+    def save_view(self):
+        """Ask how to save the volumes of the page Sections, or else that of the film."""
+        if self.pages.currentWidget() is self.sections:
+            dialog = self.sections.figure_dialog(self)
+            if dialog is None:
+                self.tell(tr("Choose what to show first; it can be saved if the film is found"))
+            else:
+                self._open_saving(dialog)
+            return
+        if self.session.source is None or not self.session.file_of(self.session.source_id):
+            self.tell(tr("The 3D view can be saved when a film is open and its file is found"))
+            return
+        self._open_saving(FigureDialog(
+            self.session, self.page.volume.canvas, self.page.slices, self))
+
+    def save_pictures(self):
+        """Ask how to save what the page Pictures shows."""
+        dialog = self.pictures.dialog(self)
+        if dialog is None:
+            self.tell(tr("Choose what to show first; it can be saved if the film is found"))
+        else:
+            self._open_saving(dialog)
+
+    def _open_saving(self, dialog):
+        dialog.saved = self._on_saved
+        dialog.failed = lambda title, error: QMessageBox.warning(
+            self, tr("{what} not saved", what=title),
+            tr("{title} couldn't be saved.\n\n{error}", title=title, error=error))
+        self._open_dialog(dialog)
+
+    def _open_dialog(self, dialog):
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        self.dialog = dialog
+        dialog.finished.connect(lambda _: setattr(self, "dialog", None))
+        dialog.open()
+
+    def _on_saved(self, title, paths):
+        """Say so, and warn of names of folders in what is meant to be published."""
+        text = tr("Saved: {basename}",
+                  basename=os.path.basename(paths[0])) if len(paths) == 1 else (
+            tr("Saved {paths} files in “{basename}”", paths=len(paths),
+               basename=os.path.basename(os.path.dirname(paths[0]))))
+        found = package.personal_paths(paths[0]) if os.path.isdir(paths[0]) else []
+        if found:
+            files = ", ".join(sorted({os.path.basename(name) for name, _ in found})[:3])
+            text += (tr(". Something you wrote names a folder of a computer ({value}), in "
+                        "{files}. Look at it before you publish the package", value=found[0][1],
+                        files=files))
+        self.notice.offer(text, (BUTTON_TEXT, lambda: reveal(paths[0])), close=tr("Close"))
+
+    def ask_import(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Import tables, shot lists or subtitles"),
+                                                self._folder(), FILES)
+        if paths:
+            self.import_files(paths)
+
+    def import_files(self, paths):
+        """Show what the files would bring; the dialog does it."""
+        said = [path for path in paths if path.lower().endswith(subtitles.ENDINGS)]
+        try:
+            if said and len(paths) > 1:
+                raise LabError(tr("Import subtitles one file at a time, so that each finds its "
+                                  "film"))
+            dialog = (SubtitleDialog if said else ImportDialog)(
+                self.session, paths[0] if said else paths, self)
+        except LabError as error:
+            QMessageBox.warning(self, tr("Can't be imported"), f"{error}.".replace("..", "."))
+            return
+        self._open_dialog(dialog)
+
+    def may_leave(self):
+        """Ask about unsaved changes.  Returns whether the project can be closed."""
+        self._unwanted = False
+        if not self.session.has_changes():
+            return True
+        answer = self.ask_about_changes()
+        if answer == "save":
+            return self.save()
+        self._unwanted = answer == "discard"
+        return self._unwanted
+
+    def ask_about_changes(self):
+        """``save``, ``discard`` or ``stay``."""
+        answer = QMessageBox.question(
+            self, tr("Unsaved changes"), tr("Save the changes in “{title}”?",
+                                        title=self.session.title()),
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        return {QMessageBox.Save: "save", QMessageBox.Discard: "discard"}.get(answer, "stay")
+
+    def new(self):
+        if self.may_leave():
+            self._seen = None
+            self.notice.clear()
+            self.session.new()
+
+    def ask_open(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Open a Lab project"), self._folder(),
+                                              PROJECTS)
+        if path:
+            self.open(path)
+
+    def _folder(self):
+        return os.path.dirname(self.session.path) if self.session.path else ""
+
+    def open(self, path):
+        """Open a project file and put everything back where it was."""
+        if not self.may_leave():
+            return False
+        newer = store.recoverable(path)
+        if newer and self.ask_newer(newer[0]):
+            opened = self.session.recover(newer[0], path)
+        else:
+            opened = self.session.open(path)
+            if opened and newer:
+                self.session.discard()
+        if not opened:
+            return False
+        self.notice.clear()
+        self._restore(self.session.project.view_state)
+        self._note_recent(path)
+        missing = [source.title for source in self.session.project.sources.values()
+                   if self.session.file_of(source.id) is None]
+        if missing:
+            self.tell(tr("Not found on this computer: {join}. Use “Find…” on the left",
+                         join=', '.join(missing)))
+        return True
+
+    def ask_newer(self, autosave):
+        """Whether to go on with changes that were never saved."""
+        when = moment(os.path.getmtime(autosave))
+        return QMessageBox.question(
+            self, tr("Unsaved changes found"),
+            tr("The Lab ended with changes from {when} that weren't saved. Open them?\n\n"
+               "No opens the project as it was saved, and the changes are lost.", when=when),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes
+
+    def save(self):
+        if self.session.path is None:
+            return self.save_as()
+        return self._save_to(self.session.path)
+
+    def save_as(self):
+        start = self.session.path or os.path.join(
+            os.path.expanduser("~"), self.session.title() + store.SUFFIX)
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save the project"), start, PROJECTS)
+        if not path:
+            return False
+        return self._save_to(path if path.endswith(store.SUFFIX) else path + store.SUFFIX)
+
+    def _save_to(self, path):
+        if not self.session.save(path):
+            return False
+        self._note_recent(path)
+        return True
+
+    @staticmethod
+    def _note_recent(path):
+        path = os.path.abspath(path)
+        before = [other for other in load_setting(_RECENT, []) if other != path]
+        save_setting(_RECENT, [path, *before][:_MOST_RECENT])
+
+    def _offer_recovery(self):
+        """Projects that never had a file and weren't closed properly."""
+        found = store.recoverable()
+        if not found:
+            return
+        path = found[0]
+        when = moment(os.path.getmtime(path))
+
+        def forget():
+            with suppress(OSError):
+                os.remove(path)
+            self._offer_recovery()
+
+        def recover():
+            if self.may_leave() and self.session.recover(path):
+                self._restore(self.session.project.view_state)
+        self.notice.offer(tr("A project that was never saved was found, from {when}.", when=when),
+                          (tr("Open it"), recover), (tr("Delete it"), forget))
+
+    # -- what is generated and loaded in the rest of the app ----------------------------
+
+    def bring(self, result, film=None):
+        """Come from the other views, with their open result and their film.
+
+        The same result is only brought once: whoever comes back finds the Lab as it was.
+        """
+        mark = (id(result) if result else None, film)
+        if mark == self._seen or mark == (None, None):
+            return
+        self._seen = mark
+        info = (result or {}).get("source_video") or {}
+        values = volume_values(result)
+        if info:
+            path = find_video(info, (result or {}).get("output_dir") or "")[0]
+            if path is None and film and os.path.basename(film) == info.get("filename"):
+                path = film
+        else:
+            path = film
+        if path is None:
+            if info:
+                self.notice.offer(
+                    tr("The film of this result, {get}, wasn't found.", get=info.get("filename")),
+                    (tr("Find it…"), lambda: self._locate(info, values)))
+            return
+        self._bring_film(path, values)
+
+    def result_moved(self, old, new):
+        """The folder of a result has another name now."""
+        self.session.result_moved(old, new)
+
+    def _locate(self, info, values):
+        path, _ = ask_for_video(self, info, "")
+        if path:
+            self._bring_film(path, values, sure=True)
+
+    def _bring_film(self, path, values, sure=False):
+        session = self.session
+        known = any(session.file_of(source_id) == path for source_id in session.project.sources)
+        if session.project.sources and not known and not sure:
+            self.notice.offer(tr("Add {basename} to this project?",
+                                 basename=os.path.basename(path)),
+                              (tr("Add"), lambda: self._bring_film(path, values, sure=True)))
+            return
+        with session.history.group(tr("Open result")):
+            source_id = session.add_film(path)
+            volume = session.add_volume(source_id, **values) if source_id and values else None
+        if volume is not None:
+            self.films.open(volume.id)
+        if (source_id and not session.features(source_id).done.any()
+                and not (preferences.get("analyse_new_films") and session.is_analysing())):
+            self.notice.offer(_NOT_ANALYSED, (tr("Analyse"), self.analyse))
+
+    def shows(self, path):
+        """Whether the film at *path* is the one that is shown here."""
+        found = self.session.file_of(self.session.source_id)
+        return found is not None and os.path.realpath(found) == os.path.realpath(path)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        project = next((path for path in paths if path.endswith(store.SUFFIX)), None)
+        if project is not None:
+            self.open(project)
+            return
+        listed = [path for path in paths if path.lower().endswith(_LISTS)]
+        for path in paths:
+            if path not in listed:
+                self.session.add_film(path)
+        if listed:                      # after the drop, which must end first
+            QTimer.singleShot(0, lambda: self.import_files(listed))
+
+    # -- working ------------------------------------------------------------------------
+
+    def analyse(self, motion=False, stretch=None):
+        """Calculate the features; the cuts follow if there are none yet."""
+        session, source_id = self.session, self.session.source_id
+        if not source_id:
+            self.tell(tr("Add a film first"))
+            return
+        if session.is_analysing():
+            self.tell(tr("Something is being calculated already. It can be cancelled below"))
+            return
+
+        if self.notice.words.text() == _NOT_ANALYSED:       # it happens now
+            self.notice.clear()
+        session.analyse_with_cuts(source_id, motion, stretch)
+
+    def listen(self):
+        """Loudness, pitch and tones of the film, and show them in the timeline."""
+        session, source_id = self.session, self.session.source_id
+        if not source_id:
+            self.tell(tr("Add a film first"))
+        elif session.is_analysing():
+            self.tell(tr("Something is being calculated already. It can be cancelled below"))
+        else:
+            session.listen(source_id, self.page.timeline.show_sound)
+
+    def ask_find(self):
+        """Ask what a program should look for in the film or in all of them."""
+        session = self.session
+        if not session.source_id:
+            self.tell(tr("Add a film first"))
+        elif not session.file_of(session.source_id):
+            self.tell(tr("{title} isn't on this computer", title=session.source.title))
+        else:
+            self._open_dialog(FindDialog(session, self.explain, self))
+
+    def find_shots(self, settings=None):
+        if not self.session.source_id:
+            self.tell(tr("Add a film first"))
+        elif not self.session.features().done.any():
+            self.tell(tr("Analyse the film first"))
+        else:
+            self.session.find_shots(self.session.source_id, settings)
+
+    def open_item(self, item_id):
+        """Go to a shot, section or measurement and look at the time around it."""
+        item = self.session.project.find(item_id)
+        if item is None or not hasattr(item, "start"):
+            return
+        self.session.select(item_id, go=True)
+        around = max(4, (item.end - item.start) // 2)
+        self.session.set_window(item.start - around, item.end + around)
+        self.show_page(0)
+
+    def open_section(self, section):
+        if section.end > section.start:
+            open_section(self.session, section)
+        else:
+            self.session.show_film(section.source)
+        self.show_page(0)
+
+    # -- what is remembered in the project ----------------------------------------------
+
+    def state(self):
+        session = self.session
+        return {
+            "page": self.pages.currentIndex(),
+            "panels": {name: button.isChecked() or (self._narrow and name == "right")
+                       for name, (button, _) in self._panels.items()},
+            "right": self._right.currentIndex(),
+            "splitters": {name: splitter.sizes() for name, splitter in self._splitters.items()
+                          if all(splitter.sizes())},
+            "film": self.page.state(), "tables": self.tables.state(),
+            "sections": self.sections.state(), "strips": self.strips.state(),
+            "charts": self.charts.state(), "pictures": self.pictures.state(),
+            "compare": self.groups.compare.state(),
+            "curves": list(self.page.timeline.features),
+            "source": session.source_id, "window": list(session.window),
+            "fragment": list(session.fragment or ()),
+            "cursor": [session.cursor.frame, session.cursor.x, session.cursor.y],
+            "marks": list(session.marks) if session.marks else None,
+            "selection": list(session.selection), "highlight": sorted(session.highlight),
+            "track": session.track_id}
+
+    def _restore(self, state):
+        """Put everything back.  A part that can't be read leaves the others alone."""
+        state = state if isinstance(state, dict) else {}
+        for work in (self._restore_session, self._restore_views, self._restore_panels):
+            try:
+                work(state)
+            except (TypeError, ValueError, KeyError, AttributeError, IndexError):
+                logger.exception("A part of the view can't be restored")
+
+    def _restore_session(self, state):
+        session = self.session
+        if state.get("source") in session.project.sources:
+            session.show_film(state["source"])
+        if state.get("track") in session.project.tracks:
+            session.track_id = state["track"]
+        if session.source is not None:
+            if state.get("fragment"):
+                session.set_window(*state["fragment"])      # so that W finds it again
+            if state.get("window"):
+                session.set_window(*state["window"])
+            if state.get("cursor"):
+                session.cursor.set(*state["cursor"])
+            if state.get("marks"):
+                start, end = map(int, state["marks"])
+                if 0 <= start < end <= session.source.frame_count:
+                    session.set_marks((start, end))
+        session.set_highlight(entry for entry in state.get("highlight") or ()
+                              if entry in session.project.groups)
+        session.select(*map(str, state.get("selection") or ()))
+
+    def _restore_views(self, state):
+        curves = state.get("curves")
+        if isinstance(curves, list):
+            self.page.timeline.show_curves(
+                [name for name in curves if name in MEASURES or name == TONES])
+        self.page.restore(state.get("film") or {})
+        self.tables.restore(state.get("tables") or {})
+        self.sections.restore(state.get("sections") or {})
+        self.strips.restore(state.get("strips") or {})
+        self.charts.restore(state.get("charts") or {})
+        self.pictures.restore(state.get("pictures") or {})
+        self.groups.compare.restore(state.get("compare") or {})
+
+    def _restore_panels(self, state):
+        for name, splitter in self._splitters.items():
+            sizes = (state.get("splitters") or {}).get(name)
+            if sizes and len(sizes) == splitter.count():
+                splitter.setSizes([int(size) for size in sizes])
+        for name, (button, _) in self._panels.items():
+            if not (self._narrow and name == "right"):
+                button.setChecked(bool((state.get("panels") or {}).get(name, True)))
+        self._right.setCurrentIndex(int(state.get("right") or 0))
+        page = int(state.get("page") or 0)
+        self.show_page(page if 0 <= page < self.pages.count() else 0)
+
+    # -- the end ------------------------------------------------------------------------
+
+    def shut(self):
+        """The app closes, after :meth:`may_leave`: end all threads."""
+        if self._unwanted:
+            self.session.discard()
+        self._clear_words.stop()
+        self.session.close()
+        ended = self.page.close_threads()
+        ended = self.pictures.close_reader() and ended
+        return self.sections.close_reader() and ended

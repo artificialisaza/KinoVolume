@@ -7,7 +7,7 @@ import os
 import numpy as np
 from PIL import Image
 
-from PySide6.QtCore import Qt, QPointF, QSize
+from PySide6.QtCore import Qt, QPointF, QSize, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPixmap, QPainter
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
 )
 
 from ui.widgets.preview_toolbar import PreviewToolbar
+from utils.captures import capture_path, captures_dir
+from utils.language import tr
 
 
 def _icon_path(name):
@@ -27,6 +29,8 @@ def _icon_path(name):
 
 class SlicePreview(QWidget):
     """Displays a generated slice image or unfolded cuboid faces."""
+
+    captured = Signal(str)  # a picture of the view was saved here
 
     FIT = "fit"
     ACTUAL = "1:1"
@@ -48,8 +52,9 @@ class SlicePreview(QWidget):
         self._bg_color = QColor(self._DEFAULT_BG)
         self._rotation = 0  # 0 / 90 / 180 / 270
 
-        # Capture output directory (set by main_window after generation)
+        # Capture output directory (set by main_window before a result is drawn)
         self._output_dir = None
+        self._capture_name = ""
 
         # Cuboid unfolded state
         self._face_images = None
@@ -80,8 +85,8 @@ class SlicePreview(QWidget):
         self._bottom_bar.setContentsMargins(8, 4, 8, 4)
 
         # Save button (bottom-left) — saves the current 2D preview image
-        self._save_btn = QPushButton("Save")
-        self._save_btn.setToolTip("Save the current 2D preview as PNG")
+        self._save_btn = QPushButton(tr("Save"))
+        self._save_btn.setToolTip(tr("Save the current 2D preview as PNG"))
         self._save_btn.setObjectName("previewBarBtn")
         self._save_btn.setFixedWidth(44)
         self._save_btn.setVisible(False)
@@ -89,14 +94,14 @@ class SlicePreview(QWidget):
         self._bottom_bar.addWidget(self._save_btn)
 
         # View mode buttons
-        self._fit_btn = QPushButton("Fit")
-        self._fit_btn.setToolTip("Scale image to fit within the view")
+        self._fit_btn = QPushButton(tr("Fit"))
+        self._fit_btn.setToolTip(tr("Scale image to fit within the view"))
         self._fit_btn.setObjectName("previewBarBtn")
         self._actual_btn = QPushButton("1:1")
-        self._actual_btn.setToolTip("Show image at actual pixel size (drag to pan)")
+        self._actual_btn.setToolTip(tr("Show image at actual pixel size (drag to pan)"))
         self._actual_btn.setObjectName("previewBarBtn")
-        self._fill_btn = QPushButton("Fill")
-        self._fill_btn.setToolTip("Scale image to fill the view height (drag to pan)")
+        self._fill_btn = QPushButton(tr("Fill", sense="view"))
+        self._fill_btn.setToolTip(tr("Scale image to fill the view height (drag to pan)"))
         self._fill_btn.setObjectName("previewBarBtn")
         for btn in (self._fit_btn, self._actual_btn, self._fill_btn):
             btn.setFixedWidth(40)
@@ -123,7 +128,7 @@ class SlicePreview(QWidget):
             btn.setFixedWidth(28)
             btn.setObjectName("faceToggleBtn")
             name = {"R": "right", "T": "top", "L": "left", "B": "bottom"}[label]
-            btn.setToolTip(f"Solo / toggle {name} face")
+            btn.setToolTip(tr("Solo / toggle {name} face", name=name))
             btn.clicked.connect(lambda _checked, n=name: self._on_face_btn(n))
             self._face_btns[name] = btn
             btn.setVisible(False)
@@ -136,12 +141,12 @@ class SlicePreview(QWidget):
         self._bottom_bar.addWidget(self._flip_spacer)
 
         # Auto-flip toggle — hidden until cuboid mode
-        self._auto_flip_btn = QPushButton("Flip")
+        self._auto_flip_btn = QPushButton(tr("Flip"))
         self._auto_flip_btn.setCheckable(True)
         self._auto_flip_btn.setChecked(True)
         self._auto_flip_btn.setFixedWidth(38)
         self._auto_flip_btn.setObjectName("faceToggleBtn")
-        self._auto_flip_btn.setToolTip("Auto-flip faces for continuous unfolded view")
+        self._auto_flip_btn.setToolTip(tr("Auto-flip faces for continuous unfolded view"))
         self._auto_flip_btn.setVisible(False)
         self._auto_flip_btn.clicked.connect(self._on_auto_flip_toggled)
         self._bottom_bar.addWidget(self._auto_flip_btn)
@@ -152,9 +157,10 @@ class SlicePreview(QWidget):
     # Public API
     # ------------------------------------------------------------------
 
-    def set_output_dir(self, output_dir: str):
-        """Tell the preview where to save capture images."""
+    def set_output_dir(self, output_dir: str, name: str = ""):
+        """Tell the preview where captures go, and what their names begin with."""
         self._output_dir = output_dir
+        self._capture_name = name
 
     def load_image(self, path):
         """Load and display a single image (slice mode)."""
@@ -312,18 +318,10 @@ class SlicePreview(QWidget):
         self._canvas.update()
 
     def _capture(self):
-        """Save a PNG snapshot of the current canvas to Captures/ subfolder."""
-        import datetime
-        base_dir = self._output_dir
-        if not base_dir:
-            base_dir = os.path.join(os.path.expanduser("~"), "Desktop",
-                                    "KinoVolume")
-        captures_dir = os.path.join(base_dir, "Captures")
-        os.makedirs(captures_dir, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = os.path.join(captures_dir, f"capture_{ts}.png")
-        pixmap = self._canvas.grab()
-        pixmap.save(path, "PNG")
+        """Save the view as it is on screen."""
+        path = capture_path(captures_dir(self._output_dir), self._capture_name, "2d", "png")
+        self._canvas.grab().save(path, "PNG")
+        self.captured.emit(path)
 
     # ------------------------------------------------------------------
     # Face toggle logic  (solo / add / reset)
@@ -388,19 +386,12 @@ class SlicePreview(QWidget):
         self._auto_flip_btn.setVisible(False)
 
     def _save_preview(self):
-        """Save the current 2D preview pixmap as a timestamped PNG."""
-        import datetime
+        """Save the whole picture at its own size."""
         if self._pixmap is None:
             return
-        base_dir = self._output_dir
-        if not base_dir:
-            base_dir = os.path.join(os.path.expanduser("~"), "Desktop",
-                                    "KinoVolume")
-        captures_dir = os.path.join(base_dir, "Captures")
-        os.makedirs(captures_dir, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = os.path.join(captures_dir, f"preview_2d_{ts}.png")
+        path = capture_path(captures_dir(self._output_dir), self._capture_name, "2d", "png")
         self._pixmap.save(path, "PNG")
+        self.captured.emit(path)
 
     # ------------------------------------------------------------------
     # Layout helpers
@@ -426,8 +417,6 @@ class _Canvas(QWidget):
     def paintEvent(self, event):
         from PySide6.QtCore import QRectF
         p = self._preview
-        if p._pixmap is None:
-            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
@@ -438,6 +427,8 @@ class _Canvas(QWidget):
             self._draw_checkerboard(painter)
         else:
             painter.fillRect(self.rect(), bg)
+        if p._pixmap is None:
+            return
 
         cw, ch = self.width(), self.height()
 

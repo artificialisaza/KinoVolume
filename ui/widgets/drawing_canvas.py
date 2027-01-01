@@ -73,6 +73,14 @@ class DrawingCanvas(QObject):
 
     # ── editing API ───────────────────────────────────────────────
 
+    def set_lines(self, lines):
+        """Show these lines instead of those that are there."""
+        lines = [[(int(x), int(y)) for x, y in line] for line in lines]
+        if lines != self._lines:
+            self._lines = lines
+            self._current_line = None
+            self.lines_changed.emit()
+
     def undo(self):
         """Remove the last completed line."""
         if self._lines:

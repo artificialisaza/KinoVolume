@@ -6,7 +6,7 @@ Features
 - Pan arrows (left / right / up / down)  — shown when pan controls are needed
 - Rotate CW / CCW                        — 2D only, shown/hidden by caller
 - Background-colour picker               — popover with presets + custom colour
-- Camera capture                         — saves the current view to captures/
+- Camera capture                         — saves the current view in Captures
 
 Usage
 -----
@@ -24,7 +24,7 @@ Usage
 import os
 
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter
+from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import (
     QColorDialog,
     QFrame,
@@ -33,6 +33,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from export import backdrop
+from ui.widgets.floating_panel import FloatingPanel
+from utils.language import tr
+
+
+SCAN_TIP = tr("Scan: one frame travels through the volume")
+SOUND_TIP = tr("Sound: show how loud and how high the film sounds, beside the volume")
 
 
 def _icon(name: str) -> QIcon:
@@ -67,19 +75,22 @@ class _BgColorPopover(QFrame):
     """Small popup panel with background-colour presets + custom picker.
 
     Emits `color_chosen(QColor)`.  Pass `None` for "default" (interface colour).
+    *gradients* offers two colours as well, as names of :mod:`export.backdrop`.
     """
 
-    color_chosen = Signal(object)  # QColor | None
+    color_chosen = Signal(object)  # QColor | str | None
+    two_colors_wanted = Signal()
 
     # Preset entries: (label, QColor | None)
     _PRESETS = [
-        ("Default", None),
-        ("Black", QColor("#000000")),
-        ("White", QColor("#ffffff")),
-        ("Transparent", QColor(0, 0, 0, 0)),
+        (tr("Default"), None),
+        (tr("Black"), QColor("#000000")),
+        (tr("White"), QColor("#ffffff")),
+        (tr("Transparent"), QColor(0, 0, 0, 0)),
     ]
+    _GRADIENTS = [(tr("Dark gradient"), backdrop.DARK), (tr("Light gradient"), backdrop.LIGHT)]
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, gradients=False):
         super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setObjectName("bgColorPopover")
@@ -107,10 +118,10 @@ class _BgColorPopover(QFrame):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(3)
 
-        for label, color in self._PRESETS:
+        for label, color in self._PRESETS + (self._GRADIENTS if gradients else []):
             btn = QPushButton(label)
             btn.setFixedHeight(26)
-            if color is not None:
+            if isinstance(color, QColor):
                 # Add a tiny colour swatch on the left via stylesheet
                 css_color = color.name(QColor.HexArgb) if color.alpha() < 255 else color.name()
                 swatch_style = (
@@ -130,10 +141,15 @@ class _BgColorPopover(QFrame):
         sep.setStyleSheet("color: #4a4a4a;")
         layout.addWidget(sep)
 
-        custom_btn = QPushButton("Custom colour…")
+        custom_btn = QPushButton(tr("Custom colour…"))
         custom_btn.setFixedHeight(26)
         custom_btn.clicked.connect(self._pick_custom)
         layout.addWidget(custom_btn)
+        if gradients:
+            two_btn = QPushButton(tr("Two colours…"))
+            two_btn.setFixedHeight(26)
+            two_btn.clicked.connect(self._pick_two)
+            layout.addWidget(two_btn)
 
         self.adjustSize()
 
@@ -148,12 +164,16 @@ class _BgColorPopover(QFrame):
             self.color_chosen.emit(dlg.selectedColor())
         self.close()
 
+    def _pick_two(self):
+        self.close()  # first: the question shows its colours in the view
+        self.two_colors_wanted.emit()
+
 
 # ---------------------------------------------------------------------------
 # Main toolbar widget
 # ---------------------------------------------------------------------------
 
-class PreviewToolbar(QWidget):
+class PreviewToolbar(FloatingPanel):
     """Floating icon toolbar anchored to the top-right of a parent canvas widget.
 
     Signals
@@ -163,7 +183,8 @@ class PreviewToolbar(QWidget):
     pan_requested(dx: int, dy: int)   -- dx/dy in pixels: e.g. (-20, 0) = pan left
     rotate_cw_clicked()
     rotate_ccw_clicked()
-    bg_color_changed(color: QColor | None)  -- None = restore default
+    bg_color_changed(color: QColor | str | None)  -- None = restore default, str = a gradient
+    two_colors_clicked()              -- 3D only: ask for a gradient
     capture_clicked()
     """
 
@@ -173,24 +194,29 @@ class PreviewToolbar(QWidget):
     rotate_cw_clicked = Signal()
     rotate_ccw_clicked = Signal()
     bg_color_changed = Signal(object)
+    two_colors_clicked = Signal()
     capture_clicked = Signal()
     info_clicked = Signal()
     straighten_clicked = Signal()
     invert_time_clicked = Signal()
     reset_view_clicked = Signal()
     wireframe_clicked = Signal()
-    auto_rotate_clicked = Signal()
-    clip_plane_clicked = Signal()
+    views_toggled = Signal(bool)
+    spin_toggled = Signal(bool)
+    clip_toggled = Signal(bool)
+    scan_toggled = Signal(bool)
+    record_toggled = Signal(bool)
+    moves_toggled = Signal(bool)
+    looks_clicked = Signal(QPoint)
+    sound_toggled = Signal(bool)
 
     PAN_STEP = 30  # pixels per arrow click
 
-    def __init__(self, canvas: QWidget):
-        super().__init__(canvas)
+    def __init__(self, canvas: QWidget, over_3d=False):
+        super().__init__(canvas, over_3d=over_3d)
         self.setObjectName("previewToolbar")
-        self.setAutoFillBackground(False)
-        self.setAttribute(Qt.WA_OpaquePaintEvent, True)
 
-        # Only button rules — background is drawn via paintEvent
+        # Only button rules — FloatingPanel draws the background
         self.setStyleSheet(
             "#previewToolbar QWidget {"
             "  background: transparent;"
@@ -202,6 +228,9 @@ class PreviewToolbar(QWidget):
             "}"
             "QPushButton#previewToolbarBtn:hover {"
             "  background: rgba(80,80,80,180);"
+            "}"
+            "QPushButton#previewToolbarBtn:checked {"
+            "  background: #703030;"
             "}"
             "QPushButton#previewToolbarBtn:pressed {"
             "  background: rgba(100,100,100,220);"
@@ -216,7 +245,7 @@ class PreviewToolbar(QWidget):
         self._collapsed = False
         self._toggle_btn = QPushButton("—")
         self._toggle_btn.setFixedSize(28, 12)
-        self._toggle_btn.setToolTip("Collapse / expand toolbar")
+        self._toggle_btn.setToolTip(tr("Collapse / expand toolbar"))
         self._toggle_btn.setObjectName("previewToolbarBtn")
         self._toggle_btn.setCursor(Qt.PointingHandCursor)
         self._toggle_btn.setFocusPolicy(Qt.NoFocus)
@@ -237,8 +266,8 @@ class PreviewToolbar(QWidget):
         # --- Zoom row ---
         zoom_row = QHBoxLayout()
         zoom_row.setSpacing(2)
-        self._zoom_in = _IconBtn("zoom-in", "Zoom in  (+)")
-        self._zoom_out = _IconBtn("zoom-out", "Zoom out  (–)")
+        self._zoom_in = _IconBtn("zoom-in", tr("Zoom in  (+)"))
+        self._zoom_out = _IconBtn("zoom-out", tr("Zoom out  (–)"))
         zoom_row.addWidget(self._zoom_in)
         zoom_row.addWidget(self._zoom_out)
         body_layout.addLayout(zoom_row)
@@ -258,7 +287,7 @@ class PreviewToolbar(QWidget):
 
         top_row = QHBoxLayout()
         top_row.setSpacing(2)
-        self._pan_up = _IconBtn("arrow-up", "Pan up")
+        self._pan_up = _IconBtn("arrow-up", tr("Pan up"))
         top_row.addWidget(_spacer())
         top_row.addWidget(self._pan_up)
         top_row.addWidget(_spacer())
@@ -266,8 +295,8 @@ class PreviewToolbar(QWidget):
 
         mid_row = QHBoxLayout()
         mid_row.setSpacing(2)
-        self._pan_left = _IconBtn("arrow-left", "Pan left")
-        self._pan_right = _IconBtn("arrow-right", "Pan right")
+        self._pan_left = _IconBtn("arrow-left", tr("Pan left"))
+        self._pan_right = _IconBtn("arrow-right", tr("Pan right"))
         mid_row.addWidget(self._pan_left)
         mid_row.addWidget(_spacer())
         mid_row.addWidget(self._pan_right)
@@ -275,7 +304,7 @@ class PreviewToolbar(QWidget):
 
         bot_row = QHBoxLayout()
         bot_row.setSpacing(2)
-        self._pan_down = _IconBtn("arrow-down", "Pan down")
+        self._pan_down = _IconBtn("arrow-down", tr("Pan down"))
         bot_row.addWidget(_spacer())
         bot_row.addWidget(self._pan_down)
         bot_row.addWidget(_spacer())
@@ -289,8 +318,8 @@ class PreviewToolbar(QWidget):
         rot_row = QHBoxLayout(self._rotate_widget)
         rot_row.setContentsMargins(0, 0, 0, 0)
         rot_row.setSpacing(2)
-        self._rot_ccw = _IconBtn("rotate-ccw", "Rotate 90° counter-clockwise")
-        self._rot_cw = _IconBtn("rotate-cw", "Rotate 90° clockwise")
+        self._rot_ccw = _IconBtn("rotate-ccw", tr("Rotate 90° counter-clockwise"))
+        self._rot_cw = _IconBtn("rotate-cw", tr("Rotate 90° clockwise"))
         rot_row.addWidget(self._rot_ccw)
         rot_row.addWidget(self._rot_cw)
         self._rotate_widget.setVisible(False)
@@ -302,10 +331,16 @@ class PreviewToolbar(QWidget):
         util_row = QHBoxLayout(self._util_widget)
         util_row.setContentsMargins(0, 0, 0, 0)
         util_row.setSpacing(2)
-        self._bg_btn = _IconBtn("bg-color", "Change preview background colour")
-        self._capture_btn = _IconBtn("camera", "Take a snapshot of the current view\n(saved to captures/ inside the output folder)")
+        self._bg_btn = _IconBtn("bg-color", tr("Change preview background colour"))
+        self._capture_btn = _IconBtn("camera", tr("Take a snapshot of the current view\n"
+                                                  "(“Saving” in the settings says where it "
+                                                  "goes)"))
+        self._sound_btn = _IconBtn("sound", SOUND_TIP)
+        self._sound_btn.setCheckable(True)
+        self._sound_btn.setVisible(False)
         util_row.addWidget(self._bg_btn)
         util_row.addWidget(self._capture_btn)
+        util_row.addWidget(self._sound_btn)
         body_layout.addWidget(self._util_widget)
 
         # --- Info button (3D navigation help, hidden by default) ---
@@ -314,7 +349,12 @@ class PreviewToolbar(QWidget):
         info_row = QHBoxLayout(self._info_widget)
         info_row.setContentsMargins(0, 0, 0, 0)
         info_row.setSpacing(2)
-        self._info_btn = _IconBtn("info", "How to navigate the 3D view")
+        self._views_btn = _IconBtn("views", tr("Views, projection and zoom speed"))
+        self._info_btn = _IconBtn("info", tr("How to navigate the 3D view"))
+        self._looks_btn = _IconBtn("looks", tr("Looks: keep how this volume is shown, and use it "
+                                               "for others"))
+        info_row.addWidget(self._views_btn)
+        info_row.addWidget(self._looks_btn)
         info_row.addWidget(self._info_btn)
         self._info_widget.setVisible(False)
         body_layout.addWidget(self._info_widget)
@@ -325,9 +365,13 @@ class PreviewToolbar(QWidget):
         view3d_row = QHBoxLayout(self._view3d_widget)
         view3d_row.setContentsMargins(0, 0, 0, 0)
         view3d_row.setSpacing(2)
-        self._straighten_btn = _IconBtn("straighten", "Straighten — align the object to its original orientation")
-        self._invert_time_btn = _IconBtn("flip-time", "Invert time — flip the volume so the last frame\nbecomes the readable front")
-        self._reset_view_btn = _IconBtn("reset-view", "Reset view — return to the default camera angle")
+        self._straighten_btn = _IconBtn("straighten", tr("Straighten — align the object to its "
+                                                         "original orientation"))
+        self._invert_time_btn = _IconBtn("flip-time", tr("Invert time — flip the volume so the "
+                                                         "last frame\n"
+                                                         "becomes the readable front"))
+        self._reset_view_btn = _IconBtn("reset-view", tr("Reset view — return to the default "
+                                                         "camera angle"))
         view3d_row.addWidget(self._straighten_btn)
         view3d_row.addWidget(self._invert_time_btn)
         view3d_row.addWidget(self._reset_view_btn)
@@ -340,14 +384,30 @@ class PreviewToolbar(QWidget):
         extras_row = QHBoxLayout(self._view3d_extras)
         extras_row.setContentsMargins(0, 0, 0, 0)
         extras_row.setSpacing(2)
-        self._wireframe_btn = _IconBtn("wireframe", "Toggle wireframe / solid view")
-        self._auto_rotate_btn = _IconBtn("auto-rotate", "Toggle turntable auto-rotation")
-        self._clip_plane_btn = _IconBtn("clip-plane", "Toggle cross-section clipping plane")
+        self._wireframe_btn = _IconBtn("wireframe", tr("Toggle wireframe / solid view"))
+        self._auto_rotate_btn = _IconBtn("auto-rotate", tr("Spin the volume"))
+        self._clip_plane_btn = _IconBtn("clip-plane", tr("Cut the volume open"))
+        self._scan_btn = _IconBtn("scan", SCAN_TIP)
         extras_row.addWidget(self._wireframe_btn)
         extras_row.addWidget(self._auto_rotate_btn)
         extras_row.addWidget(self._clip_plane_btn)
+        self._film_widget = QWidget()
+        self._film_widget.setAutoFillBackground(False)
+        film_row = QHBoxLayout(self._film_widget)
+        film_row.setContentsMargins(0, 0, 0, 0)
+        film_row.setSpacing(2)
+        self._moves_btn = _IconBtn("moves", tr("Camera moves and rendering a video"))
+        self._record_btn = _IconBtn("record", tr("Record this view as a video, while you use it"))
+        film_row.addWidget(self._scan_btn)
+        film_row.addWidget(self._moves_btn)
+        film_row.addWidget(self._record_btn)
+        for button in (self._views_btn, self._auto_rotate_btn, self._clip_plane_btn,
+                       self._scan_btn, self._moves_btn, self._record_btn):
+            button.setCheckable(True)
         self._view3d_extras.setVisible(False)
         body_layout.addWidget(self._view3d_extras)
+        self._film_widget.setVisible(False)
+        body_layout.addWidget(self._film_widget)
 
         outer.addWidget(self._body)
         self.adjustSize()
@@ -364,12 +424,20 @@ class PreviewToolbar(QWidget):
         self._bg_btn.clicked.connect(self._show_bg_menu)
         self._capture_btn.clicked.connect(self.capture_clicked)
         self._info_btn.clicked.connect(self.info_clicked)
+        self._looks_btn.clicked.connect(lambda: self.looks_clicked.emit(
+            self._looks_btn.mapToGlobal(QPoint(0, self._looks_btn.height() + 4))))
         self._straighten_btn.clicked.connect(self.straighten_clicked)
         self._invert_time_btn.clicked.connect(self.invert_time_clicked)
         self._reset_view_btn.clicked.connect(self.reset_view_clicked)
         self._wireframe_btn.clicked.connect(self.wireframe_clicked)
-        self._auto_rotate_btn.clicked.connect(self.auto_rotate_clicked)
-        self._clip_plane_btn.clicked.connect(self.clip_plane_clicked)
+        # "clicked", so that the show_ methods below don't answer themselves
+        self._views_btn.clicked.connect(self.views_toggled)
+        self._auto_rotate_btn.clicked.connect(self.spin_toggled)
+        self._clip_plane_btn.clicked.connect(self.clip_toggled)
+        self._scan_btn.clicked.connect(self.scan_toggled)
+        self._record_btn.clicked.connect(self.record_toggled)
+        self._moves_btn.clicked.connect(self.moves_toggled)
+        self._sound_btn.clicked.connect(self.sound_toggled)
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -415,8 +483,53 @@ class PreviewToolbar(QWidget):
         """Show or hide the 3D view-tools rows."""
         self._view3d_widget.setVisible(visible)
         self._view3d_extras.setVisible(visible)
+        self._film_widget.setVisible(visible)
+        self._sound_btn.setVisible(visible)
         self.adjustSize()
         self.reposition()
+
+    def show_views(self, on):
+        self._views_btn.setChecked(on)
+
+    def show_spin(self, on):
+        self._auto_rotate_btn.setChecked(on)
+
+    def show_clip(self, on):
+        self._clip_plane_btn.setChecked(on)
+
+    def set_clip_enabled(self, enabled):
+        self._clip_plane_btn.setEnabled(enabled)
+
+    def show_scan(self, on):
+        self._scan_btn.setChecked(on)
+
+    def set_scan_enabled(self, enabled):
+        self._scan_btn.setEnabled(enabled)
+        self._scan_btn.setToolTip(
+            SCAN_TIP if enabled else tr("This result has no frames to scan through"))
+
+    def show_sound(self, on):
+        self._sound_btn.setChecked(on)
+
+    def set_sound_enabled(self, enabled):
+        self._sound_btn.setEnabled(enabled)
+        self._sound_btn.setToolTip(SOUND_TIP if enabled else tr(
+            "Nobody knows which moments of the film this result shows"))
+
+    def show_record(self, on):
+        self._record_btn.setChecked(on)
+
+    def set_record_enabled(self, enabled):
+        self._record_btn.setEnabled(enabled)
+
+    def show_moves(self, on):
+        self._moves_btn.setChecked(on)
+
+    def set_looks_enabled(self, enabled):
+        self._looks_btn.setEnabled(enabled)
+
+    def set_moves_enabled(self, enabled):
+        self._moves_btn.setEnabled(enabled)
 
     def reposition(self):
         """Anchor top-right of parent with 10 px margin."""
@@ -436,23 +549,14 @@ class PreviewToolbar(QWidget):
         self.adjustSize()
         self.reposition()
 
-    def paintEvent(self, event):
-        """Draw opaque rounded background via QPainter (prevents VTK bleeding)."""
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setBrush(QColor(30, 30, 30, 255))
-        painter.setPen(QColor(70, 70, 70, 255))
-        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 8.0, 8.0)
-        painter.end()
-        super().paintEvent(event)
-
     # ------------------------------------------------------------------
     # Background colour menu
     # ------------------------------------------------------------------
 
     def _show_bg_menu(self):
-        popover = _BgColorPopover(self)
+        popover = _BgColorPopover(self, gradients=self._over_3d)
         popover.color_chosen.connect(self.bg_color_changed)
+        popover.two_colors_wanted.connect(self.two_colors_clicked)
         # Position below the bg button
         btn_pos = self._bg_btn.mapToGlobal(QPoint(0, self._bg_btn.height() + 4))
         popover.move(btn_pos)

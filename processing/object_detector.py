@@ -9,21 +9,15 @@ Both support:
   - Point-prompt mode (user clicks → only the object at that point)
 """
 
-import os
 import logging
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from config import (
-    DETECTION_MODEL_CACHE_DIR,
-    DETECTION_U2NETP_URL,
-    DETECTION_U2NETP_FILENAME,
-    DETECTION_U2NET_URL,
-    DETECTION_U2NET_FILENAME,
-    DETECTION_INPUT_SIZE,
-)
+from config import DETECTION_INPUT_SIZE
+from processing.models import U2NET, U2NETP, fetch, path_of
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -32,21 +26,12 @@ logger = logging.getLogger(__name__)
 # Model download / cache helpers
 # ---------------------------------------------------------------------------
 
-def _model_cache_dir() -> Path:
-    """Return the model cache directory, creating it if needed."""
-    d = Path(os.path.expanduser(DETECTION_MODEL_CACHE_DIR))
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+_MODELS = {"u2netp": U2NETP, "u2net": U2NET}
 
 
 def _model_path(model_name: str) -> Path:
     """Return the expected local path for a model."""
-    filename = DETECTION_U2NETP_FILENAME if model_name == "u2netp" else DETECTION_U2NET_FILENAME
-    # Also check resources/models/ inside the package (for bundled builds)
-    pkg_path = Path(__file__).resolve().parent.parent / "resources" / "models" / filename
-    if pkg_path.exists():
-        return pkg_path
-    return _model_cache_dir() / filename
+    return Path(path_of(_MODELS[model_name]))
 
 
 def is_model_available(model_name: str = "u2netp") -> bool:
@@ -63,56 +48,9 @@ def is_onnxruntime_available() -> bool:
         return False
 
 
-def download_model(model_name: str = "u2netp", progress_callback=None) -> Path:
-    """Download the ONNX model to the cache directory.
-
-    Args:
-        model_name: "u2netp" (4.7 MB, fast) or "u2net" (176 MB, quality)
-        progress_callback: optional callable(bytes_downloaded, total_bytes)
-
-    Returns:
-        Path to the downloaded model file.
-
-    Raises:
-        RuntimeError: If download fails.
-    """
-    import urllib.request
-    import tempfile
-    import shutil
-
-    url = DETECTION_U2NETP_URL if model_name == "u2netp" else DETECTION_U2NET_URL
-    dest = _model_cache_dir() / (DETECTION_U2NETP_FILENAME if model_name == "u2netp" else DETECTION_U2NET_FILENAME)
-
-    if dest.exists():
-        return dest
-
-    logger.info("Downloading %s from %s …", model_name, url)
-
-    # Download to a temp file first, then move atomically
-    tmp_fd, tmp_path = tempfile.mkstemp(dir=dest.parent, suffix=".tmp")
-    os.close(tmp_fd)
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "KinoVolume/0.1"})
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            total = int(resp.headers.get("Content-Length", 0))
-            downloaded = 0
-            with open(tmp_path, "wb") as f:
-                while True:
-                    chunk = resp.read(1024 * 256)  # 256 KB chunks
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    downloaded += len(chunk)
-                    if progress_callback:
-                        progress_callback(downloaded, total)
-        shutil.move(tmp_path, dest)
-        logger.info("Model saved to %s", dest)
-        return dest
-    except Exception as exc:
-        # Clean up partial download
-        if os.path.exists(tmp_path):
-            os.unlink(tmp_path)
-        raise RuntimeError(f"Failed to download {model_name}: {exc}") from exc
+def download_model(model_name="u2netp", progress=lambda done, total: None):
+    """The path of a model, fetched first if it isn't here.  See ``models.fetch``."""
+    return fetch(_MODELS[model_name], progress)
 
 
 # ---------------------------------------------------------------------------
@@ -252,9 +190,8 @@ def _get_onnx_session(model_name: str = "u2netp"):
         logger.info("ONNX session active providers (GPU-accelerated): %s", actual_providers)
     else:
         logger.warning(
-            "ONNX session is using CPUExecutionProvider only. "
-            "For GPU acceleration on Apple Silicon, install onnxruntime-silicon: "
-            "pip install onnxruntime-silicon"
+            "ONNX session is using CPUExecutionProvider only. For GPU acceleration on Apple "
+            "Silicon, install onnxruntime-silicon: pip install onnxruntime-silicon"
         )
 
     return _onnx_session

@@ -3,6 +3,8 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QCursor
 from PySide6.QtWidgets import QWidget
 import numpy as np
 
+from utils.language import tr
+
 
 class FrameViewer(QWidget):
     """Displays a video frame scaled to fit, with optional mask overlay and drag."""
@@ -13,6 +15,8 @@ class FrameViewer(QWidget):
     ortho_slit_dragged = Signal(int)
     # Emitted when the user drags a cuboid border edge: (left, right, top, bottom)
     cuboid_border_dragged = Signal(int, int, int, int)
+    # Emitted when a Slit-scan mask border is dragged (left, right, top, bottom)
+    slitscan_border_dragged = Signal(int, int, int, int)
     # Emitted when the user drags the rings center: (cx, cy)
     rings_center_dragged = Signal(int, int)
     # Emitted when the user drags the cylinder center: (cx, cy)
@@ -27,6 +31,10 @@ class FrameViewer(QWidget):
     color_sampled = Signal(int, int, int)
     # Emitted when point-prompt mode picks a position: (x, y) in frame coords
     point_sampled = Signal(int, int)
+    # Emitted before a press on the picture does anything: drawing, dragging
+    # and picking need a picture that stands still
+    interaction_started = Signal()
+    interaction_ended = Signal()
 
     DRAG_THRESHOLD = 10  # pixels (in widget coords) to detect grab
 
@@ -64,6 +72,7 @@ class FrameViewer(QWidget):
         self._drawing_canvas = None
 
         self.setMinimumSize(320, 240)
+        self.setFocusPolicy(Qt.ClickFocus)
         self.setMouseTracking(True)
 
     def configure_for_mode(self, mode, project_state):
@@ -194,7 +203,7 @@ class FrameViewer(QWidget):
         if getattr(s, "orthogonal_enabled", False):
             ortho_pos = getattr(s, "ortho_position", 0)
             x1, y1 = self.frame_to_widget(0, ortho_pos)
-            x2, y2 = self.frame_to_widget(fw, ortho_pos + width)
+            x2, y2 = self.frame_to_widget(fw, ortho_pos + s.ortho_width)
             rect = QRect(int(x1), int(y1), int(x2 - x1), int(y2 - y1))
             painter.fillRect(rect, QColor(0, 100, 255, 80))
             painter.setPen(QPen(QColor(0, 100, 255, 180), 1))
@@ -321,7 +330,7 @@ class FrameViewer(QWidget):
             cx, cy = self.frame_to_widget(fw // 2, fh // 2)
             painter.drawText(
                 int(cx) - 120, int(cy),
-                "Oblique — use 3D Mask Selector to define cut plane"
+                tr("Oblique — use 3D Mask Selector to define cut plane")
             )
 
     # --- Slit-Tear overlay ---
@@ -419,6 +428,7 @@ class FrameViewer(QWidget):
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton or self._frame_shape is None:
             return
+        self.interaction_started.emit()
         mx, my = event.position().x(), event.position().y()
         fx, fy = self.widget_to_frame(mx, my)
 
@@ -458,7 +468,7 @@ class FrameViewer(QWidget):
                 # In orthogonal mode: vertical slit (red) + horizontal slit (blue)
                 ortho_pos = getattr(s, "ortho_position", 0)
                 # Check horizontal slit (blue) first (narrower grab area)
-                if abs(fy - (ortho_pos + w / 2)) < (w / 2 + thresh):
+                if abs(fy - (ortho_pos + s.ortho_width / 2)) < (s.ortho_width / 2 + thresh):
                     self._dragging = "ortho_slit"
                     self._drag_offset = fy - ortho_pos
                 elif abs(fx - (pos + w / 2)) < (w / 2 + thresh):
@@ -571,7 +581,7 @@ class FrameViewer(QWidget):
         elif self._mode == "Slice" and self._dragging == "ortho_slit":
             s = self._slice_state
             new_pos = int(fy - self._drag_offset)
-            max_pos = self._frame_shape[0] - s.slit_width
+            max_pos = self._frame_shape[0] - s.ortho_width
             new_pos = max(0, min(new_pos, max_pos))
             s.ortho_position = new_pos
             self.ortho_slit_dragged.emit(new_pos)
@@ -677,7 +687,7 @@ class FrameViewer(QWidget):
             s.slitscan_border_right = r
             s.slitscan_border_top = t
             s.slitscan_border_bottom = b
-            self.cuboid_border_dragged.emit(l, r, t, b)
+            self.slitscan_border_dragged.emit(l, r, t, b)
             self.update()
 
         elif self._dragging == "slittear_draw" and self._drawing_canvas is not None:
@@ -691,6 +701,7 @@ class FrameViewer(QWidget):
                 self.update()
             self._dragging = None
             self.setCursor(Qt.ArrowCursor)
+            self.interaction_ended.emit()
 
     def _update_cursor(self, fx, fy):
         """Change cursor when hovering near draggable elements."""
@@ -706,7 +717,7 @@ class FrameViewer(QWidget):
 
             if ortho_on:
                 ortho_pos = getattr(s, "ortho_position", 0)
-                if abs(fy - (ortho_pos + w / 2)) < (w / 2 + thresh):
+                if abs(fy - (ortho_pos + s.ortho_width / 2)) < (s.ortho_width / 2 + thresh):
                     self.setCursor(Qt.SizeVerCursor)
                     return
                 if abs(fx - (pos + w / 2)) < (w / 2 + thresh):

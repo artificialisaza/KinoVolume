@@ -36,10 +36,6 @@ class ProjectState(QObject):
         self.orthogonal_enabled = False
         self.ortho_position = 0       # position of the second (perpendicular) slit
         self.ortho_width = 1
-        # Display frames: "None", "Central frame", "Every N frames", "Specific frames"
-        self.display_frames_mode = "Central frame"
-        self.display_frames_n = 100       # for "Every N frames"
-        self.display_frames_list = ""     # for "Specific frames" (comma-separated)
 
         # Cuboid mode settings (Step 1.8)
         self.cuboid_border_left = 0
@@ -48,10 +44,9 @@ class ProjectState(QObject):
         self.cuboid_border_bottom = 0
         self.cuboid_fill_mode = "Void"
         self.cuboid_preview_enabled = True
-        self.cuboid_fill_density_mode = "Every N frames"  # "Every N frames" or "All frames"
-        self.cuboid_fill_density_n = 10       # show every N frames in 3D
-        self.cuboid_fill_spacing = "1×"       # spacing preset ("0×", "1×", "2×", …)
-        self.cuboid_fill_pad_gaps = False     # thicken frames to eliminate gaps
+        self.fill_count = 0           # planes shown in 3D; 0 = about every 10th frame
+        self.fill_spacing = 1.0       # 0.1 to 20
+        self.fill_lock_length = True  # more planes don't make the volume longer
 
         # Chroma-key settings
         self.chroma_enabled = False
@@ -82,7 +77,9 @@ class ProjectState(QObject):
         self.cylinder_radius = 100
         self.cylinder_fill_mode = "Void"
         self.cylinder_preview_enabled = True
-        self.cylinder_preview_quality = "High"
+        # 3D preview quality, shared by all modes: Low, Medium, High, Ultra, Full
+        self.preview_quality = "High"
+        self.cylinder_preview_quality = "High"  # or "No preview"
 
         # Rings mode settings
         self.rings_center_x = 0
@@ -113,6 +110,7 @@ class ProjectState(QObject):
         # Export settings
         self.image_format = DEFAULT_IMAGE_FORMAT
         self.mesh_format = "glTF/GLB"
+        self.include_video_path = True  # in metadata.json
         self.output_dir = ""
 
     def set_video_source(self, video_source):

@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 from processing.base_processor import BaseProcessor
+from utils.language import tr
 
 
 class CylinderProcessor(BaseProcessor):
@@ -28,7 +29,7 @@ class CylinderProcessor(BaseProcessor):
             radius = s.cylinder_radius
 
             if radius < 2:
-                self.error.emit("Cylinder radius too small (need at least 2 px).")
+                self.error.emit(tr("Cylinder radius too small (need at least 2 px)."))
                 return
 
             initial = s.initial_frame
@@ -79,7 +80,7 @@ class CylinderProcessor(BaseProcessor):
                 self.progress.emit(count, total)
 
             if count == 0:
-                self.error.emit("No frames were processed.")
+                self.error.emit(tr("No frames were processed."))
                 return
 
             # Trim if fewer frames than expected
@@ -123,6 +124,10 @@ class CylinderProcessor(BaseProcessor):
                     "circumference": circumference,
                 },
                 "frames_processed": count,
+                "initial_frame": initial,
+                "sampling_rate": sampling,
+                "crop": {"x": cx - radius, "y": cy - radius,
+                         "width": diameter, "height": diameter},
             })
 
         except Exception as e:

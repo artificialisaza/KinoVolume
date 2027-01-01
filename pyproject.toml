@@ -13,6 +13,7 @@ dependencies = [
     "pygltflib>=1.16",
     "reportlab>=4.0",
     "onnxruntime>=1.16",
+    "matplotlib>=3.8",
 ]
 
 [project.optional-dependencies]
@@ -21,9 +22,12 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["ui*", "models*", "processing*", "export*", "utils*", "tests*"]
+include = ["ui*", "models*", "processing*", "export*", "utils*", "lab*", "tests*"]
 exclude = ["packaging*", "resources*", "testing_vid*", "docs*"]
 
 [build-system]
 requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+markers = ["slow: timing measurements"]

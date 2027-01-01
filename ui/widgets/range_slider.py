@@ -1,20 +1,36 @@
-"""Two-handle range slider for selecting start/end frame range."""
+"""Slider with In and Out marks and an independent playhead."""
 
-from PySide6.QtCore import Qt, Signal, QRect
-from PySide6.QtGui import QPainter, QColor, QBrush, QPen
+from bisect import bisect_right
+
+from PySide6.QtCore import QPointF, QRect, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
+
+from utils.language import tr
 
 
 class RangeSlider(QWidget):
-    """A slider with two draggable handles for selecting a range [low, high]."""
+    """A track with a ball (the playhead) and two marks below it, [low, high].
+
+    Only a mark's own tab moves that mark.  A press anywhere else moves the
+    playhead, which never changes the marks.  The In tab hangs to the left of
+    its frame and the Out tab to the right, so they can't cover each other, and
+    both are below the ball, so all three can always be grabbed.
+    """
 
     range_changed = Signal(int, int)
     handle_dragged = Signal(int)  # emits the value of whichever handle is being dragged
-    shot_selected = Signal(int, int)  # emits (start, end) of the clicked shot segment
+    playhead_moved = Signal(int)  # by the mouse only
+    shot_selected = Signal(int, int)  # first and last frame of a double-clicked shot
 
-    HANDLE_WIDTH = 12
-    HANDLE_HEIGHT = 20
+    MARGIN = 16  # room for the tabs beside the first and last frame
+    TRACK_Y = 7
     TRACK_HEIGHT = 6
+    BALL_RADIUS = 6
+    TAB_WIDTH = 12
+    TAB_TOP = 18
+    TAB_HEIGHT = 14
+    GRAB_SLOP = 3
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -22,36 +38,52 @@ class RangeSlider(QWidget):
         self._maximum = 100
         self._low = 0
         self._high = 100
-        self._dragging = None  # "low", "high", or None
-        self._markers = []  # list of int frame indices for cut markers
-        self.setMinimumHeight(self.HANDLE_HEIGHT + 4)
-        self.setFixedHeight(self.HANDLE_HEIGHT + 4)
+        self._playhead = 0
+        self._dragging = None  # "low", "high", "playhead", or None
+        self._grab_offset = 0
+        self._markers = []  # list of int frame indices for cut markers: the first frame of a shot
+        self.setFixedHeight(self.TAB_TOP + self.TAB_HEIGHT + 2)
         self.setCursor(Qt.PointingHandCursor)
+        self.setAccessibleName(tr("Timeline"))
 
     def set_range(self, minimum, maximum):
+        """Set the limits.  Both marks are kept if they still fit."""
         self._minimum = minimum
         self._maximum = max(minimum, maximum)
-        self._low = max(self._low, minimum)
-        self._high = min(self._high, maximum)
+        self.set_values(self._low, self._high)
+        self.set_playhead(self._playhead)
+
+    def set_values(self, low, high):
+        """Move both marks together.
+
+        This is the only way to change them from code.  Setting one at a time
+        would limit the first by the *old* position of the second.  The marks
+        stay at least one step apart whenever the range has room for that.
+        """
+        low, high = sorted((low, high))
+        gap = self._gap()
+        self._low = max(self._minimum, min(low, self._maximum - gap))
+        self._high = max(self._low + gap, min(high, self._maximum))
         self.update()
 
-    def set_low(self, value):
-        value = max(self._minimum, min(value, self._high))
-        if value != self._low:
-            self._low = value
-            self.update()
-
-    def set_high(self, value):
-        value = max(self._low, min(value, self._maximum))
-        if value != self._high:
-            self._high = value
-            self.update()
+    def _gap(self):
+        return 1 if self._maximum > self._minimum else 0
 
     def low(self):
         return self._low
 
     def high(self):
         return self._high
+
+    def playhead(self):
+        return self._playhead
+
+    def set_playhead(self, value):
+        """Move the ball.  It may be outside the marks and never moves them."""
+        value = max(self._minimum, min(int(value), self._maximum))
+        if value != self._playhead:
+            self._playhead = value
+            self.update()
 
     def set_markers(self, markers):
         """Set cut detection marker positions (list of int frame indices)."""
@@ -65,124 +97,137 @@ class RangeSlider(QWidget):
         """Map a value to a pixel x-coordinate."""
         span = self._maximum - self._minimum
         if span <= 0:
-            return self.HANDLE_WIDTH // 2
-        usable = self.width() - self.HANDLE_WIDTH
-        return round(self.HANDLE_WIDTH / 2 + (value - self._minimum) / span * usable)
+            return self.MARGIN
+        usable = self.width() - 2 * self.MARGIN
+        return round(self.MARGIN + (value - self._minimum) / span * usable)
 
     def _x_to_val(self, x):
         """Map a pixel x-coordinate to a value."""
-        usable = self.width() - self.HANDLE_WIDTH
+        usable = self.width() - 2 * self.MARGIN
         if usable <= 0:
             return self._minimum
-        frac = (x - self.HANDLE_WIDTH // 2) / usable
-        frac = max(0.0, min(1.0, frac))
+        frac = max(0.0, min(1.0, (x - self.MARGIN) / usable))
         return round(self._minimum + frac * (self._maximum - self._minimum))
 
-    def _handle_rect(self, value):
-        cx = self._val_to_x(value)
-        top = (self.height() - self.HANDLE_HEIGHT) // 2
-        return QRect(cx - self.HANDLE_WIDTH // 2, top, self.HANDLE_WIDTH, self.HANDLE_HEIGHT)
+    def _tab_rect(self, which):
+        x = self._val_to_x(self._low if which == "low" else self._high)
+        left = x - self.TAB_WIDTH if which == "low" else x
+        return QRect(left, self.TAB_TOP, self.TAB_WIDTH, self.TAB_HEIGHT)
+
+    def _part_at(self, x, y):
+        """What a press at this place takes hold of."""
+        if y >= self.TAB_TOP - 1:
+            slop = self.GRAB_SLOP
+            hits = [which for which in ("low", "high")
+                    if self._tab_rect(which).adjusted(-slop, 0, slop, 0).contains(
+                        int(x), max(int(y), self.TAB_TOP))]
+            if hits:
+                return min(hits, key=lambda which: abs(
+                    self._tab_rect(which).center().x() - x))
+        return "playhead"
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-
-        mid_y = self.height() // 2
-        track_y = mid_y - self.TRACK_HEIGHT // 2
+        if not self.isEnabled():
+            p.setOpacity(0.4)
+        track_bottom = self.TRACK_Y + self.TRACK_HEIGHT
 
         # Background track
         p.setPen(Qt.NoPen)
         p.setBrush(QBrush(QColor("#3a3a3a")))
         p.drawRoundedRect(
-            self.HANDLE_WIDTH // 2, track_y,
-            self.width() - self.HANDLE_WIDTH, self.TRACK_HEIGHT,
-            2, 2,
-        )
+            self.MARGIN, self.TRACK_Y, max(0, self.width() - 2 * self.MARGIN),
+            self.TRACK_HEIGHT, 2, 2)
 
         # Selected range highlight
         x_low = self._val_to_x(self._low)
         x_high = self._val_to_x(self._high)
         p.setBrush(QBrush(QColor("#b83030")))
-        p.drawRect(x_low, track_y, x_high - x_low, self.TRACK_HEIGHT)
+        p.drawRect(x_low, self.TRACK_Y, x_high - x_low, self.TRACK_HEIGHT)
 
         # Cut detection markers (vertical lines across the track)
-        if self._markers:
-            marker_pen = QPen(QColor("#ffcc00"), 1)
-            p.setPen(marker_pen)
-            for m in self._markers:
-                if self._minimum <= m <= self._maximum:
-                    mx = self._val_to_x(m)
-                    p.drawLine(mx, track_y - 3, mx, track_y + self.TRACK_HEIGHT + 3)
+        p.setPen(QPen(QColor("#ffcc00"), 1))
+        for m in self._markers:
+            if self._minimum <= m <= self._maximum:
+                mx = self._val_to_x(m)
+                p.drawLine(mx, self.TRACK_Y - 3, mx, track_bottom + 3)
 
-        # Handles
-        for val, label in [(self._low, "low"), (self._high, "high")]:
-            rect = self._handle_rect(val)
-            is_active = self._dragging == label
-            color = QColor("#ff4444") if is_active else QColor("#cc3333")
+        # Marks: a line up to the track and a tab pointing at the range
+        for which, x in (("low", x_low), ("high", x_high)):
+            color = QColor("#ff4444" if self._dragging == which else "#cc3333")
+            rect = self._tab_rect(which)
+            p.setPen(QPen(color, 2))
+            p.drawLine(x, self.TRACK_Y, x, rect.bottom())
+            p.setPen(Qt.NoPen)
             p.setBrush(QBrush(color))
-            p.setPen(QPen(QColor("#222222"), 1))
-            p.drawRoundedRect(rect, 3, 3)
+            outer = rect.left() if which == "low" else rect.right() + 1
+            slope = 4 if which == "low" else -4
+            p.drawPolygon(QPolygonF([
+                QPointF(x, rect.top()), QPointF(outer + slope, rect.top()),
+                QPointF(outer, rect.top() + 4), QPointF(outer, rect.bottom() + 1),
+                QPointF(x, rect.bottom() + 1)]))
 
+        # Playhead: a white ball with a thin line, on top of everything
+        x = self._val_to_x(self._playhead)
+        middle = self.TRACK_Y + self.TRACK_HEIGHT / 2
+        p.setPen(QPen(QColor("#ffffff"), 1))
+        p.drawLine(QPointF(x, 0), QPointF(x, self.TAB_TOP + self.TAB_HEIGHT))
+        p.setPen(QPen(QColor("#222222"), 1))
+        p.setBrush(QBrush(QColor("#ffffff")))
+        p.drawEllipse(QPointF(x, middle), self.BALL_RADIUS, self.BALL_RADIUS)
         p.end()
 
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
-        pos = event.position()
-        x = pos.x()
-
-        low_rect = self._handle_rect(self._low)
-        high_rect = self._handle_rect(self._high)
-        dist_low = abs(x - low_rect.center().x())
-        dist_high = abs(x - high_rect.center().x())
-
-        # Pick the closer handle; if they overlap, prefer the one closer to click
-        if low_rect.contains(int(x), int(pos.y())) or high_rect.contains(int(x), int(pos.y())):
-            self._dragging = "low" if dist_low <= dist_high else "high"
-        elif dist_low < dist_high:
-            self._dragging = "low"
+        position = event.position()
+        self._dragging = self._part_at(position.x(), position.y())
+        self.update()
+        # Taking hold of a mark must not move it: the tab is beside its frame.
+        self._grab_offset = 0
+        if self._dragging != "playhead":
+            value = self._low if self._dragging == "low" else self._high
+            self._grab_offset = self._val_to_x(value) - position.x()
         else:
-            self._dragging = "high"
-
-        self._move_handle(x)
+            # Announced even if the ball was here already: holding it stops playback
+            self.set_playhead(self._x_to_val(position.x()))
+            self.playhead_moved.emit(self._playhead)
 
     def mouseMoveEvent(self, event):
         if self._dragging:
-            self._move_handle(event.position().x())
+            self._move_handle(event.position().x() + self._grab_offset)
 
     def mouseReleaseEvent(self, event):
         self._dragging = None
         self.update()
 
     def mouseDoubleClickEvent(self, event):
-        """Double-click between markers to select that shot segment."""
+        """Double-click between markers to select that shot, first to last frame."""
         if not self._markers or event.button() != Qt.LeftButton:
             return
         val = self._x_to_val(event.position().x())
-        # Build boundaries: [minimum, *markers, maximum]
-        bounds = [self._minimum] + self._markers + [self._maximum]
-        for i in range(len(bounds) - 1):
-            if bounds[i] <= val <= bounds[i + 1]:
-                start = bounds[i]
-                end = bounds[i + 1]
-                self.shot_selected.emit(start, end)
-                break
+        starts = sorted({self._minimum, *self._markers})
+        place = bisect_right(starts, val)
+        end = starts[place] - 1 if place < len(starts) else self._maximum
+        self.shot_selected.emit(starts[place - 1], end)
 
     def _move_handle(self, x):
         val = self._x_to_val(x)
         if self._dragging == "low":
-            val = min(val, self._high)
-            val = max(val, self._minimum)
+            val = max(min(val, self._high - self._gap()), self._minimum)
             if val != self._low:
                 self._low = val
                 self.update()
                 self.range_changed.emit(self._low, self._high)
                 self.handle_dragged.emit(val)
         elif self._dragging == "high":
-            val = max(val, self._low)
-            val = min(val, self._maximum)
+            val = min(max(val, self._low + self._gap()), self._maximum)
             if val != self._high:
                 self._high = val
                 self.update()
                 self.range_changed.emit(self._low, self._high)
                 self.handle_dragged.emit(val)
+        elif self._dragging == "playhead" and val != self._playhead:
+            self.set_playhead(val)
+            self.playhead_moved.emit(val)

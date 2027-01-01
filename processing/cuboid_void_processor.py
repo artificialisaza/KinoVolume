@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image
 
 from processing.base_processor import BaseProcessor
+from utils.language import tr
 
 
 class CuboidVoidProcessor(BaseProcessor):
@@ -20,7 +21,7 @@ class CuboidVoidProcessor(BaseProcessor):
             mask_h = fh - t - b
 
             if mask_w < 2 or mask_h < 2:
-                self.error.emit("Mask area is too small (need at least 2×2 px).")
+                self.error.emit(tr("Mask area is too small (need at least 2×2 px)."))
                 return
 
             initial = s.initial_frame
@@ -58,7 +59,7 @@ class CuboidVoidProcessor(BaseProcessor):
                 self.progress.emit(count, total)
 
             if count == 0:
-                self.error.emit("No frames were processed.")
+                self.error.emit(tr("No frames were processed."))
                 return
 
             # Copy back face from the last frame's data (it may be overwritten)
@@ -107,6 +108,9 @@ class CuboidVoidProcessor(BaseProcessor):
                     "depth": count,
                 },
                 "frames_processed": count,
+                "initial_frame": initial,
+                "sampling_rate": sampling,
+                "crop": {"x": l, "y": t, "width": mask_w, "height": mask_h},
             })
 
         except Exception as e:

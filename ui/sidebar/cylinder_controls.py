@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QComboBox,
+    
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -12,6 +12,10 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
+from ui.sidebar.quiet import quiet
+from ui.widgets.choice import Choice
+from utils.language import tr
+
 
 class CylinderControls(QGroupBox):
     """Sidebar controls for Cylinder visualization mode."""
@@ -19,7 +23,7 @@ class CylinderControls(QGroupBox):
     settings_changed = Signal()
 
     def __init__(self, project_state, parent=None):
-        super().__init__("Cylinder Parameters", parent)
+        super().__init__(tr("Cylinder Parameters"), parent)
         self._state = project_state
         self._updating = False
         self._build_ui()
@@ -30,49 +34,50 @@ class CylinderControls(QGroupBox):
 
         # Center X
         cx_row = QHBoxLayout()
-        cx_row.addWidget(QLabel("Center X:"))
+        cx_row.addWidget(QLabel(tr("Center X:")))
         self.cx_spin = QSpinBox()
         self.cx_spin.setSuffix(" px")
-        self.cx_spin.setToolTip("Horizontal center of the circle on the video frame")
+        self.cx_spin.setToolTip(tr("Horizontal center of the circle on the video frame"))
         cx_row.addWidget(self.cx_spin)
         layout.addLayout(cx_row)
 
         # Center Y
         cy_row = QHBoxLayout()
-        cy_row.addWidget(QLabel("Center Y:"))
+        cy_row.addWidget(QLabel(tr("Center Y:")))
         self.cy_spin = QSpinBox()
         self.cy_spin.setSuffix(" px")
-        self.cy_spin.setToolTip("Vertical center of the circle on the video frame")
+        self.cy_spin.setToolTip(tr("Vertical center of the circle on the video frame"))
         cy_row.addWidget(self.cy_spin)
         layout.addLayout(cy_row)
 
         # Radius
         rad_row = QHBoxLayout()
-        rad_row.addWidget(QLabel("Radius:"))
+        rad_row.addWidget(QLabel(tr("Radius:")))
         self.radius_spin = QSpinBox()
         self.radius_spin.setSuffix(" px")
-        self.radius_spin.setToolTip("Radius of the circular extraction area")
+        self.radius_spin.setToolTip(tr("Radius of the circular extraction area"))
         rad_row.addWidget(self.radius_spin)
         layout.addLayout(rad_row)
 
         self.radius_slider = QSlider(Qt.Horizontal)
-        self.radius_slider.setToolTip("Drag to adjust circle radius")
+        self.radius_slider.setToolTip(tr("Drag to adjust circle radius"))
         layout.addWidget(self.radius_slider)
 
         # --- Render Preview Quality ---
         preview_row = QHBoxLayout()
-        preview_row.addWidget(QLabel("3D Preview:"))
-        self.preview_quality_combo = QComboBox()
-        self.preview_quality_combo.addItems(["High", "Medium", "Low", "Full", "No preview"])
+        preview_row.addWidget(QLabel(tr("3D Preview:")))
+        self.preview_quality_combo = Choice(
+            ["High", "Medium", "Low", "Ultra", "Full", "No preview"])
         self.preview_quality_combo.setToolTip(
-            "Quality of the interactive 3D preview after export.\n"
-            "Lower quality = faster.  'No preview' skips 3D entirely."
+            tr("Quality of the interactive 3D preview after export.\n"
+               "Lower quality = faster.  'No preview' doesn't open 3D by itself.\n"
+               "The same quality is used for every 3D view.")
         )
         preview_row.addWidget(self.preview_quality_combo)
         layout.addLayout(preview_row)
 
         # Output info
-        self.output_label = QLabel("Output: —")
+        self.output_label = QLabel(tr("Output: —"))
         self.output_label.setObjectName("infoLabel")
         self.output_label.setWordWrap(True)
         layout.addWidget(self.output_label)
@@ -84,7 +89,7 @@ class CylinderControls(QGroupBox):
         self.cy_spin.valueChanged.connect(self._on_setting_changed)
         self.radius_spin.valueChanged.connect(self._on_radius_spin_changed)
         self.radius_slider.valueChanged.connect(self._on_radius_slider_changed)
-        self.preview_quality_combo.currentTextChanged.connect(self._on_preview_quality_changed)
+        self.preview_quality_combo.name_changed.connect(self._on_preview_quality_changed)
         self._state.video_changed.connect(self._on_video_changed)
         self._state.settings_changed.connect(self._update_output_label)
 
@@ -135,6 +140,25 @@ class CylinderControls(QGroupBox):
 
     def _on_preview_quality_changed(self, text):
         self._state.cylinder_preview_quality = text
+        if text != "No preview":
+            self._state.preview_quality = text
+
+    def show_preview_quality(self, quality):
+        """Follow a quality chosen in the 3D view, unless previews are off."""
+        if self.preview_quality_combo.currentText() != "No preview":
+            self.preview_quality_combo.setCurrentText(quality)
+
+    def show_settings(self):
+        """Show what the state says, without announcing a change."""
+        s = self._state
+        with quiet(self.cx_spin, self.cy_spin, self.radius_spin, self.radius_slider,
+                   self.preview_quality_combo):
+            self.cx_spin.setValue(s.cylinder_center_x)
+            self.cy_spin.setValue(s.cylinder_center_y)
+            self.radius_spin.setValue(s.cylinder_radius)
+            self.radius_slider.setValue(s.cylinder_radius)
+            self.preview_quality_combo.setCurrentText(s.cylinder_preview_quality)
+        self._update_output_label()
 
     def _sync_to_state(self):
         self._state.cylinder_center_x = self.cx_spin.value()
@@ -144,7 +168,7 @@ class CylinderControls(QGroupBox):
     def _update_output_label(self):
         vs = self._state.video_source
         if vs is None:
-            self.output_label.setText("Output: —")
+            self.output_label.setText(tr("Output: —"))
             return
 
         radius = self.radius_spin.value()
@@ -155,11 +179,12 @@ class CylinderControls(QGroupBox):
         num_frames = max(1, (last - initial) // sampling + 1)
 
         self.output_label.setText(
-            f"Radius: {radius} px\n"
-            f"Circumference: {circumference} px\n"
-            f"Surface: {num_frames} × {circumference}\n"
-            f"Caps: {radius * 2} × {radius * 2}\n"
-            f"({num_frames} frames sampled)"
+            tr("Radius: {radius} px\n"
+               "Circumference: {circumference} px\n"
+               "Surface: {num_frames} × {circumference}\n"
+               "Caps: {value} × {value}\n"
+               "({num_frames} frames sampled)", radius=radius, circumference=circumference,
+               num_frames=num_frames, value=radius * 2)
         )
 
     def set_center_from_drag(self, cx, cy):

@@ -7,19 +7,9 @@ import cv2
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtWidgets import QApplication
 
 from models.video_source import VideoSource
 from models.project_state import ProjectState
-
-
-# Ensure a QApplication exists for QThread signal delivery
-@pytest.fixture(scope="session", autouse=True)
-def qapp():
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication([])
-    return app
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -180,7 +170,10 @@ class TestCuboidVoidProcessor:
         assert top.shape[:2] == (nframes, mask_w)
 
         left = np.array(Image.open(results["face_paths"]["left"]))
-        assert left.shape[:2] == (nframes, mask_h)
+        assert left.shape[:2] == (mask_h, nframes)
+
+        right = np.array(Image.open(results["face_paths"]["right"]))
+        assert right.shape[:2] == (mask_h, nframes)
 
     def test_sampling_changes_depth(self, state_and_video):
         from processing.cuboid_void_processor import CuboidVoidProcessor

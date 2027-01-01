@@ -21,6 +21,8 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as pdf_canvas
 from reportlab.lib.utils import ImageReader
 
+from utils.language import tr
+
 
 # Paper sizes in points (72pt = 1 inch)
 PAPER_SIZES = {
@@ -183,7 +185,7 @@ def export_cuboid_pdf(face_images, dimensions, output_path,
     oy = MARGIN + 10 * mm + (usable_h - rendered_total_h) / 2
 
     c = pdf_canvas.Canvas(output_path, pagesize=(page_w, page_h))
-    c.setTitle("KinoVolume — Cuboid Unfold")
+    c.setTitle(tr("KinoVolume — Cuboid Unfold"))
 
     # --- Positions (PDF y goes up from bottom) ---
     k_y = oy
@@ -268,12 +270,13 @@ def export_cuboid_pdf(face_images, dimensions, output_path,
     # --- Metadata ---
     c.setFillColorRGB(0.3, 0.3, 0.3)
     c.setFont("Helvetica", 7)
-    meta_parts = ["KinoVolume — Cuboid Unfold"]
+    meta_parts = [tr("KinoVolume — Cuboid Unfold")]
     if video_name:
-        meta_parts.append(f"Video: {video_name}")
+        meta_parts.append(tr("Video: {video_name}", video_name=video_name))
     if frame_range:
-        meta_parts.append(f"Frames: {frame_range}")
-    meta_parts.append(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+        meta_parts.append(tr("Frames: {frame_range}", frame_range=frame_range))
+    meta_parts.append(tr("Generated: {strftime}",
+                         strftime=datetime.now().strftime('%Y-%m-%d %H:%M')))
     c.drawString(MARGIN, MARGIN, "  |  ".join(meta_parts))
 
     c.save()
@@ -358,7 +361,7 @@ def export_cylinder_pdf(face_images, dimensions, output_path,
         total_rendered_h = sh
 
     c = pdf_canvas.Canvas(output_path, pagesize=(page_w, page_h))
-    c.setTitle("KinoVolume — Cylinder Unfold")
+    c.setTitle(tr("KinoVolume — Cylinder Unfold"))
 
     # Center the whole layout on the page
     ox = MARGIN + (usable_w - total_rendered_w) / 2
@@ -392,8 +395,8 @@ def export_cylinder_pdf(face_images, dimensions, output_path,
         cap_base_y = sy + (sh - (2 * cd_pts + cap_gap)) / 2
 
         for i, (cap_img, label) in enumerate([
-            (cap_front, "Front Cap"),
-            (cap_back, "Back Cap"),
+            (cap_front, tr("Front Cap")),
+            (cap_back, tr("Back Cap")),
         ]):
             if cap_img is None:
                 continue
@@ -423,12 +426,13 @@ def export_cylinder_pdf(face_images, dimensions, output_path,
     # --- Metadata ---
     c.setFillColorRGB(0.3, 0.3, 0.3)
     c.setFont("Helvetica", 7)
-    meta_parts = ["KinoVolume — Cylinder Unfold"]
+    meta_parts = [tr("KinoVolume — Cylinder Unfold")]
     if video_name:
-        meta_parts.append(f"Video: {video_name}")
+        meta_parts.append(tr("Video: {video_name}", video_name=video_name))
     if frame_range:
-        meta_parts.append(f"Frames: {frame_range}")
-    meta_parts.append(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+        meta_parts.append(tr("Frames: {frame_range}", frame_range=frame_range))
+    meta_parts.append(tr("Generated: {strftime}",
+                         strftime=datetime.now().strftime('%Y-%m-%d %H:%M')))
     c.drawString(MARGIN, MARGIN, "  |  ".join(meta_parts))
 
     c.save()

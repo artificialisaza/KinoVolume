@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 from processing.base_processor import BaseProcessor
+from utils.language import tr
 
 
 def _bilinear_sample_strip(frame, xs, ys):
@@ -53,7 +54,7 @@ class SlitscanProcessor(BaseProcessor):
             elif mask_type in ("Vertical", "Horizontal"):
                 self._run_slit_scan(s)
             else:
-                self.error.emit(f"Unknown mask type: {mask_type}")
+                self.error.emit(tr("Unknown mask type: {mask_type}", mask_type=mask_type))
         except Exception as e:
             self.error.emit(str(e))
         finally:
@@ -143,68 +144,11 @@ class SlitscanProcessor(BaseProcessor):
             pos = start_pos + t_frac * (end_pos - start_pos)
             positions.append(int(round(pos)))
 
-        # Pre-allocate output
-        total_pixels = out_w * out_h
-        use_memmap = total_pixels > 200_000_000
-        out_path_tmp = None
-        if use_memmap:
-            import tempfile
-            tmp = tempfile.NamedTemporaryFile(suffix=".dat", delete=False)
-            out_path_tmp = tmp.name
-            tmp.close()
-            output = np.memmap(out_path_tmp, dtype=np.uint8, mode="w+",
-                               shape=(out_h, out_w, 3))
-        else:
-            output = np.zeros((out_h, out_w, 3), dtype=np.uint8)
-
-        # Read frames sequentially using the sampling step — much faster
-        # than seeking per frame for compressed codecs (H.264/H.265).
-        # We read all sampled frames into a cache, then write columns.
-        needed_indices = set(frame_indices)
-        frame_cache = {}
-        read_count = 0
-        total_to_read = len(needed_indices)
-        for f_idx, frame_data in video_src.get_frame_range(
-            initial, last, sampling
-        ):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-            if f_idx in needed_indices:
-                frame_cache[f_idx] = frame_data
-                read_count += 1
-                # Emit progress during the reading phase so the user
-                # sees activity instead of a frozen 0% bar.
-                self.progress.emit(read_count, total_to_read + num_cols)
-
-        count = 0
-        for col, f_idx in enumerate(frame_indices):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-
-            fd = frame_cache.get(f_idx)
-            if fd is None:
-                continue
-            pos = positions[col]
-
-            if is_vertical:
-                strip = fd[mask_y1:mask_y2, pos:pos + slit_w, :]
-                if strip.size > 0:
-                    output[:, col * slit_w:(col + 1) * slit_w, :] = strip
-            else:
-                strip = fd[pos:pos + slit_w, mask_x1:mask_x2, :]
-                if strip.size > 0:
-                    output[col * slit_w:(col + 1) * slit_w, :, :] = strip
-
-            count += 1
-            self.progress.emit(total_to_read + count, total_to_read + num_cols)
-
-        if count == 0:
-            self.error.emit("No frames were processed.")
-            self._cleanup(output, use_memmap, out_path_tmp)
+        output = self._output_array(out_h, out_w)
+        count = self._read_strips(output, frame_indices, positions, slit_w, is_vertical,
+                                  slice(mask_y1, mask_y2) if is_vertical
+                                  else slice(mask_x1, mask_x2))
+        if count is None:
             return
 
         # Save
@@ -217,8 +161,6 @@ class SlitscanProcessor(BaseProcessor):
             img.save(out_path, compression="tiff_lzw")
         else:
             img.save(out_path)
-
-        self._cleanup(output, use_memmap, out_path_tmp)
 
         self.finished.emit({
             "output_dir": self._output_dir,
@@ -326,65 +268,11 @@ class SlitscanProcessor(BaseProcessor):
             pos = pos_start + t_frac * (pos_end - pos_start)
             positions.append(int(round(pos)))
 
-        # Pre-allocate output
-        total_pixels = out_w * out_h
-        use_memmap = total_pixels > 200_000_000
-        out_path_tmp = None
-        if use_memmap:
-            import tempfile
-            tmp = tempfile.NamedTemporaryFile(suffix=".dat", delete=False)
-            out_path_tmp = tmp.name
-            tmp.close()
-            output = np.memmap(out_path_tmp, dtype=np.uint8, mode="w+",
-                               shape=(out_h, out_w, 3))
-        else:
-            output = np.zeros((out_h, out_w, 3), dtype=np.uint8)
-
-        # Read frames sequentially using the sampling step — much faster
-        # than seeking per frame for compressed codecs (H.264/H.265).
-        needed_indices = set(frame_indices)
-        frame_cache = {}
-        read_count = 0
-        total_to_read = len(needed_indices)
-        for f_idx, frame_data in video_src.get_frame_range(
-            initial, last, sampling
-        ):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-            if f_idx in needed_indices:
-                frame_cache[f_idx] = frame_data
-                read_count += 1
-                self.progress.emit(read_count, total_to_read + num_cols)
-
-        count = 0
-        for col, f_idx in enumerate(frame_indices):
-            if self.is_cancelled():
-                self.cancelled.emit()
-                self._cleanup(output, use_memmap, out_path_tmp)
-                return
-
-            fd = frame_cache.get(f_idx)
-            if fd is None:
-                continue
-            pos = positions[col]
-
-            if is_vertical:
-                strip = fd[mask_y1:mask_y2, pos:pos + slit_w, :]
-                if strip.size > 0:
-                    output[:, col * slit_w:(col + 1) * slit_w, :] = strip
-            else:
-                strip = fd[pos:pos + slit_w, mask_x1:mask_x2, :]
-                if strip.size > 0:
-                    output[col * slit_w:(col + 1) * slit_w, :, :] = strip
-
-            count += 1
-            self.progress.emit(total_to_read + count, total_to_read + num_cols)
-
-        if count == 0:
-            self.error.emit("No frames were processed.")
-            self._cleanup(output, use_memmap, out_path_tmp)
+        output = self._output_array(out_h, out_w)
+        count = self._read_strips(output, frame_indices, positions, slit_w, is_vertical,
+                                  slice(mask_y1, mask_y2) if is_vertical
+                                  else slice(mask_x1, mask_x2))
+        if count is None:
             return
 
         # Anti-alias edge blend at seams when slit_w > 1
@@ -423,8 +311,6 @@ class SlitscanProcessor(BaseProcessor):
         else:
             img.save(out_path)
 
-        self._cleanup(output, use_memmap, out_path_tmp)
-
         self.finished.emit({
             "output_dir": self._output_dir,
             "image_path": out_path,
@@ -439,16 +325,44 @@ class SlitscanProcessor(BaseProcessor):
             "mask_top": t, "mask_bottom": b,
         })
 
-    def _cleanup(self, output, use_memmap, out_path_tmp):
-        if use_memmap and out_path_tmp:
-            try:
-                del output
-            except Exception:
-                pass
-            try:
-                os.unlink(out_path_tmp)
-            except OSError:
-                pass
+    def _output_array(self, height, width):
+        """The picture to fill; very large ones are kept on disk."""
+        if height * width > 200_000_000:
+            return self.temporary_array((height, width, 3))
+        return np.zeros((height, width, 3), dtype=np.uint8)
+
+    def _read_strips(self, output, frame_indices, positions, slit_w, is_vertical, across):
+        """Fill *output* in one pass through the film, one frame in memory at a time.
+
+        Strip ``i`` comes from ``frame_indices[i]``, at ``positions[i]``.
+        Returns how many strips were filled, or None if there is nothing to save.
+        """
+        s = self._state
+        strips = {}
+        for i, frame_index in enumerate(frame_indices):
+            strips.setdefault(frame_index, []).append(i)
+        count = 0
+        for frame_index, frame in self._video.get_frame_range(
+                s.initial_frame, s.last_frame, s.sampling_rate):
+            if self.is_cancelled():
+                self.cancelled.emit()
+                return None
+            for i in strips.get(frame_index, ()):
+                place = slice(i * slit_w, (i + 1) * slit_w)
+                taken = slice(positions[i], positions[i] + slit_w)
+                strip = frame[across, taken] if is_vertical else frame[taken, across]
+                if strip.size == 0:
+                    pass
+                elif is_vertical:
+                    output[:, place] = strip
+                else:
+                    output[place] = strip
+                count += 1
+                self.progress.emit(count, len(frame_indices))
+        if count == 0:
+            self.error.emit(tr("No frames were processed."))
+            return None
+        return count
 
     # ── Oblique plane cut scan ─────────────────────────────────────
 
@@ -465,8 +379,8 @@ class SlitscanProcessor(BaseProcessor):
         points = s.slitscan_oblique_points
         if len(points) < 4:
             self.error.emit(
-                "Oblique mode requires 4 control points. "
-                "Define them using the 3D mask selector."
+                tr("Oblique mode requires 4 control points. Define them using the 3D mask "
+                   "selector.")
             )
             return
 
@@ -510,126 +424,49 @@ class SlitscanProcessor(BaseProcessor):
         Y = np.clip(Y, 0, fh - 1).astype(np.float32)
         T = np.clip(T, initial, last).astype(np.float64)
 
-        # Process row-by-row in batches, grouping pixels by frame index
-        # for efficient frame caching and vectorised spatial sampling.
-        batch_rows = max(1, min(64, out_h))
-        frame_cache = {}
-        max_cache = 60
+        # One pass through the film, in its own order.  Every pixel mixes two
+        # neighbouring frames, so sorting the pixels by the first of them puts
+        # everything that a frame contributes to in two runs of that order.
+        X, Y, T = X.ravel(), Y.ravel(), T.ravel()
+        first = np.floor(T).astype(np.int32)
+        share = (T - first).astype(np.float32)
+        del T
+        share[(share < 0.001) | (first >= last)] = 0  # needs one frame only
+        order = np.argsort(first, kind="stable")
+        begin, end = int(first[order[0]]), int(first[order[-1]])
+        starts = np.searchsorted(first[order], np.arange(begin, end + 3))
+        colours = np.zeros((first.size, 3), dtype=np.float32)
+        del first
 
-        for row_start in range(0, out_h, batch_rows):
+        def add(frame, pixels, weight):
+            """Add what *frame* shows at *pixels*, interpolated between its own."""
+            x, y = X[pixels], Y[pixels]
+            x0, y0 = np.floor(x).astype(np.intp), np.floor(y).astype(np.intp)
+            x1, y1 = np.minimum(x0 + 1, fw - 1), np.minimum(y0 + 1, fh - 1)
+            dx, dy = (x - x0).astype(np.float32)[:, None], (y - y0).astype(np.float32)[:, None]
+            colours[pixels] += (
+                frame[y0, x0].astype(np.float32) * (1 - dx) * (1 - dy)
+                + frame[y0, x1].astype(np.float32) * dx * (1 - dy)
+                + frame[y1, x0].astype(np.float32) * (1 - dx) * dy
+                + frame[y1, x1].astype(np.float32) * dx * dy) * weight[:, None]
+
+        steps = min(end + 1, last) - begin + 1
+        for index, frame in video_src.get_frame_range(begin, min(end + 1, last)):
             if self.is_cancelled():
                 self.cancelled.emit()
                 return
-            row_end = min(row_start + batch_rows, out_h)
+            at = index - begin
+            own = order[starts[at]:starts[at + 1]]
+            before = order[starts[at - 1]:starts[at]] if at else own[:0]
+            before = before[share[before] > 0]
+            for pixels, weight in ((own, 1 - share[own]), (before, share[before])):
+                for part in range(0, len(pixels), 1 << 18):  # little memory at a time
+                    chosen = slice(part, part + (1 << 18))
+                    add(frame, pixels[chosen], weight[chosen])
+            self.progress.emit(at + 1, steps)
 
-            batch_X = X[row_start:row_end, :].ravel()
-            batch_Y = Y[row_start:row_end, :].ravel()
-            batch_T = T[row_start:row_end, :].ravel()
-
-            # Floor and ceil frame indices
-            t_floor = np.floor(batch_T).astype(np.int64)
-            t_ceil = np.minimum(t_floor + 1, last)
-            t_frac = (batch_T - t_floor).astype(np.float32)
-
-            # Get unique frame indices needed for this batch
-            unique_frames = np.unique(np.concatenate([t_floor, t_ceil]))
-
-            # Load needed frames into cache
-            for fi in unique_frames:
-                fi_int = int(fi)
-                if fi_int not in frame_cache:
-                    fd = video_src.get_frame(fi_int)
-                    if fd is not None:
-                        frame_cache[fi_int] = fd
-                    # Evict oldest if cache too large
-                    if len(frame_cache) > max_cache:
-                        oldest = min(frame_cache.keys())
-                        del frame_cache[oldest]
-
-            # Vectorised bilinear spatial sampling
-            n_pixels = len(batch_X)
-            result_pixels = np.zeros((n_pixels, 3), dtype=np.float32)
-
-            # Spatial interpolation coordinates
-            x0 = np.floor(batch_X).astype(np.intp)
-            y0 = np.floor(batch_Y).astype(np.intp)
-            x1 = np.minimum(x0 + 1, fw - 1)
-            y1 = np.minimum(y0 + 1, fh - 1)
-            dx = (batch_X - x0).astype(np.float32)
-            dy = (batch_Y - y0).astype(np.float32)
-
-            # Sample from floor frames
-            for fi in np.unique(t_floor):
-                fi_int = int(fi)
-                frame = frame_cache.get(fi_int)
-                if frame is None:
-                    continue
-                mask = t_floor == fi
-                idx = np.where(mask)[0]
-                if len(idx) == 0:
-                    continue
-
-                lx0 = x0[idx]
-                ly0 = y0[idx]
-                lx1 = x1[idx]
-                ly1 = y1[idx]
-                ldx = dx[idx, None]
-                ldy = dy[idx, None]
-
-                val = (
-                    frame[ly0, lx0].astype(np.float32) * (1 - ldx) * (1 - ldy)
-                    + frame[ly0, lx1].astype(np.float32) * ldx * (1 - ldy)
-                    + frame[ly1, lx0].astype(np.float32) * (1 - ldx) * ldy
-                    + frame[ly1, lx1].astype(np.float32) * ldx * ldy
-                )
-
-                frac = t_frac[idx]
-                # Where frac is ~0 or floor==ceil, just use this frame
-                no_interp = (frac < 0.001) | (t_floor[idx] == t_ceil[idx])
-                result_pixels[idx[no_interp]] = val[no_interp]
-
-                # Where temporal interpolation is needed, store floor contribution
-                interp_mask = ~no_interp
-                if np.any(interp_mask):
-                    interp_idx = idx[interp_mask]
-                    result_pixels[interp_idx] = val[interp_mask] * (1 - frac[interp_mask, None])
-
-            # Sample from ceil frames (only where temporal interpolation needed)
-            needs_interp = (t_frac >= 0.001) & (t_floor != t_ceil)
-            for fi in np.unique(t_ceil[needs_interp]):
-                fi_int = int(fi)
-                frame = frame_cache.get(fi_int)
-                if frame is None:
-                    continue
-                mask = (t_ceil == fi) & needs_interp
-                idx = np.where(mask)[0]
-                if len(idx) == 0:
-                    continue
-
-                lx0 = x0[idx]
-                ly0 = y0[idx]
-                lx1 = x1[idx]
-                ly1 = y1[idx]
-                ldx = dx[idx, None]
-                ldy = dy[idx, None]
-
-                val = (
-                    frame[ly0, lx0].astype(np.float32) * (1 - ldx) * (1 - ldy)
-                    + frame[ly0, lx1].astype(np.float32) * ldx * (1 - ldy)
-                    + frame[ly1, lx0].astype(np.float32) * (1 - ldx) * ldy
-                    + frame[ly1, lx1].astype(np.float32) * ldx * ldy
-                )
-
-                frac = t_frac[idx]
-                result_pixels[idx] += val * frac[:, None]
-
-            # Write batch to output
-            batch_h = row_end - row_start
-            output[row_start:row_end, :, :] = np.clip(
-                result_pixels.reshape(batch_h, out_w, 3), 0, 255
-            ).astype(np.uint8)
-
-            self.progress.emit(row_end, out_h)
+        for row in range(out_h):
+            output[row] = np.clip(colours[row * out_w:(row + 1) * out_w], 0, 255)
 
         # Save output image
         fmt = s.image_format

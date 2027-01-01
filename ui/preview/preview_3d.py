@@ -1,22 +1,60 @@
 """Interactive 3D preview using PyVistaQt for cuboid visualization."""
 
 import logging
-import os
+from dataclasses import replace
 
 import numpy as np
 from PIL import Image
 import pyvista as pv
 from pyvistaqt import QtInteractor
+from vtkmodules.vtkRenderingCore import vtkCellPicker
+from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
 
-from PySide6.QtCore import QPoint, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QSpinBox,
+    QApplication, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider,
     QVBoxLayout, QWidget,
 )
 
 from config import PREVIEW_TEXTURE_MAX
+from export import backdrop
+from export.fill_scene import layout_from_settings, list_frames
+from export.time_shape import KINDS, TWIST, TimeShape
+from export.time_shape import length as time_length
+from models.time_map import TimeMap
+from ui.preview import camera_math
+from ui.preview import look as view_look
+from ui.preview.camera_controller import CameraController
+from ui.preview.clipping import Clipping
+from ui.preview.fill_volume import FillVolume
+from ui.preview.frame_planes import FramePlanes, picture_limit
+from ui.preview.frame_strip import FrameStrip
+from ui.preview.navigation import Navigation, NavigationSettings
+from ui.preview.playback import TYPING_WIDGETS
+from ui.preview.moves_panel import MovesPanel
+from ui.preview.record_panel import LiveRecorder, RecordPanel
+from ui.preview.safe_frame import SafeFrame
+from ui.preview.scan_panel import ScanPanel
+from ui.preview.scene_director import SSAA, SceneDirector
+from ui.preview.texture_tiles import (
+    bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
+)
+from ui.preview.two_colors import TwoColors
+from ui.preview.volume_scan import VolumeScan
+from ui.preview.volume_sound import VolumeSound
+from ui.widgets.fill_sliders import FillSliders
+from ui.widgets.choice import Choice
+from ui.widgets.floating_panel import FloatingPanel
 from ui.widgets.preview_toolbar import PreviewToolbar
+from ui.widgets.shape_controls import ShapeControls
+from ui.widgets.visible_controls import VisibleControls
+from ui.widgets.view_panels import (
+    VIEW_BUTTONS, ClipPanel, SoundPanel, SpinPanel, ViewsPanel, panel_style,
+)
+from utils import preferences
+from utils.captures import capture_path, captures_dir
+from utils.language import tr
 
 logger = logging.getLogger(__name__)
 
@@ -29,26 +67,40 @@ _QUALITY_PRESETS = {
     "Full": 0,
 }
 
+# Used until the graphics card has told us its own limit
+_SAFE_TEXTURE_LIMIT = 8192
+# "Full" asks first above this amount of picture data
+_FULL_WARN_BYTES = 2 * 1024**3
 
-class _RoundedPanel(QWidget):
-    """Opaque dark panel with rounded corners via QPainter."""
+# The longer side of a large picture of the camera button
+_LARGE_CAPTURE = 3840
 
-    def __init__(self, parent=None, radius=6):
-        super().__init__(parent)
-        self.setAutoFillBackground(False)
-        self.setAttribute(Qt.WA_OpaquePaintEvent, True)
-        self._radius = radius
+# Scenes that can be exported as they are shown
+_EXPORT_TIPS = {
+    "fill": tr("Save these planes, with this spacing and orientation, as a 3D file"),
+    "orthogonal": tr("Save the two slices and the frames shown here as a 3D file"),
+}
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        # Fully opaque to prevent VTK framebuffer bleeding
-        painter.setBrush(QColor(30, 30, 30, 255))
-        painter.setPen(QColor(60, 60, 60, 255))
-        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1),
-                                float(self._radius), float(self._radius))
-        painter.end()
-        super().paintEvent(event)
+_ZOOM_STEP = 1.3       # of the zoom buttons and keys
+
+_NAVIGATION_HELP = (
+    (tr("Turn"), tr("Drag, or scroll with two fingers")),
+    (tr("Move"), tr("Shift + drag or scroll, or drag with the middle button")),
+    (tr("Zoom"), tr("Pinch, mouse wheel, or drag with the right button")),
+    (tr("Tilt"), tr("⌘ + drag (Ctrl on other systems)")),
+    (tr("Scan"), tr("Drag the travelling frame or its handle; Space plays")),
+    (tr("Centre"), tr("Double-click a point of the volume")),
+    (tr("Views"), tr("1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom")),
+    ("", tr("0 three-quarter, F fit, P parallel")),
+)
+
+_SLIDER_MS = 16        # the fill sliders redraw at most this often
+_LOADED_MS = 100       # newly loaded planes are shown in batches
+
+
+def _memory():
+    """Bytes of pictures that a volume may keep, as the settings of the app say."""
+    return preferences.get("fill_memory") * 1_000_000
 
 
 class Preview3D(QWidget):
@@ -58,16 +110,39 @@ class Preview3D(QWidget):
     # Carries a list of 4 (x, y, t) tuples.
     oblique_points_changed = Signal(list)
 
+    # The user picked another preview quality ("Low" ... "Ultra", "Full").
+    quality_changed = Signal(str)
+
+    # Moved in the panel: frames shown (0 = default), spacing, keep length.
+    fill_settings_changed = Signal(int, float, bool)
+
+    # All frames of the film that are shown but have no picture yet; answer with
+    # show_frame().  Sent after every change and whenever the scene is drawn anew.
+    frames_needed = Signal(list)
+
+    # The user wants to say where the film of a scanned volume is.
+    film_wanted = Signal()
+
+    # A picture of the view was saved here.
+    captured = Signal(str)
+
+    # "Export this view..." was clicked.
+    export_view_clicked = Signal()
+
+    # "Looks" was clicked; carries where its menu belongs.
+    looks_clicked = Signal(QPoint)
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._output_dir = None  # set by main_window after generation
+        self._output_dir = None  # set by main_window before a result is drawn
+        self._capture_name = ""
         self._last_display_call = None  # (method_name, args, kwargs) for re-render
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
         # --- 3D plotter fills the widget ---
         self.plotter = QtInteractor(self)
-        self.plotter.set_background("#1e1e1e")
+        backdrop.paint(self.plotter, None)
         # Enable supersampling antialiasing to smooth visible edges of textured
         # cuboids and cylinders.  SSAA gives the best quality for crisp edges
         # at the cost of a small performance hit; falls back gracefully if the
@@ -100,7 +175,12 @@ class Preview3D(QWidget):
         self._max_peels = 8
         self._depth_peeling_active = False
 
-        layout.addWidget(self.plotter.interactor)
+        layout.addWidget(self.plotter.interactor, 1)
+
+        # Orthogonal only: the timeline for whole frames
+        self.frame_strip = FrameStrip(self)
+        self.frame_strip.setVisible(False)
+        layout.addWidget(self.frame_strip)
 
         # Verify hardware-accelerated rendering is active.  If VTK falls back
         # to software rendering (Mesa/OSMesa), the 3D preview will be very slow
@@ -113,9 +193,8 @@ class Preview3D(QWidget):
                 if report and ("Software" in report or "Mesa" in report
                                or "llvmpipe" in report):
                     logger.warning(
-                        "VTK appears to be using software rendering: %s. "
-                        "3D preview performance will be degraded. "
-                        "Ensure your system has hardware OpenGL drivers.",
+                        "VTK appears to be using software rendering: %s. 3D preview performance "
+                        "will be degraded. Ensure your system has hardware OpenGL drivers.",
                         report.strip()[:200],
                     )
                 else:
@@ -125,40 +204,76 @@ class Preview3D(QWidget):
             pass
 
         # --- Floating preview toolbar (top-right) ---
-        self._toolbar = PreviewToolbar(self)
+        self._toolbar = PreviewToolbar(self, over_3d=True)
         self._toolbar.set_rotate_visible(False)   # no 2D rotation in 3D view
         self._toolbar.set_pan_visible(False)       # VTK handles 3D pan natively
         self._toolbar.set_info_visible(True)       # show navigation help button
         self._toolbar.set_view3d_visible(True)     # straighten / invert / reset
-        self._toolbar.zoom_in_clicked.connect(self._do_zoom_in)
-        self._toolbar.zoom_out_clicked.connect(self._do_zoom_out)
+        self._toolbar.zoom_in_clicked.connect(lambda: self.camera.zoom_by(_ZOOM_STEP))
+        self._toolbar.zoom_out_clicked.connect(lambda: self.camera.zoom_by(1 / _ZOOM_STEP))
         self._toolbar.bg_color_changed.connect(self._set_bg_color)
+        self._toolbar.two_colors_clicked.connect(self._choose_two_colors)
         self._toolbar.capture_clicked.connect(self._capture)
         self._toolbar.info_clicked.connect(self._show_info_popup)
-        self._toolbar.straighten_clicked.connect(self._straighten_view)
+        self._toolbar.straighten_clicked.connect(self._straighten)
         self._toolbar.invert_time_clicked.connect(self._invert_time)
-        self._toolbar.reset_view_clicked.connect(self._reset_camera)
+        self._toolbar.reset_view_clicked.connect(lambda: self.show_view("home"))
         self._toolbar.wireframe_clicked.connect(self._toggle_wireframe)
-        self._toolbar.auto_rotate_clicked.connect(self._toggle_auto_rotate)
-        self._toolbar.clip_plane_clicked.connect(self._toggle_clip_plane)
+        self._toolbar.views_toggled.connect(self._show_views_panel)
+        self._toolbar.spin_toggled.connect(self.set_spinning)
+        self._toolbar.clip_toggled.connect(self.set_clipping)
+        self._toolbar.scan_toggled.connect(self.set_scanning)
+        self._toolbar.record_toggled.connect(self.set_recording)
+        self._toolbar.moves_toggled.connect(self.set_moves)
+        self._toolbar.looks_clicked.connect(self.looks_clicked)
+        self._toolbar.sound_toggled.connect(self.set_sounding)
+        #: Remembers how each volume was left; has ``left(scene, look)`` and ``wanted(scene)``
+        self.looks = None
+        self._look_wanted = None  # for the scene that is about to be drawn
+        self._scene_id = None
         self._time_inverted = False
         self._wireframe_on = False
-        self._auto_rotate_on = False
-        self._clip_plane_on = False
+
+        # --- Camera: only this controller moves it ---
+        self.camera = CameraController(
+            self._camera_pose, self._place_camera, self._draw, parent=self)
+        settings = NavigationSettings()
+        self.navigation = Navigation(
+            self.plotter.interactor, self.camera, settings, parent=self)
+        self.navigation.picked.connect(self._centre_on_pixel)
+        self.clipping = Clipping()
+
+        # --- Panels on the left, opened from the toolbar ---
+        self._views_panel = ViewsPanel(settings, self)
+        self._views_panel.view_chosen.connect(self.show_view)
+        self._views_panel.parallel_changed.connect(self.camera.set_parallel)
+        self._views_panel.closed.connect(lambda: self._show_views_panel(False))
+        self._spin_panel = SpinPanel(self.camera, self)
+        self._spin_panel.closed.connect(lambda: self.set_spinning(False))
+        self._clip_panel = ClipPanel(self.clipping, self._looking_along, self)
+        self._clip_panel.changed.connect(self._draw_clipped)
+        self._clip_panel.closed.connect(lambda: self.set_clipping(False))
+        self.recorder = LiveRecorder(self)
+        self.recorder.changed.connect(self._on_recording)
+        self._record_panel = RecordPanel(self.recorder, self)
+        self._record_panel.closed.connect(self._close_record_panel)
+        # The film's sound beside the volume: an extra, off by default
+        self.sound = VolumeSound(self, self.plotter)
+        self.sound.changed.connect(self._draw_sound)
+        self._sound_panel = SoundPanel(self.sound, self)
+        self._sound_panel.changed.connect(self._on_sound_changed)
+        self._sound_panel.closed.connect(lambda: self.set_sounding(False))
+        self._sound_panel.locate_clicked.connect(self.film_wanted)
+        self._panels = (self._record_panel, self._views_panel, self._spin_panel,
+                        self._clip_panel, self._sound_panel)
+        for panel in self._panels:
+            panel.installEventFilter(self)
+        self._add_shortcuts()
 
         # --- Floating overlay container (bottom-right) ---
-        self._overlay = _RoundedPanel(self, radius=6)
+        self._overlay = FloatingPanel(self, over_3d=True)
         self._overlay.setObjectName("preview3dOverlay")
-        self._overlay.setStyleSheet(
-            "#preview3dOverlay QLabel { background: transparent; color: #ccc; font-size: 11px; }"
-            "#preview3dOverlay QSlider { background: transparent; }"
-            "#preview3dOverlay QSlider::groove:horizontal { height: 4px; background: #444; border-radius: 2px; }"
-            "#preview3dOverlay QSlider::handle:horizontal { background: #703030; width: 10px; margin: -4px 0; border-radius: 5px; }"
-            "#preview3dOverlay QSlider::sub-page:horizontal { background: #703030; border-radius: 2px; }"
-            "#preview3dOverlay QComboBox { background: #323232; font-size: 11px; border: 1px solid #555; padding: 2px 4px; }"
-            "#preview3dOverlay QSpinBox { background: #323232; font-size: 11px; border: 1px solid #555; padding: 2px 4px; }"
-            "#preview3dOverlay QPushButton { background: #323232; font-size: 11px; border: 1px solid #555; padding: 2px 6px; }"
-        )
+        self._overlay.setStyleSheet(panel_style("preview3dOverlay"))
         overlay_layout = QVBoxLayout(self._overlay)
         overlay_layout.setContentsMargins(8, 6, 8, 6)
         overlay_layout.setSpacing(4)
@@ -169,7 +284,7 @@ class Preview3D(QWidget):
         toggle_row.addStretch()
         self._overlay_toggle = QPushButton("—")
         self._overlay_toggle.setFixedSize(28, 12)
-        self._overlay_toggle.setToolTip("Collapse / expand panel")
+        self._overlay_toggle.setToolTip(tr("Collapse / expand panel"))
         self._overlay_toggle.setCursor(Qt.PointingHandCursor)
         self._overlay_toggle.setFocusPolicy(Qt.NoFocus)
         self._overlay_toggle.setStyleSheet(
@@ -191,13 +306,13 @@ class Preview3D(QWidget):
         # Opacity row
         opacity_row = QHBoxLayout()
         opacity_row.setSpacing(4)
-        ol = QLabel("Opacity:")
+        ol = QLabel(tr("Opacity:"))
         opacity_row.addWidget(ol)
         self._opacity_slider = QSlider(Qt.Horizontal)
         self._opacity_slider.setRange(5, 100)
         self._opacity_slider.setValue(100)
         self._opacity_slider.setFixedWidth(100)
-        self._opacity_slider.setToolTip("Adjust mesh transparency (5–100 %)")
+        self._opacity_slider.setToolTip(tr("Adjust mesh transparency (5–100 %)"))
         self._opacity_slider.valueChanged.connect(self._on_opacity_changed)
         opacity_row.addWidget(self._opacity_slider)
         self._opacity_label = QLabel("100 %")
@@ -210,167 +325,203 @@ class Preview3D(QWidget):
         blend_layout = QHBoxLayout(self._blend_row)
         blend_layout.setContentsMargins(0, 0, 0, 0)
         blend_layout.setSpacing(4)
-        bl = QLabel("Blend:")
+        bl = QLabel(tr("Blend:"))
         blend_layout.addWidget(bl)
-        self._blend_combo = QComboBox()
-        self._blend_combo.addItems([
-            "Standard",
-            "Ghost (front)", "Ghost (far)",
-            "Depth fade (front)", "Depth fade (far)",
-            "X-ray (front)", "X-ray (far)",
-        ])
+        self._blend_combo = Choice(view_look.BLENDS)
         self._blend_combo.setFixedWidth(150)
         self._blend_combo.setToolTip(
-            "Standard — true depth-sorted transparency; every layer is\n"
-            "    composited correctly from any viewing angle (default).\n"
-            "\n"
-            "The variants below are order-dependent looks.  '(front)' makes\n"
-            "the near side see-through; '(far)' makes the far side see-through:\n"
-            "Ghost — uniform transparency through the whole volume\n"
-            "Depth fade — one side stays opaque, the other fades out\n"
-            "X-ray — faint, additive-looking layers on a dark background"
+            tr("Standard — true depth-sorted transparency; every layer is\n"
+               "    composited correctly from any viewing angle (default).\n"
+               "\n"
+               "The variants below are order-dependent looks.  '(front)' makes\n"
+               "the near side see-through; '(far)' makes the far side see-through:\n"
+               "Ghost — uniform transparency through the whole volume\n"
+               "Depth fade — one side stays opaque, the other fades out\n"
+               "X-ray — faint, additive-looking layers on a dark background")
         )
 
 
-        self._blend_combo.currentTextChanged.connect(self._on_blend_changed)
+        self._blend_combo.name_changed.connect(self._on_blend_changed)
         blend_layout.addWidget(self._blend_combo)
         self._blend_row.setVisible(False)
         overlay_body_layout.addWidget(self._blend_row)
 
+        # Which parts of the frames are visible (only for cuboid fill)
+        self._visible_controls = VisibleControls()
+        self._visible_controls.changed.connect(self._on_visible_changed)
+        self._visible_controls.setVisible(False)
+        overlay_body_layout.addWidget(self._visible_controls)
+
+        # The line along which they stand (only for cuboid fill)
+        self._shape_controls = ShapeControls()
+        self._shape_controls.changed.connect(self._on_shape_changed)
+        self._shape_controls.setVisible(False)
+        overlay_body_layout.addWidget(self._shape_controls)
+
+        # Whole frames in an orthogonal volume have their own opacity
+        self._frames_row = QWidget()
+        frames_layout = QHBoxLayout(self._frames_row)
+        frames_layout.setContentsMargins(0, 0, 0, 0)
+        frames_layout.setSpacing(4)
+        frames_layout.addWidget(QLabel(tr("Frames:")))
+        self._frames_slider = QSlider(Qt.Horizontal)
+        self._frames_slider.setRange(5, 100)
+        self._frames_slider.setValue(100)
+        self._frames_slider.setFixedWidth(100)
+        self._frames_slider.setAccessibleName(tr("Opacity of the frames"))
+        self._frames_slider.setToolTip(tr("Opacity of the whole frames (5–100 %)"))
+        self._frames_slider.valueChanged.connect(self._on_frames_opacity_changed)
+        frames_layout.addWidget(self._frames_slider)
+        self._frames_label = QLabel("100 %")
+        self._frames_label.setFixedWidth(36)
+        frames_layout.addWidget(self._frames_label)
+        self._frames_row.setVisible(False)
+        overlay_body_layout.addWidget(self._frames_row)
+
         # Preview Quality row
         quality_row = QHBoxLayout()
         quality_row.setSpacing(4)
-        ql = QLabel("Quality:")
+        ql = QLabel(tr("Quality:"))
         quality_row.addWidget(ql)
-        self._quality_combo = QComboBox()
-        self._quality_combo.addItems(list(_QUALITY_PRESETS.keys()))
+        self._quality_combo = Choice(_QUALITY_PRESETS)
         default_idx = list(_QUALITY_PRESETS.keys()).index("High (2048)")
         self._quality_combo.setCurrentIndex(default_idx)
         self._quality_combo.setFixedWidth(120)
         self._quality_combo.setToolTip(
-            "Max texture resolution for preview.  Lower = faster, higher = sharper.\n"
-            "Captures use the current preview quality."
+            tr("Max texture resolution for preview.  Lower = faster, higher = sharper.\n"
+               "Captures use the current preview quality.")
         )
-        self._quality_combo.currentTextChanged.connect(self._on_quality_changed)
+        self._quality_combo.name_changed.connect(self._on_quality_changed)
         quality_row.addWidget(self._quality_combo)
         overlay_body_layout.addLayout(quality_row)
+        self._quality_note = QLabel("")
+        self._quality_note.setVisible(False)
+        overlay_body_layout.addWidget(self._quality_note)
 
-        # Frame density row (visible only for cuboid fill)
-        self._density_row = QWidget()
-        density_layout = QHBoxLayout(self._density_row)
-        density_layout.setContentsMargins(0, 0, 0, 0)
-        density_layout.setSpacing(4)
-        dl = QLabel("Frames:")
-        density_layout.addWidget(dl)
-        self._density_combo = QComboBox()
-        self._density_combo.addItems(["Every N frames", "All frames"])
-        self._density_combo.setFixedWidth(120)
-        self._density_combo.setToolTip("How many internal frames to display")
-        density_layout.addWidget(self._density_combo)
-        self._density_spin = QSpinBox()
-        self._density_spin.setRange(2, 10000)
-        self._density_spin.setValue(10)
-        self._density_spin.setPrefix("N=")
-        self._density_spin.setFixedWidth(70)
-        self._density_spin.setToolTip("Show one frame every N frames")
-        density_layout.addWidget(self._density_spin)
-        self._density_row.setVisible(False)
-        overlay_body_layout.addWidget(self._density_row)
-
-        # Frame spacing row (visible only for cuboid fill)
-        self._spacing_row = QWidget()
-        spacing_layout = QHBoxLayout(self._spacing_row)
-        spacing_layout.setContentsMargins(0, 0, 0, 0)
-        spacing_layout.setSpacing(4)
-        sl = QLabel("Spacing:")
-        spacing_layout.addWidget(sl)
-        self._spacing_combo = QComboBox()
-        self._spacing_combo.addItems([
-            "0.25×", "0.5×", "1×", "2×", "3×", "5×", "8×", "12×", "20×",
-        ])
-        self._spacing_combo.setFixedWidth(70)
-        self._spacing_combo.setToolTip(
-            "Distance between frames.\n"
-            "1× = literal stacking, 20× = wide gaps."
-        )
-        spacing_layout.addWidget(self._spacing_combo)
-        self._spacing_row.setVisible(False)
-        overlay_body_layout.addWidget(self._spacing_row)
-
-        # Pad gaps checkbox for cuboid fill
-        self._pad_gaps_row = QWidget()
-        pad_gaps_layout = QHBoxLayout(self._pad_gaps_row)
-        pad_gaps_layout.setContentsMargins(0, 0, 0, 0)
-        self._pad_gaps_check = QCheckBox("Pad frames (no gaps)")
-        self._pad_gaps_check.setToolTip(
-            "Thicken each frame into a thin box that fills the\n"
-            "space to the next frame, creating a continuous volume."
-        )
-        self._pad_gaps_check.toggled.connect(self._on_pad_gaps_changed)
-        pad_gaps_layout.addWidget(self._pad_gaps_check)
-        self._pad_gaps_row.setVisible(False)
-        overlay_body_layout.addWidget(self._pad_gaps_row)
-
-        # Single Apply button (visible only for cuboid fill)
-        self._apply_row = QWidget()
-        apply_layout = QHBoxLayout(self._apply_row)
-        apply_layout.setContentsMargins(0, 0, 0, 0)
-        apply_layout.setSpacing(4)
-        apply_layout.addStretch()
-        self._fill_apply_btn = QPushButton("Apply")
-        self._fill_apply_btn.setFixedWidth(60)
-        self._fill_apply_btn.setToolTip("Reload 3D preview with updated frames / spacing settings")
-        self._fill_apply_btn.clicked.connect(self._on_fill_apply)
-        apply_layout.addWidget(self._fill_apply_btn)
-        self._apply_row.setVisible(False)
-        overlay_body_layout.addWidget(self._apply_row)
+        # Fill only: sliders, loading and export
+        self._fill_row = QWidget()
+        fill_layout = QVBoxLayout(self._fill_row)
+        fill_layout.setContentsMargins(0, 0, 0, 0)
+        fill_layout.setSpacing(4)
+        self._fill_sliders = FillSliders()
+        self._fill_sliders.changed.connect(self._on_fill_sliders)
+        self._loading_row = QWidget()
+        loading_layout = QHBoxLayout(self._loading_row)
+        loading_layout.setContentsMargins(0, 0, 0, 0)
+        self._loading_label = QLabel()
+        loading_layout.addWidget(self._loading_label)
+        loading_layout.addStretch()
+        self._loading_btn = QPushButton()
+        self._loading_btn.setFocusPolicy(Qt.NoFocus)
+        self._loading_btn.clicked.connect(self._on_loading_clicked)
+        loading_layout.addWidget(self._loading_btn)
+        self._loading_row.setVisible(False)
+        # Above the sliders: the panel grows upwards, so they stay put.
+        fill_layout.addWidget(self._loading_row)
+        fill_layout.addWidget(self._fill_sliders)
+        self._fill_row.setVisible(False)
+        overlay_body_layout.addWidget(self._fill_row)
+        self._export_btn = QPushButton(tr("Export this view…"))
+        self._export_btn.clicked.connect(self.export_view_clicked)
+        self._export_btn.setVisible(False)
+        overlay_body_layout.addWidget(self._export_btn, alignment=Qt.AlignLeft)
 
         overlay_layout.addWidget(self._overlay_body)
-        self._overlay.adjustSize()
-
-        self._density_combo.currentTextChanged.connect(self._on_density_mode_changed)
+        self._overlay.installEventFilter(self)
+        self.frame_strip.installEventFilter(self)
 
         self._dims = None
         self._mesh_actors = []
-        self._fill_data = None
+        self._surfaces = []          # (name, actor) of those that show a picture
+        self._scene_kind = None  # "fill", "orthogonal" or None for the others
+        self._time_shape = TimeShape()
         self._bg_transparent = False  # track transparent background for captures
+        self._background = None       # as in a look: a name, "clear" or None
         # Cuboid-fill depth ordering.  The stacked frame planes are translucent
         # and VTK renders translucent actors in their add-order rather than
         # depth-sorted, which made the old "Standard" blend composite correctly
         # only when viewed from the back.  For a true "Standard" we keep the
         # planes sorted back-to-front relative to the camera so every layer is
-        # visible from any angle.  ``_fill_plane_groups`` holds the per-frame
-        # actor groups in ascending-Z (creation) order; ``_fill_sort_dir`` is
-        # the render order currently applied ("asc" / "desc" / None).
-        self._fill_plane_groups = []
-        self._fill_sort_dir = None
+        # visible from any angle.  The planes themselves belong to FillVolume.
+        self._fill = FillVolume(self.plotter, _memory(), parent=self)
+        self._fill.plane_added.connect(self._on_plane_added)
+        self._fill.changed.connect(self._on_planes_loaded)
+        # One frame travelling through the volume
+        self.scan = VolumeScan(self, self.plotter, self.camera, self._fill)
+        self.scan.changed.connect(self._draw_scan)
+        self.navigation.grabber = self.scan
+        self.scan_panel = ScanPanel(self.scan, self)
+        self.scan_panel.setVisible(False)
+        self.scan_panel.installEventFilter(self)
+        self.scan_panel.locate_clicked.connect(self.film_wanted)
+        layout.addWidget(self.scan_panel)
+        # Moves of the camera and rendering them as a video
+        self._exact_opacity = None  # of a move; the slider only knows whole percents
+        self.director = SceneDirector(self)
+        self.safe_frame = SafeFrame(self, self.plotter.interactor)
+        self.moves_panel = MovesPanel(self, self.director)
+        self.moves_panel.setVisible(False)
+        self.moves_panel.installEventFilter(self)
+        layout.addWidget(self.moves_panel)
+        self._fill_layout = None  # what is on screen; the export uses the same
+        self._fill_paths = []
+        self._fill_dimensions = None
+        self._slider_timer = self._single_shot(_SLIDER_MS, self._show_fill_layout)
+        self._loaded_timer = self._single_shot(_LOADED_MS, self._draw_loaded_planes)
 
-        # Re-sort the fill planes when the camera orbits past the stack so the
-        # back-to-front order stays correct during interaction.  Harmless in
-        # every other preview mode (the callback no-ops when not in fill mode).
-        for _evt in ("InteractionEvent", "EndInteractionEvent"):
-            try:
-                self.plotter.iren.add_observer(_evt, self._on_camera_interaction)
-            except Exception:
-                pass
-
-
+        # Whole frames in an orthogonal volume
+        self._frames = FramePlanes(self.plotter)
+        self._frame_list = []  # survives a redraw of the same scene
+        self._frames_timer = self._single_shot(_SLIDER_MS, self._draw_frames)
 
         # State for re-rendering at different quality levels / full-quality capture
         self._current_max_tex = PREVIEW_TEXTURE_MAX
         self._last_display_call = None   # (method_name, args, kwargs)
         self._capturing = False          # True while doing a full-quality capture
+        self._largest_texture = None     # (original size, shown size) in pixels
+        self._full_approved = False      # user accepted a very large "Full" scene
+        self._gpu_texture_limit = None
+
+    def _single_shot(self, milliseconds, action):
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(milliseconds)
+        timer.timeout.connect(action)
+        return timer
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._position_overlay()
         self._toolbar.reposition()
 
+    def eventFilter(self, watched, event):
+        # The panel's contents changed: rows come and go with the scene.
+        # The strip below it takes its height from the view.
+        if (watched is self._overlay and event.type() == QEvent.LayoutRequest
+                or watched in (self.frame_strip, self.scan_panel, self.moves_panel) and event.type() in (
+                    QEvent.Show, QEvent.Hide, QEvent.Resize)):
+            self._position_overlay()
+        elif watched in self._panels and event.type() == QEvent.LayoutRequest:
+            self._position_panels()
+        return super().eventFilter(watched, event)
+
+    def _position_panels(self):
+        """Stack the open panels in the top left corner."""
+        y = 10
+        for panel in self._panels:
+            if not panel.isHidden():
+                panel.adjustSize()
+                panel.move(10, y)
+                panel.raise_()
+                y += panel.height() + 8
+
     def _position_overlay(self):
         self._overlay.adjustSize()
         margin = 10
         x = self.width() - self._overlay.width() - margin
-        y = self.height() - self._overlay.height() - margin
+        strip = sum(below.height() for below in (self.frame_strip, self.scan_panel, self.moves_panel)
+                    if below.isVisible())
+        y = self.height() - strip - self._overlay.height() - margin
         self._overlay.move(max(0, x), max(0, y))
         self._overlay.raise_()
 
@@ -385,78 +536,251 @@ class Preview3D(QWidget):
     # New toolbar methods
     # ------------------------------------------------------------------
 
-    def set_output_dir(self, output_dir: str):
-        """Tell the preview where to save capture images."""
+    def set_output_dir(self, output_dir: str, name: str = ""):
+        """Tell the preview where captures go, and what their names begin with."""
         self._output_dir = output_dir
+        self._capture_name = name
 
-    def set_quality_from_label(self, label: str):
-        """Apply a quality level from the sidebar dropdown label.
+    def quality(self) -> str:
+        """The chosen quality: Low, Medium, High, Ultra or Full."""
+        return self._quality_combo.currentText().split(" ")[0]
 
-        Accepted labels: Full, High, Medium, Low (case-insensitive).
+    def set_quality(self, label: str):
+        """Choose a quality for the next ``display_*`` call.
+
+        Doesn't redraw and doesn't emit ``quality_changed``.
         """
-        mapping = {
-            "full": "Full",
-            "high": "High (2048)",
-            "medium": "Medium (1024)",
-            "low": "Low (512)",
-        }
-        key = mapping.get(label.lower())
-        if key is not None:
-            idx = self._quality_combo.findText(key)
-            if idx >= 0:
-                self._quality_combo.setCurrentIndex(idx)
-            max_dim = _QUALITY_PRESETS.get(key, PREVIEW_TEXTURE_MAX)
-            self._current_max_tex = max_dim
+        for index, preset in enumerate(_QUALITY_PRESETS):
+            if preset.split(" ")[0].lower() == label.lower():
+                self._quality_combo.blockSignals(True)
+                self._quality_combo.setCurrentIndex(index)
+                self._quality_combo.blockSignals(False)
+                self._current_max_tex = _QUALITY_PRESETS[preset]
+                return
 
-    def _do_zoom_in(self):
-        self.plotter.camera.zoom(1.3)
-        self.plotter.render()
+    def choose_quality(self, label):
+        """Draw the volume on screen again in another quality."""
+        if label != self.quality():
+            self.set_quality(label)
+            self._on_quality_changed(self._quality_combo.currentText())
 
-    def _do_zoom_out(self):
-        self.plotter.camera.zoom(1 / 1.3)
-        self.plotter.render()
+    def show_navigation(self):
+        """How zooming feels was changed elsewhere."""
+        self._views_panel.show_settings()
 
     def _set_bg_color(self, color):
-        """Change the 3D plotter background colour.  ``None`` = interface default."""
-        if color is None:
-            self.plotter.set_background("#1e1e1e")
-            self._bg_transparent = False
-        elif color.alpha() == 0:
-            # Transparent background: use black for display, flag for capture
-            self.plotter.set_background("#000000")
-            self._bg_transparent = True
-        else:
-            self.plotter.set_background(color.name())
-            self._bg_transparent = False
+        """From the menu: a QColor, or a name as in export.backdrop."""
+        if isinstance(color, QColor):
+            color = backdrop.CLEAR if color.alpha() == 0 else color.name()
+        self.set_background(color)
         self.plotter.render()
+
+    def _choose_two_colors(self):
+        """Ask for a gradient; the view shows it while the question is open."""
+        before = self._background
+        dialog = TwoColors(before if backdrop.is_gradient(before) else backdrop.DARK, self)
+        dialog.changed.connect(self._set_bg_color)
+        self._set_bg_color(dialog.name())
+        if not dialog.exec():
+            self._set_bg_color(before)
+        dialog.deleteLater()
+
+    def background(self):
+        """As in export.backdrop; None is the colour of the interface."""
+        return self._background
+
+    def set_background(self, name):
+        """Change it without drawing."""
+        self._background = name
+        self._bg_transparent = name == backdrop.CLEAR
+        self._place_sound()
+        backdrop.paint(self.plotter, name)
+
+    def captures_dir(self):
+        """The folder for pictures and videos of this view."""
+        return captures_dir(self._output_dir)
+
+    def set_memory(self):
+        """The amount of memory in the settings of the app is another one now."""
+        self._fill.set_budget(_memory())
 
     def _capture(self):
         """Save a PNG screenshot of the 3D view at the current preview quality."""
-        import datetime
-        base_dir = self._output_dir
-        if not base_dir:
-            base_dir = os.path.join(os.path.expanduser("~"), "Desktop",
-                                    "KinoVolume")
-        captures_dir = os.path.join(base_dir, "Captures")
-        os.makedirs(captures_dir, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = os.path.join(captures_dir, f"capture_{ts}.png")
+        path = capture_path(self.captures_dir(), self._capture_name, "3d", "png")
+        size = self.capture_size()
+        if size != self.plotter.render_window.GetSize() and not self.recorder.running:
+            self._capture_larger(path, size)
+            self.captured.emit(path)
+            return
 
+        handle = self.scan.show_handle(False)  # a tool, not part of the picture
+        self.plotter.render()
         self.plotter.screenshot(
             path, transparent_background=self._bg_transparent,
         )
+        self.scan.show_handle(handle)
+        self.plotter.render()
+        self.captured.emit(path)
+
+    def capture_size(self):
+        """The pixels of a picture that is taken now, as the settings of the app say.
+
+        Never less than on screen, and never more than the graphics card can draw.
+        """
+        width, height = self.plotter.render_window.GetSize()
+        longer = side = max(width, height)
+        if preferences.get("capture_size") == preferences.LARGE:
+            side = max(longer, min(_LARGE_CAPTURE, self.director.largest_side()))
+        return round(width * side / longer), round(height * side / longer)
+
+    def _capture_larger(self, path, size):
+        """The same view, drawn once more with more pixels."""
+        self.director.start_pictures(clear=self._bg_transparent)
+        try:
+            Image.fromarray(self.director.take(size)).save(path)
+        finally:
+            self.director.end_pictures()
+            self.plotter.render()
 
     def _on_quality_changed(self, text):
-        """Re-render the current scene at the newly selected quality level."""
-        max_dim = _QUALITY_PRESETS.get(text, PREVIEW_TEXTURE_MAX)
-        self._current_max_tex = max_dim
-        if self._last_display_call is not None:
-            saved_cam = self.plotter.camera_position
-            saved_opacity = self._opacity_slider.value()
-            method_name, args, kwargs = self._last_display_call
-            getattr(self, method_name)(*args, **kwargs)
-            self.plotter.camera_position = saved_cam
-            self._opacity_slider.setValue(saved_opacity)
+        """Redraw the current scene at the newly selected quality."""
+        self._current_max_tex = _QUALITY_PRESETS[text]
+        self.quality_changed.emit(self.quality())
+        self._redraw()
+
+    def _redraw(self):
+        """Draw the current scene again from the same place."""
+        if self._last_display_call is None:
+            return
+        if self._scene_kind == "fill":
+            self._show_fill_layout()
+            return
+        pose = self.camera.goal()
+        saved_opacity = self._opacity_slider.value()
+        method_name, args, kwargs = self._last_display_call
+        getattr(self, method_name)(*args, **kwargs)
+        self.camera.jump(pose)
+        self._opacity_slider.setValue(saved_opacity)
+
+    # ------------------------------------------------------------------
+    # Textures
+    # ------------------------------------------------------------------
+
+    def texture_limit(self):
+        """Largest texture side this graphics card can show in full detail."""
+        if self._gpu_texture_limit is None:
+            window = self.plotter.render_window
+            window.MakeCurrent()
+            size = vtkTextureObject.GetMaximumTextureSize(window)
+            if size <= 0:
+                return _SAFE_TEXTURE_LIMIT  # no answer yet; ask again next time
+            self._gpu_texture_limit = size
+        return self._gpu_texture_limit
+
+    def _fit(self, img, max_width=0, max_height=0):
+        """Reduce *img* to the chosen quality and to the given extra limits.
+
+        Each side is limited separately.  A face of 1920 x 24000 at High
+        becomes 1920 x 2048; scaling both sides alike would leave 164 pixels
+        across.  Records the largest picture for the quality note.
+        """
+        height, width = img.shape[:2]
+        quality = self._current_max_tex or max(width, height)
+        new_w = min(width, quality, max_width or width)
+        new_h = min(height, quality, max_height or height)
+        if self._largest_texture is None or (
+                width * height > np.prod(self._largest_texture[0])):
+            self._largest_texture = ((width, height), (new_w, new_h))
+        if (new_w, new_h) == (width, height):
+            return img
+        return np.array(Image.fromarray(img).resize((new_w, new_h), Image.LANCZOS))
+
+    def _fit_single(self, img):
+        """Like :meth:`_fit`, for a surface that is drawn with one texture."""
+        limit = self.texture_limit()
+        return self._fit(img, max_width=limit, max_height=limit)
+
+    def _add_textured_surface(self, position, img, us=(0.0, 1.0), vs=(0.0, 1.0),
+                              name="Slice", **mesh_options):
+        """Add a surface showing *img*, in several pieces if it's very large.
+
+        ``position(u, v)`` gives the 3D points; *us* and *vs* are grid lines.
+        *name* is what the surface is called in a Blender scene.
+        """
+        for tile in split_for_texture(img, self.texture_limit()):
+            tile_us, tile_vs = us, vs
+            if tile.u_range != (0.0, 1.0):
+                tile_us = breaks_within(us, *tile.u_range)
+            if tile.v_range != (0.0, 1.0):
+                tile_vs = breaks_within(vs, *tile.v_range)
+            points, quads, u, v = grid_mesh(position, tile_us, tile_vs)
+            mesh = pv.PolyData(points, quads)
+            mesh.active_texture_coordinates = tile.texture_coordinates(
+                u, v).astype(np.float32)
+            actor = self.plotter.add_mesh(
+                mesh, texture=pv.numpy_to_texture(np.ascontiguousarray(tile.image)),
+                smooth_shading=False, **mesh_options)
+            self._add_surface(name, actor)
+
+    def _add_surface(self, name, actor):
+        """*actor* is a part of the volume that shows a picture."""
+        self._mesh_actors.append(actor)
+        self._surfaces.append((name, actor))
+
+    def _add_textured_quad(self, corners, coordinates, img, **mesh_options):
+        """Add a flat face from four corners and their (u, v)."""
+        self._add_textured_surface(
+            quad_position(corners, coordinates), self._fit(img), **mesh_options)
+
+    def _approve_full(self, pixels):
+        """Before a very large scene at Full, ask; fall back to Ultra."""
+        if self._current_max_tex != 0 or self._full_approved:
+            return
+        size = 4 * pixels
+        if size <= _FULL_WARN_BYTES:
+            return
+        if self._ask_full(size / 1024**3):
+            self._full_approved = True
+        else:
+            self.set_quality("Ultra")
+            self.quality_changed.emit("Ultra")
+
+    def _ask_full(self, gigabytes):
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setText(tr("Full quality needs about {gigabytes:.1f} GB of graphics memory.",
+                       gigabytes=gigabytes))
+        box.setInformativeText(
+            tr("The preview may become slow or run out of memory. Ultra limits each picture to 4096 "
+               "pixels a side. Saved files aren't affected."))
+        ultra = box.addButton(tr("Use Ultra"), QMessageBox.RejectRole)
+        full = box.addButton(tr("Use Full"), QMessageBox.AcceptRole)
+        box.setDefaultButton(ultra)
+        box.exec()
+        return box.clickedButton() is full
+
+    def _update_quality_note(self):
+        """Say whether the picture on screen is complete."""
+        why = ""
+        if self._scene_kind == "fill":
+            detail = self._fill.detail()
+            self._largest_texture = detail and detail[:2]
+            if detail and detail[2]:
+                why = tr(" to fit in memory")
+        self._quality_note.setVisible(self._largest_texture is not None)
+        if self._largest_texture is None:
+            return
+        original, shown = self._largest_texture
+        if original == shown:
+            text = tr("Showing {shown} × {shown2} (full)", shown=shown[0], shown2=shown[1])
+        else:
+            side = 0 if original[0] - shown[0] > original[1] - shown[1] else 1
+            text = tr("Reduced from {original} to {shown} px{why}", original=original[side],
+                      shown=shown[side], why=why)
+        self._quality_note.setText(text)
+        self._quality_note.setToolTip(
+            tr("The largest picture in this view. Saved images and exported files always use every "
+               "pixel."))
 
     def _show_info_popup(self):
         """Show a small popup with 3D navigation instructions."""
@@ -473,12 +797,10 @@ class Preview3D(QWidget):
             "QLabel { background: transparent; color: #e0e0e0; font-size: 12px; }"
         )
         label = QLabel(
-            "<b>3D Navigation</b><br><br>"
-            "<b>Rotate:</b>&nbsp;&nbsp; Left-click + drag<br>"
-            "<b>Pan:</b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Shift + left-click drag,<br>"
-            "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;or middle-click + drag<br>"
-            "<b>Zoom:</b>&nbsp;&nbsp;&nbsp;&nbsp; Scroll wheel<br>"
-            "<b>Reset:</b>&nbsp;&nbsp;&nbsp;&nbsp; \u2018Reset Camera\u2019 button",
+            tr("<b>3D Navigation</b><br><br><table cellspacing='4'>")
+            + "".join(f"<tr><td><b>{what}</b></td><td>{how}</td></tr>"
+                      for what, how in _NAVIGATION_HELP)
+            + "</table>",
             popup,
         )
         label.setContentsMargins(10, 8, 10, 8)
@@ -495,6 +817,154 @@ class Preview3D(QWidget):
         popup.move(btn_pos)
         popup.show()
 
+    def begin_scene(self, scene):
+        """Announce which result is about to be drawn.
+
+        Wireframe, inverted time, spinning and the clip plane belong to the
+        scene they were set on.  They survive a redraw of the same scene and
+        are cleared for a different one.  Returns True for a different scene.
+        """
+        if scene == self._scene_id:
+            return False
+        self.recorder.stop()
+        self.moves_panel.leave_scene()
+        if self.looks is not None:
+            if self._scene_id is not None and self._dims is not None:
+                self.looks.left(self._scene_id, view_look.take(self))
+            self._look_wanted = self.looks.wanted(scene) if scene is not None else None
+        self._scene_id = scene
+        self._time_inverted = (self._look_wanted or {}).get(
+            view_look.COLOURS, {}).get("inverted", False)
+        self._wireframe_on = False
+        self.set_spinning(False)
+        self.set_clipping(False)
+        self.set_scanning(False)
+        self.set_sounding(False)
+        self.clipping.reset()
+        self._frame_list = []
+        self._frames_slider.setValue(100)
+        # A quality change must not redraw the scene we are leaving.
+        self._last_display_call = None
+        self._full_approved = False
+        return True
+
+    def empty(self):
+        """Show nothing: the files of the scene are about to go."""
+        self.begin_scene(None)
+        self.scan.set_result(None)
+        self.sound.set_result(None)
+        self._start_scene()
+        self._dims = None
+        self.plotter.render()
+
+    def _start_scene(self, images=(), kind=None):
+        """Common first step of every ``display_*`` method.
+
+        *images* are the original pictures, used to judge memory at Full.
+        *kind* is "fill" or "orthogonal", which have their own controls.
+        """
+        self._approve_full(sum(img.shape[0] * img.shape[1] for img in images))
+        if kind != "fill":
+            self._fill.clear()
+            self._slider_timer.stop()
+        self._frames.clear()
+        self.sound.wall.clear()
+        self.plotter.clear()
+        self._mesh_actors.clear()
+        self._surfaces.clear()
+        self._largest_texture = None
+        self.navigation.enabled = True
+        self._scene_kind = kind
+        for row in (self._fill_row, self._blend_row, self._visible_controls,
+                    self._shape_controls):
+            row.setVisible(kind == "fill")
+        self._frames_row.setVisible(kind == "orthogonal")
+        self.frame_strip.setVisible(kind == "orthogonal" and not self.scan.on)
+        self._export_btn.setVisible(kind in _EXPORT_TIPS)
+        self._export_btn.setToolTip(_EXPORT_TIPS.get(kind, ""))
+        self._export_btn.setEnabled(True)
+        if kind != "fill":
+            self._exact_opacity = None
+            self._opacity_slider.setValue(100)
+
+    def _finish_scene(self):
+        """Common last step of every ``display_*`` method."""
+        self._update_quality_note()
+        self._place_home()
+        self._toolbar.set_clip_enabled(True)
+        self._toolbar.set_scan_enabled(self.scan.is_available())
+        self.scan.set_volume(self._dims, self._time_inverted)
+        self._toolbar.set_sound_enabled(self.sound.is_available())
+        self._place_sound()
+        self._toolbar.set_moves_enabled(True)
+        self._toolbar.set_looks_enabled(True)
+        self.moves_panel.enter_scene(self._scene_id)
+        if self._wireframe_on or self._scene_kind == "fill":
+            self._apply_wireframe()  # fill planes may be kept from another scene
+        wanted, self._look_wanted = self._look_wanted, None
+        if wanted is not None:
+            self.director.quietly(lambda: view_look.put(self, wanted))
+        self._apply_opacity()
+
+    def scene(self):
+        """The volume on screen as :meth:`begin_scene` named it, or None."""
+        return self._scene_id if self._dims is not None else None
+
+    def look(self):
+        """How the volume is looked at now: a dictionary as in :mod:`ui.preview.look`."""
+        return view_look.take(self)
+
+    def set_look(self, wanted):
+        """Look at the volume on screen like this."""
+        if self._dims is None:
+            return
+        self.moves_panel.leave()
+        self.set_spinning(False)
+        self.director.quietly(lambda: view_look.put(self, wanted))
+        self._update_quality_note()
+        self.plotter.render()
+
+    def is_fill(self):
+        return self._scene_kind == "fill"
+
+    def is_inverted(self):
+        return self._time_inverted
+
+    def set_inverted(self, inverted):
+        if inverted != self._time_inverted:
+            self._invert_time()
+
+    def is_wireframe(self):
+        return self._wireframe_on
+
+    def set_wireframe(self, on):
+        if on != self._wireframe_on:
+            self._wireframe_on = on
+            self._apply_wireframe()
+
+    def blend(self):
+        return self._blend_combo.currentText()
+
+    def set_blend(self, name):
+        self._blend_combo.setCurrentText(name)
+
+    def frames_opacity(self):
+        return self._frames_slider.value() / 100.0
+
+    def set_frames_opacity(self, opacity):
+        self._frames_slider.setValue(round(100 * opacity))
+
+    def planes(self):
+        """``(count, spacing, keep length)`` of a filled volume."""
+        return self._fill_sliders.values()
+
+    def set_planes(self, count, spacing, keep_length):
+        """Choose them, without drawing."""
+        if (count, spacing, keep_length) != self._fill_sliders.values():
+            self._fill_sliders.set_values(count, spacing, keep_length)
+            self.fill_settings_changed.emit(count, spacing, keep_length)
+            self._show_fill_layout(render=False)
+
     def display_cuboid(self, face_images, dimensions):
         """Render a textured cuboid from 6 face images.
 
@@ -506,19 +976,14 @@ class Preview3D(QWidget):
                 "display_cuboid", (face_images, dimensions), {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
+        self._start_scene(face_images.values())
 
         W = float(dimensions["width"])
         H = float(dimensions["height"])
         D = float(dimensions["depth"])
         self._dims = (W, H, D)
 
-        # Downscale textures that exceed the max preview size
-        scaled = {}
-        for name, img in face_images.items():
-            scaled[name] = self._downscale(img)
+        scaled = dict(face_images)
 
         # Correct for camera viewing convention (camera right-vector has
         # negative x, so front-facing faces appear horizontally mirrored).
@@ -573,288 +1038,469 @@ class Preview3D(QWidget):
         }
 
         for name, fdef in face_defs.items():
-            verts = np.array(fdef["verts"], dtype=np.float32)
-            faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = np.array(fdef["uvs"], dtype=np.float32)
-            texture = pv.numpy_to_texture(scaled[name])
-            actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
-            self._mesh_actors.append(actor)
+            self._add_textured_quad(fdef["verts"], fdef["uvs"], scaled[name],
+                                    name=name.capitalize())
 
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
-    def display_cuboid_fill(self, slices_dir, dimensions, step=None):
-        """Render stacked frame planes to visualise a filled cuboid volume.
+    def display_cuboid_fill(self, slices_dir, dimensions):
+        """Show the frames of a filled cuboid as a stack of planes.
 
         Args:
-            slices_dir: path to directory of numbered frame images
-            dimensions: dict {\"width\", \"height\", \"depth\"} (depth = total frames)
-            step: show every *step*-th frame.  ``None`` → use density widget value.
+            slices_dir: folder of numbered frame images
+            dimensions: dict {"width", "height", "depth"} (depth = total frames)
+
+        The planes appear as they are read.  Showing the same frames again
+        reuses the ones already loaded.
         """
-        import glob
+        self._last_display_call = (
+            "display_cuboid_fill", (slices_dir, dimensions), {})
+        paths = list_frames(slices_dir, expected=int(dimensions["depth"]))
+        if self._fill.load(paths, dimensions["width"], dimensions["height"]):
+            self._start_scene(kind="fill")
+        self._fill_paths = paths
+        self._fill_dimensions = dimensions
+        self._fill_sliders.set_total(len(paths))
+        self._export_btn.setEnabled(bool(paths))
+        self._dims = None  # the camera is placed anew below
+        self._show_fill_layout(render=False)
+        self._finish_scene()
+        self._loaded_timer.start()  # checks the order once the view is painted
 
-        if not self._capturing:
-            self._last_display_call = (
-                "display_cuboid_fill", (slices_dir, dimensions), {"step": step},
-            )
+    def fill_view(self):
+        """What the Fill view shows now: ``(frame paths, layout, opacities)``.
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._fill_plane_groups = []
-        self._fill_sort_dir = None
+        :meth:`visible_parts` says which parts of the frames are visible.
+        """
+        return self._fill_paths, self._fill_layout, self._plane_opacities()
 
-        W = float(dimensions["width"])
-        H = float(dimensions["height"])
-        total = int(dimensions["depth"])
+    def visible_parts(self):
+        """Which parts of the frames are visible: a ``processing.visible_parts.Show``."""
+        return self._fill.show
 
+    def set_visible_parts(self, show):
+        """Choose them, without drawing."""
+        self._visible_controls.set_value(show)
+        self._fill.set_show(show)
 
-        # Scale depth so the cuboid has reasonable proportions in 3D.
-        # Raw depth = frame count (e.g. 30) while W/H are pixels (e.g. 1920×1080).
-        # Use a proportion that makes depth ~40% of the longest spatial axis.
-        max_spatial = max(W, H, 1.0)
-        base_D = max_spatial * 0.4 * total / max(total, 1)
+    def _on_visible_changed(self, show):
+        self._fill.set_show(show)
+        self.scan.shown.emit()
+        if self._scene_kind == "fill" and not self._slider_timer.isActive():
+            self._slider_timer.start()
 
-        # Apply user spacing factor from combo (e.g. "5×" → 5.0)
-        spacing_text = self._spacing_combo.currentText().rstrip("×")
-        try:
-            spacing_factor = float(spacing_text)
-        except ValueError:
-            spacing_factor = 1.0
-        D = base_D * spacing_factor
+    def set_fill_settings(self, count, spacing, keep_length):
+        """Set the sliders for the next ``display_cuboid_fill``."""
+        self._fill_sliders.set_values(count, spacing, keep_length)
 
-        self._dims = (W, H, D)
+    def time_shape(self):
+        """The line along which the frames stand: an ``export.time_shape.TimeShape``."""
+        return self._time_shape
 
-        # Resolve step
-        if step is None:
-            if self._density_combo.currentText() == "Every N frames":
-                step = max(1, self._density_spin.value())
-            else:
-                step = 1
-
-        # Store for re-renders via Apply button
-        self._fill_data = (slices_dir, dimensions)
-        self._density_row.setVisible(True)
-        self._spacing_row.setVisible(True)
-        self._pad_gaps_row.setVisible(False)  # pad-gaps feature hidden (UI not exposed)
-        self._blend_row.setVisible(True)
-
-        self._apply_row.setVisible(True)
-
-        # Gather sorted frame image paths — only use the expected count
-        paths = sorted(glob.glob(os.path.join(slices_dir, "frame_*.png")))
-        if not paths:
-            paths = sorted(glob.glob(os.path.join(slices_dir, "frame_*.tiff")))
-        if not paths:
-            print("[Preview3D] No frame images found in", slices_dir)
-            self._reset_camera()
+    def set_time_shape(self, shape):
+        """Choose it, without drawing.  The volume stays as large on screen as it was."""
+        self._shape_controls.set_value(shape)
+        if shape == self._time_shape:
             return
+        old, pose = self._dims, self.camera.goal()
+        self._time_shape = shape
+        if self._scene_kind == "fill" and old is not None:
+            self._show_fill_layout(render=False)
+            self.camera.jump(camera_math.fitted(pose, old, self._dims), draw=False)
+            self.moves_panel.shape_changed()
 
-        # Trim to the expected frame count to ignore leftover files
-        if len(paths) > total:
-            paths = paths[:total]
+    def bend(self):
+        """How much time is bent, in the unit of its shape; None without planes."""
+        return self._time_shape.amount if self._scene_kind == "fill" else None
 
-        # Auto-adjust step if it would give us fewer than 2 frames
-        if step > 1 and len(paths) // step < 2 and len(paths) >= 2:
-            step = max(1, len(paths) // 10) or 1
+    def set_bend(self, amount):
+        """The same for a move, which places the camera itself.  A straight line stays one."""
+        amount = min(max(amount, 0.0), KINDS[self._time_shape.kind].most)
+        if self.bend() not in (None, amount):
+            self._time_shape = replace(self._time_shape, amount=amount)
+            self._shape_controls.set_value(self._time_shape)
+            self._show_fill_layout(render=False)
 
-        # Select subset
-        selected = paths[::step]
+    def dims_with(self, spacing=None, bend=None):
+        """How large the volume would be with another spacing or bend."""
+        if self._scene_kind != "fill":
+            return self._dims
+        shape = self._time_shape
+        return self._layout(spacing, shape if bend is None else replace(shape, amount=bend)).box
 
-        # Compute gap thickness between consecutive planes
-        if len(selected) > 1:
-            plane_gap = D / max(1, len(paths) - 1)
+    def time_line(self, parts):
+        """Where frames at these parts of the time, from 0 to 1, stand: a ``Placed``."""
+        return self._fill_layout.placed(np.multiply(parts, self._fill_layout.depth))
+
+    def _on_shape_changed(self, shape):
+        self.set_time_shape(shape)
+        if self._scene_kind == "fill" and not self._slider_timer.isActive():
+            self._slider_timer.start()
+
+    def fill_is_loading(self):
+        return self._fill.is_loading()
+
+    def _on_fill_sliders(self, count, spacing, keep_length):
+        self.fill_settings_changed.emit(count, spacing, keep_length)
+        if self._scene_kind == "fill" and not self._slider_timer.isActive():
+            self._slider_timer.start()
+
+    def _show_fill_layout(self, render=True):
+        """Place the planes as the sliders and "Invert time" say."""
+        if self._scene_kind != "fill":
+            return
+        layout = self._layout()
+        old = self._dims
+        self._fill_layout = layout
+        self._dims = layout.box
+        self._fill.set_limits(self._current_max_tex, self.texture_limit())
+        self._fill.set_layout(layout)
+        self.scan.set_fill(layout)
+        self._place_sound()
+        if old is not None and old != self._dims:
+            # The same view of a volume whose centre has moved.
+            self.camera.set_dims(self._dims)
+            self.camera.shift(tuple((now - before) / 2 for now, before in zip(self._dims, old)))
+        self._update_loading_row()
+        if render:
+            self.plotter.reset_camera_clipping_range()
+            self._update_quality_note()
+            self._apply_opacity()
+
+    def _layout(self, spacing=None, shape=None):
+        count, now, keep_length = self._fill_sliders.values()
+        return layout_from_settings(
+            self._fill_dimensions, len(self._fill_paths), count, spacing or now, keep_length,
+            picture_flipped=self._time_inverted, shape=shape or self._time_shape)
+
+    def _on_plane_added(self, actor):
+        if self._wireframe_on:
+            actor.GetProperty().SetRepresentationToWireframe()
+        self.clipping.apply([actor], self._dims)
+
+    def _on_planes_loaded(self):
+        if not self._loaded_timer.isActive():
+            self._loaded_timer.start()
+
+    def _draw_loaded_planes(self):
+        if self._scene_kind != "fill":
+            return
+        self._update_loading_row()
+        self._update_quality_note()
+        self._update_fill_plane_order(render=False)
+        # Without this, planes that came after the camera was set are cut off.
+        self.plotter.reset_camera_clipping_range()
+        self.plotter.render()
+
+    def _update_loading_row(self):
+        loaded, wanted = self._fill.progress()
+        visible = loaded < wanted
+        comparing = self._fill.show.choice.reach
+        self._loading_label.setText(
+            f"{tr('Comparing') if comparing else tr('Loading')} {loaded}/{wanted}")
+        stopped = visible and not self._fill.is_loading()
+        if stopped:
+            self._loading_label.setText(tr("Stopped at {loaded}/{wanted}", loaded=loaded,
+                                           wanted=wanted))
+        self._loading_btn.setText(tr("Continue") if stopped else tr("Stop"))
+        if visible == self._loading_row.isHidden():
+            self._loading_row.setVisible(visible)
+
+    def _on_loading_clicked(self):
+        if self._fill.is_loading():
+            self._fill.stop_loading()
         else:
-            plane_gap = 0.0
+            self._fill.resume_loading()
+        self._update_loading_row()
 
-        pad_gaps = self._pad_gaps_check.isChecked()
+    # ------------------------------------------------------------------
+    # Camera
+    # ------------------------------------------------------------------
 
-        for i, path in enumerate(selected):
-            try:
-                frame_img = np.array(Image.open(path))
-            except Exception as exc:
-                print(f"[Preview3D] Failed to load {path}: {exc}")
-                continue
+    def _camera_pose(self):
+        camera = self.plotter.camera
+        return camera_math.CameraPose(
+            camera.GetPosition(), camera.GetFocalPoint(), camera.GetViewUp(),
+            camera.GetViewAngle(), bool(camera.GetParallelProjection()))
 
-            if self._time_inverted:
-                frame_img = np.fliplr(frame_img)
+    def _place_camera(self, pose):
+        """Set the real camera.  Only :attr:`camera` calls this."""
+        camera = self.plotter.camera
+        camera.SetPosition(pose.position)
+        camera.SetFocalPoint(pose.focal)
+        camera.SetViewUp(pose.up)
+        camera.SetViewAngle(pose.view_angle)
+        camera.SetParallelProjection(pose.parallel)
+        camera.SetParallelScale(pose.parallel_scale)
+        self.plotter.renderer.camera_set = True
+        self.plotter.reset_camera_clipping_range()
+        if self.scan.has_crossed():
+            self._apply_opacity(render=False)
+        self._update_fill_plane_order(render=False)
+        self._views_panel.show_parallel(pose.parallel)
 
-            idx = i * step
-            z = D * idx / max(1, len(paths) - 1)
+    def _draw(self):
+        self.plotter.render()
 
-            has_alpha = frame_img.ndim == 3 and frame_img.shape[2] == 4
-            group = []  # actor(s) for this single frame plane (for depth sorting)
-
-            if pad_gaps and plane_gap > 0:
-
-                # Build a thin 3D box: the frame texture on the front
-                # and back faces fills the gap to the next plane.
-                half_g = plane_gap / 2.0
-                z_min = z - half_g
-                z_max = z + half_g
-
-                # 8 vertices: 4 at z_min (back), 4 at z_max (front)
-                bverts = np.array([
-                    [0, 0, z_min], [W, 0, z_min], [W, H, z_min], [0, H, z_min],
-                    [0, 0, z_max], [W, 0, z_max], [W, H, z_max], [0, H, z_max],
-                ], dtype=np.float32)
-                tex_img = self._downscale(frame_img)
-                texture = pv.numpy_to_texture(tex_img)
-
-                opacity = 1.0
-                if has_alpha:
-                    opacity = 0.95
-
-                # Front face (z=z_max): outward-facing
-                front_verts = bverts[[4, 5, 6, 7], :]
-                front_uvs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-                front_mesh = pv.PolyData(front_verts, np.array([4, 0, 1, 2, 3], dtype=np.int32))
-                front_mesh.active_texture_coordinates = front_uvs
-                actor = self.plotter.add_mesh(
-                    front_mesh, texture=texture, smooth_shading=False, opacity=opacity,
-                )
-                self._mesh_actors.append(actor)
-                group.append(actor)
-
-
-                # Back face (z=z_min): inward-facing
-                back_verts = bverts[[0, 3, 2, 1], :]
-                back_uvs = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-                back_mesh = pv.PolyData(back_verts, np.array([4, 0, 1, 2, 3], dtype=np.int32))
-                back_mesh.active_texture_coordinates = back_uvs
-                actor = self.plotter.add_mesh(
-                    back_mesh, texture=texture, smooth_shading=False, opacity=opacity,
-                )
-                self._mesh_actors.append(actor)
-                group.append(actor)
-            else:
-
-                verts = np.array([
-                    [0, 0, z], [W, 0, z], [W, H, z], [0, H, z],
-                ], dtype=np.float32)
-                faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-                uvs = np.array([
-                    [0, 0], [1, 0], [1, 1], [0, 1],
-                ], dtype=np.float32)
-                mesh = pv.PolyData(verts, faces)
-                mesh.active_texture_coordinates = uvs
-
-                tex_img = self._downscale(frame_img)
-                texture = pv.numpy_to_texture(tex_img)
-
-                opacity = 1.0
-                if has_alpha:
-                    opacity = 0.95
-
-                actor = self.plotter.add_mesh(
-                    mesh, texture=texture, smooth_shading=False, opacity=opacity,
-                )
-                self._mesh_actors.append(actor)
-                group.append(actor)
-
-            if group:
-                # Record this frame plane's actor(s) in ascending-Z order so
-                # the renderer can be re-sorted back-to-front for "Standard".
-                self._fill_plane_groups.append(group)
-
-        # Apply the initial actor order WITHOUT querying the camera.  VTK does
-        # not commit the camera position to the active renderer until the first
-        # paint event, so camera.GetPosition() returns the VTK default (0,0,1)
-        # before then.  The default camera set by _reset_camera() always views
-        # the stack from cz − diag*1.2 which is less than focal_z, so
-        # "descending" Z (back→front) is the correct starting order for
-        # Standard blend and we apply it here deterministically.
-        _blend_now = self._blend_combo.currentText()
-        if _blend_now == "Standard" and self._fill_plane_groups:
-            _ren = self.plotter.renderer
-            _ordered = list(reversed(self._fill_plane_groups))
-            for _grp in self._fill_plane_groups:
-                for _act in _grp:
-                    _ren.RemoveActor(_act)
-            for _grp in _ordered:
-                for _act in _grp:
-                    _ren.AddActor(_act)
-            self._fill_sort_dir = "desc"
-
-        self._reset_camera()
-        self._apply_opacity()
-        # Deferred safety-net: re-check after the first Qt paint (50 ms) so
-        # any camera state that only becomes available on-screen is applied.
-        QTimer.singleShot(50, lambda: self._update_fill_plane_order(render=True))
-
-
-    def _on_density_mode_changed(self, text):
-
-
-        self._density_spin.setVisible(text == "Every N frames")
-
-    def _on_pad_gaps_changed(self, checked):
-        """Re-render with updated pad gaps setting."""
-        self._on_fill_apply()
-
-    def _on_fill_apply(self):
-        """Re-render cuboid fill with current frame density + spacing settings."""
-        if self._fill_data is None:
-            return
-        slices_dir, dimensions = self._fill_data
-        self.display_cuboid_fill(slices_dir, dimensions)
-
-    def _reset_camera(self):
-        """Set camera to 3/4 view showing front, top, and right faces."""
+    def _place_home(self):
+        """Put a new scene in the three-quarter view, without drawing."""
         if self._dims is None:
             return
-        W, H, D = self._dims
-        cx, cy, cz = W / 2, H / 2, D / 2
-        diag = np.sqrt(W**2 + H**2 + D**2)
-        cam_pos = (cx + diag * 0.7, cy + diag * 0.5, cz - diag * 1.2)
-        self.plotter.camera_position = [cam_pos, (cx, cy, cz), (0, 1, 0)]
-        self.plotter.reset_camera_clipping_range()
+        self.camera.set_dims(self._dims)
+        self.camera.jump(camera_math.home(self._dims), draw=False)
         self._position_overlay()
 
-    def _straighten_view(self):
-        """Snap the camera to the nearest axis-aligned orientation.
+    def aspect(self):
+        view = self.plotter.interactor
+        return view.width() / max(1, view.height())
 
-        Preserves the current distance from the focal point but rotates
-        the viewpoint so the object appears upright and aligned —
-        like pressing "north-up" on a GPS map.
-        """
-        if self._dims is None:
-            return
-        cam_pos, focal, up = self.plotter.camera_position
-        cam_pos = np.array(cam_pos, dtype=float)
-        focal = np.array(focal, dtype=float)
-        direction = cam_pos - focal
-        dist = np.linalg.norm(direction)
-        if dist < 1e-6:
-            return
+    def pictures(self):
+        """The planes of a filled volume, for ``camera_math.view``; None for a hollow one."""
+        if self._scene_kind != "fill":
+            return None
+        layout, shape = self._fill_layout, self._time_shape
+        turning = self._is_bent() and shape.kind != TWIST
+        length = time_length(shape, layout.width, layout.height, layout.depth)
+        gaps = np.diff(layout.z)
+        return camera_math.Pictures(
+            float(gaps.max()) * length / layout.depth if len(gaps) else 0.0,
+            layout.width, layout.height,
+            ("upwards" if shape.upwards else "sideways") if turning else "")
 
-        # Normalise and snap to nearest axis
-        normed = direction / dist
-        # Find the dominant axis
-        abs_dir = np.abs(normed)
-        axis = int(np.argmax(abs_dir))
-        snapped = np.zeros(3)
-        snapped[axis] = np.sign(normed[axis]) * 1.0
+    def show_view(self, name):
+        """Go to a view of ``VIEW_BUTTONS``."""
+        if self._dims is not None:
+            self.camera.view(name, self.aspect(), self.pictures(), self.sound.wall.corners())
 
-        new_cam = focal + snapped * dist
-        self.plotter.camera_position = [
-            tuple(new_cam), tuple(focal), (0, 1, 0),
-        ]
+    def _straighten(self):
+        if self._dims is not None:
+            self.camera.straighten()
+
+    def _looking_along(self):
+        """The direction from the viewer into the volume."""
+        return -self.camera.pose().axes()[2]
+
+    def _centre_on_pixel(self, x, y):
+        """Look at what is under this pixel of the 3D widget."""
+        view = self.plotter.interactor
+        width, height = self.plotter.render_window.GetSize()
+        picker = vtkCellPicker()
+        picker.SetTolerance(0.0005)
+        if picker.Pick(x * width / max(1, view.width()),
+                       height - y * height / max(1, view.height()),
+                       0, self.plotter.renderer):
+            self.camera.centre_on(picker.GetPickPosition())
+
+    def _add_shortcuts(self):
+        """Keys that work in the whole window while this view is on screen."""
+        actions = {key: lambda n=name: self.show_view(n)
+                   for name, (_, key) in VIEW_BUTTONS.items()}
+        actions["P"] = lambda: self.camera.set_parallel(
+            not self.camera.goal().parallel)
+        for key in "+", "=":
+            actions[key] = lambda: self.camera.zoom_by(_ZOOM_STEP)
+        actions["-"] = lambda: self.camera.zoom_by(1 / _ZOOM_STEP)
+        for key, action in actions.items():
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.activated.connect(lambda act=action: self._on_key(act))
+
+    @staticmethod
+    def _on_key(action):
+        if not isinstance(QApplication.focusWidget(), TYPING_WIDGETS):
+            action()
+
+    def _show_views_panel(self, visible):
+        self._views_panel.setVisible(visible)
+        self._toolbar.show_views(visible)
+        self._position_panels()
+
+    def set_spinning(self, spinning):
+        """Start or stop spinning, with its panel."""
+        spinning = spinning and self._dims is not None
+        self._spin_panel.setVisible(spinning)
+        self._toolbar.show_spin(spinning)
+        self.camera.set_spinning(spinning)
+        self._position_panels()
+
+    def set_clipping(self, on):
+        """Cut the volume open or close it again, with its panel."""
+        before = self._clip_panel.isHidden()
+        self.clipping.on = on = on and self._dims is not None
+        if on:
+            self._clip_panel.refresh()
+        self._clip_panel.setVisible(on)
+        self._toolbar.show_clip(on)
+        self._position_panels()
+        if before == on:
+            self._draw_clipped()
+
+    def set_scanning(self, on):
+        """Let one frame travel through the volume, or stop, with its panel."""
+        on = on and self.scan.is_available() and self._dims is not None
+        if on != self.scan.on:
+            self.scan.start() if on else self.scan.stop()
+            if self._scene_kind is not None or self._mesh_actors:
+                self._draw_scan()
+        self.scan_panel.setVisible(on)
+        self.frame_strip.setVisible(self._scene_kind == "orthogonal" and not on)
+        self._toolbar.show_scan(on)
+
+    # --- sound ---
+
+    def set_sounding(self, on):
+        """Show the film's sound beside the volume, or stop, with its panel."""
+        on = on and self.sound.is_available() and self._dims is not None
+        if on != self.sound.on:
+            self.sound.start() if on else self.sound.stop()
+            if self._dims is not None:
+                self._draw_sound()
+        if on:
+            self._sound_panel.refresh(self.is_fill())
+        self._sound_panel.setVisible(on)
+        self._toolbar.show_sound(on)
+        self._position_panels()
+
+    def set_sound_look(self, **changes):
+        """Values of a ``SoundLook``, without drawing."""
+        self.sound.set_look(**changes)
+        self._sound_panel.refresh(self.is_fill())
+        self._place_sound()
+
+    def _on_sound_changed(self, changes):
+        self.sound.set_look(**changes)
+        if set(changes) == {"fade"}:
+            self._apply_opacity()
+        else:
+            self._draw_sound()
+
+    def _place_sound(self):
+        self.sound.draw()
+        self.scan.show_beside(self.sound)
+
+    def _draw_sound(self):
+        self._place_sound()
+        self._draw_scan()
+
+    def _draw_scan(self):
+        """The travelling frame is somewhere else or looks different."""
         self.plotter.reset_camera_clipping_range()
+        # A moving camera draws by itself; twice would halve the speed.
+        self._apply_opacity(render=not self.camera.is_moving())
+
+    def _apply_clipping(self):
+        self.clipping.apply(
+            self._mesh_actors + self._fill.actors(hidden=True)
+            + list(self._frames.actors().values()) + self.scan.extra_actors(),
+            self._dims, self.scan.halved(), along_time=self.sound.wall.actors())
+
+    def _draw_clipped(self):
+        self._apply_clipping()
+        self.plotter.reset_camera_clipping_range()
+        self._draw()
 
     def _invert_time(self):
         """Flip the volume horizontally (mirror X) to invert time direction."""
         self._time_inverted = not self._time_inverted
-        if self._last_display_call is not None:
-            saved_cam = self.plotter.camera_position
-            method_name, args, kwargs = self._last_display_call
-            getattr(self, method_name)(*args, **kwargs)
-            self.plotter.camera_position = saved_cam
+        self._redraw()
+
+    # ------------------------------------------------------------------
+    # Moves and videos.  The set_ methods here are for SceneDirector: they
+    # don't draw, and don't tell anybody that the user changed something.
+    # ------------------------------------------------------------------
+
+    def dims(self):
+        """Size of the volume on screen, or None."""
+        return self._dims
+
+    def spacing(self):
+        """How far apart the planes are; None without planes."""
+        return self._fill_sliders.values()[1] if self._scene_kind == "fill" else None
+
+    def set_spacing(self, spacing):
+        count, now, keep_length = self._fill_sliders.values()
+        if spacing != now:
+            self._fill_sliders.set_values(count, spacing, keep_length)
+            self._show_fill_layout(render=False)
+
+    def least(self):
+        """The strength that parts need to be visible; None if everything is."""
+        show = self._fill.show
+        return show.least if self._scene_kind == "fill" and show.on else None
+
+    def set_least(self, least):
+        if self.least() not in (None, least):
+            self.set_visible_parts(self._fill.show.at(least))
+
+    def opacity(self):
+        if self._exact_opacity is not None:
+            return self._exact_opacity
+        return self._opacity_slider.value() / 100.0
+
+    def set_opacity(self, opacity):
+        percent = round(100 * opacity)
+        self._opacity_slider.blockSignals(True)
+        self._opacity_slider.setValue(percent)
+        self._opacity_slider.blockSignals(False)
+        self._opacity_label.setText(f"{percent} %")
+        self._exact_opacity = opacity
+
+    def surfaces(self):
+        """``(name, actor)`` of what shows a picture, apart from the planes of a Fill volume."""
+        return self._surfaces + [(tr("Frame {frame}", frame=frame), actor)
+                                 for frame, actor in self._frames.actors().items()]
+
+    def shown_opacities(self):
+        """How solid each plane of a Fill volume is now, with a scan if there is one."""
+        return self.scan.opacities(self._plane_opacities())
+
+    def picture_side(self):
+        """The longest side of a picture that the chosen quality allows; 0 for any."""
+        return self._current_max_tex
+
+    def update_planes(self):
+        """Opacity, order and cuts for the present camera and scan."""
+        self.plotter.reset_camera_clipping_range()
+        self._apply_opacity(render=False)
+
+    def is_peeling(self):
+        """Whether see-through surfaces are being sorted, which rules out SSAA."""
+        return self._depth_peeling_active
+
+    def is_transparent(self):
+        """Whether the user chose a transparent background."""
+        return self._bg_transparent
+
+    def set_recording(self, on):
+        """Record what happens in the view, or stop and save."""
+        if on and self._dims is not None:
+            self.recorder.start(
+                capture_path(self.captures_dir(), self._capture_name, "view", "mp4"))
+        else:
+            self.recorder.stop()
+        self._on_recording()
+
+    def _on_recording(self):
+        running = self.recorder.running
+        self._toolbar.show_record(running)
+        self._toolbar.set_record_enabled(not self.recorder.is_saving())
+        self._record_panel.setVisible(
+            running or self.recorder.is_saving() or bool(self.recorder.error)
+            or self.recorder.path is not None)
+        self.moves_panel.set_recording(running)
+        self._position_panels()
+
+    def _close_record_panel(self):
+        self.recorder.stop()
+        self._record_panel.setVisible(False)
+        self._position_panels()
+
+    def set_moves(self, on):
+        """Show or hide the strip with camera moves."""
+        on = on and self._dims is not None
+        if not on:
+            self.moves_panel.leave()
+        self.moves_panel.setVisible(on)
+        self._toolbar.show_moves(on)
 
     # ------------------------------------------------------------------
     # Navigation extras
@@ -862,85 +1508,29 @@ class Preview3D(QWidget):
 
     def _toggle_wireframe(self):
         """Toggle between solid and wireframe rendering for all meshes."""
-        self._wireframe_on = not self._wireframe_on
-        style = "wireframe" if self._wireframe_on else "surface"
-        for actor in self._mesh_actors:
-            try:
-                actor.GetProperty().SetRepresentationToWireframe() if self._wireframe_on \
-                    else actor.GetProperty().SetRepresentationToSurface()
-            except Exception:
-                pass
+        self.set_wireframe(not self._wireframe_on)
         self.plotter.render()
 
-    def _toggle_auto_rotate(self):
-        """Start or stop a slow turntable rotation."""
-        self._auto_rotate_on = not self._auto_rotate_on
-        if self._auto_rotate_on:
-            if not hasattr(self, "_rotate_timer"):
-                self._rotate_timer = QTimer(self)
-                self._rotate_timer.setInterval(30)  # ~33 fps
-                self._rotate_timer.timeout.connect(self._auto_rotate_step)
-            self._rotate_timer.start()
-        else:
-            if hasattr(self, "_rotate_timer"):
-                self._rotate_timer.stop()
-
-    def _auto_rotate_step(self):
-        """Rotate the camera around the focal point in a turntable orbit."""
-        try:
-            import math
-            cam = self.plotter.camera
-            fp = list(cam.focal_point)
-            pos = list(cam.position)
-            # Compute horizontal offset from focal point
-            dx = pos[0] - fp[0]
-            dz = pos[2] - fp[2]
-            radius = math.sqrt(dx * dx + dz * dz)
-            if radius < 1e-6:
-                return
-            angle = math.atan2(dz, dx) + math.radians(1)
-            cam.position = (
-                fp[0] + radius * math.cos(angle),
-                pos[1],
-                fp[2] + radius * math.sin(angle),
-            )
-            cam.focal_point = fp
-            cam.up = (0, 1, 0)
-            self.plotter.render()
-        except Exception:
-            if hasattr(self, "_rotate_timer"):
-                self._rotate_timer.stop()
-            self._auto_rotate_on = False
-
-    def _toggle_clip_plane(self):
-        """Toggle an interactive clipping plane widget on/off."""
-        self._clip_plane_on = not self._clip_plane_on
-        if self._clip_plane_on:
-            if self._dims is None:
-                self._clip_plane_on = False
-                return
-            W, H, D = self._dims
-            origin = (W / 2, H / 2, D / 2)
-            normal = (0, 0, 1)
-            try:
-                self.plotter.add_clip_plane_widget(
-                    normal=normal,
-                    origin=origin,
-                    interaction_event="always",
-                    normal_rotation=True,
-                )
-            except Exception:
-                self._clip_plane_on = False
-        else:
-            try:
-                self.plotter.clear_plane_widgets()
-            except Exception:
-                pass
+    def _apply_wireframe(self):
+        """Draw all current meshes as wireframe or as surfaces."""
+        for actor in self._mesh_actors + self._fill.actors(hidden=True):
+            prop = actor.GetProperty()
+            if self._wireframe_on:
+                prop.SetRepresentationToWireframe()
+            else:
+                prop.SetRepresentationToSurface()
+        self._frames.set_wireframe(self._wireframe_on)
 
     def _on_opacity_changed(self, value):
         """Apply opacity from slider to all tracked mesh actors."""
         self._opacity_label.setText(f"{value} %")
+        self._exact_opacity = None
         self._apply_opacity()
+
+    def _on_frames_opacity_changed(self, value):
+        self._frames_label.setText(f"{value} %")
+        if self._scene_kind == "orthogonal":
+            self._apply_opacity()
 
     def _on_blend_changed(self, text):
         """Re-apply opacity with the new blend mode."""
@@ -1002,18 +1592,31 @@ class Preview3D(QWidget):
         except Exception:
             pass
 
-    def _apply_opacity(self):
-        """Apply current slider opacity to all mesh actors, respecting blend mode."""
-        value = self._opacity_slider.value()
-        base_opacity = value / 100.0
-        is_fill = self._blend_row.isVisible()
-        blend = self._blend_combo.currentText() if is_fill else "Standard"
-        style, direction = self._parse_blend(blend)
-        n = len(self._mesh_actors)
+    def _set_fine_colors(self, fine):
+        """Mix colours in 16 bits instead of 8, for very many very faint planes.
 
-        min_opacity = 1.0
-        for idx, actor in enumerate(self._mesh_actors):
-            prop = actor.GetProperty()
+        A plane of 1% changes a colour by about one step of 256, and by none if
+        it is fainter: a hundred of them would be lost or tint the picture.
+        """
+        ssaa = self.plotter.renderer._render_passes._ssaa_pass
+        wanted = vtkTextureObject.Float16 if fine else vtkTextureObject.Fixed8
+        if ssaa is not None and ssaa.GetColorFormat() != wanted:
+            ssaa.SetColorFormat(wanted)
+
+    def _blend_style(self):
+        """The active blend; only the fill view offers a choice."""
+        if self._scene_kind != "fill":
+            return "Standard", None
+        return self._parse_blend(self._blend_combo.currentText())
+
+    def _plane_opacities(self):
+        """Opacity of each mesh, from the slider and the blend style."""
+        base_opacity = self.opacity()
+        style, direction = self._blend_style()
+        n = (len(self._fill_layout.frame_indices) if self._scene_kind == "fill"
+             else len(self._mesh_actors))
+        opacities = []
+        for idx in range(n):
             if style == "Depth fade" and n > 1:
                 # Gradient fade across the stack.  t = 0 at the near (front,
                 # z=0) plane, 1 at the far plane.  "(front)" keeps the near
@@ -1029,9 +1632,26 @@ class Preview3D(QWidget):
             else:
                 # Standard and Ghost use uniform per-plane opacity.
                 opacity = base_opacity
-            opacity = max(0.02, opacity)
-            prop.SetOpacity(opacity)
-            min_opacity = min(min_opacity, opacity)
+            opacities.append(max(0.02, opacity))
+        if self.sound.fades():
+            opacities = [float(opacity) for opacity in opacities * self.sound.strengths()]
+        return opacities
+
+    def _apply_opacity(self, render=True):
+        """Apply current slider opacity to all mesh actors, respecting blend mode."""
+        opacities = self.scan.opacities(self._plane_opacities())
+        if self._scene_kind == "fill":
+            self._fill.set_opacities(opacities)
+        for actor, opacity in zip(self._mesh_actors, opacities):
+            actor.GetProperty().SetOpacity(opacity)
+        self._frames.set_opacity(self._frames_slider.value() / 100.0)
+        self._apply_clipping()  # late planes and changed sizes come through here
+        if self._frames.actors():
+            opacities = opacities + [self._frames_slider.value() / 100.0]
+        min_opacity = min(opacities, default=1.0)
+        style, _ = self._blend_style()
+        sorted_planes = (self.scan.sorts_planes() or self._shows_parts() or self._is_bent()
+                         or self.sound.fades())
 
         # Choose the render path.  "Standard" must show correct, order-
         # independent transparency from any angle, which needs depth peeling —
@@ -1039,23 +1659,28 @@ class Preview3D(QWidget):
         # the *other* 3D modes (cylinder, slice/orthogonal, slit-scan, slit-
         # tear) — which always use "Standard" — composite correctly once the
         # opacity slider is lowered, while opaque scenes keep crisp SSAA.
-        translucent_standard = (style == "Standard" and min_opacity < 0.999)
+        # Peeling shows only a few layers, so a scan sorts the planes instead,
+        # and so do a view of only some parts, a bent line of time and quiet
+        # moments that fade.
+        translucent_standard = (style == "Standard" and min_opacity < 0.999
+                                and not sorted_planes)
         self._set_render_mode(translucent_standard)
+        self._set_fine_colors(sorted_planes)
+        self.scan.marks.set_supersampling(1 if self._depth_peeling_active else SSAA)
 
         # Keep the cuboid-fill planes correctly ordered for the current blend
         # and camera before presenting the frame.
         self._update_fill_plane_order(render=False)
-        self.plotter.render()
+        if render:
+            self.plotter.render()
 
+    def _shows_parts(self):
+        """Only some parts of the frames are visible."""
+        return self._scene_kind == "fill" and self._fill.show.on
 
-    def _on_camera_interaction(self, *args):
-        """Re-sort the fill planes when the camera orbits past the volume.
-
-        Bound to the interactor's InteractionEvent / EndInteractionEvent.  It is
-        a cheap no-op except on the rare frame where the camera crosses the
-        stack's mid-plane and the back-to-front order actually flips.
-        """
-        self._update_fill_plane_order(render=True)
+    def _is_bent(self):
+        """The frames don't stand one behind the other."""
+        return self._scene_kind == "fill" and not self._time_shape.is_straight
 
     def _update_fill_plane_order(self, render=True):
         """Sort the cuboid-fill frame planes back-to-front for the camera.
@@ -1070,22 +1695,17 @@ class Preview3D(QWidget):
         original add-order so their order-dependent look is preserved.
 
         Only the cuboid-fill planes are ever touched; all other preview modes
-        are untouched because the blend row is hidden for them.
+        have no fill planes.
         """
-        if not self._blend_row.isVisible():
-            # Not in cuboid-fill mode; the planes (if any) were already removed
-            # by ``plotter.clear()`` — drop the stale references so we never try
-            # to re-add deleted actors to another scene.
-            self._fill_plane_groups = []
-            self._fill_sort_dir = None
-            return
-
-        groups = self._fill_plane_groups
-        if not groups:
+        if self._scene_kind != "fill":
+            self._arrange_sound()
             return
 
         blend_now = self._blend_combo.currentText()
-        if blend_now == "Standard":
+        if self.scan.sorts_planes() or blend_now == "Standard" and (
+                self._shows_parts() or self._is_bent() or self.sound.fades()):
+            desired = self.scan.order()
+        elif blend_now == "Standard":
             # Depth peeling (see _set_render_mode) already composites Standard
             # correctly regardless of actor order.  This camera-aware back-to-
             # front sort is a harmless fallback for the rare case where depth
@@ -1096,13 +1716,11 @@ class Preview3D(QWidget):
                 cam_fp = cam.GetFocalPoint()
                 # Guard against the uninitialised VTK camera (0, 0, 1) → (0, 0, 0)
                 # that is present before the widget receives its first paint event.
-                # If we sort based on that stale position we undo the deterministic
-                # initial sort already applied in display_cuboid_fill.
                 if (abs(cam_pos[0]) < 1e-6 and abs(cam_pos[1]) < 1e-6
                         and abs(cam_pos[2] - 1.0) < 1e-6
                         and abs(cam_fp[0]) < 1e-6 and abs(cam_fp[1]) < 1e-6
                         and abs(cam_fp[2]) < 1e-6):
-                    return  # camera not yet initialised — keep current order
+                    cam_pos = (0.0, 0.0, -1.0)  # not painted yet: the default view
                 view_z = cam_fp[2] - cam_pos[2]
             except Exception:
                 return
@@ -1119,42 +1737,14 @@ class Preview3D(QWidget):
             desired = "asc"
 
 
-        if self._fill_sort_dir == desired:
-            return
+        changed = self._fill.set_order(desired)
+        self._arrange_sound()
+        if changed and render:
+            self.plotter.render()
 
-        ren = self.plotter.renderer
-        ordered = list(groups) if desired == "asc" else list(reversed(groups))
-        try:
-            for grp in groups:
-                for act in grp:
-                    ren.RemoveActor(act)
-            for grp in ordered:
-                for act in grp:
-                    ren.AddActor(act)
-            self._fill_sort_dir = desired
-            if render:
-                self.plotter.render()
-        except Exception:
-            # Reordering is best-effort; never let it break the preview.
-            pass
-
-
-
-    def _downscale(self, img):
-        """Downscale image if any dimension exceeds the current quality limit."""
-        limit = self._current_max_tex
-        if limit <= 0:
-            return img  # Full quality — no downscale
-        h, w = img.shape[:2]
-        max_dim = max(h, w)
-        if max_dim <= limit:
-            return img
-        scale = limit / max_dim
-        new_w = max(1, int(w * scale))
-        new_h = max(1, int(h * scale))
-        pil_img = Image.fromarray(img)
-        pil_img = pil_img.resize((new_w, new_h), Image.LANCZOS)
-        return np.array(pil_img)
+    def _arrange_sound(self):
+        if self._dims is not None and self.sound.wall.shown:
+            self.sound.wall.arrange(self.camera.pose(), np.divide(self._dims, 2))
 
     def display_cylinder(self, face_images, dimensions):
         """Render a textured cylinder from surface + cap images.
@@ -1167,23 +1757,17 @@ class Preview3D(QWidget):
                 "display_cylinder", (face_images, dimensions), {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene(face_images.values())
 
         radius = float(dimensions["radius"])
         depth = float(dimensions["depth"])
         circumference = int(dimensions["circumference"])
         self._dims = (radius * 2, radius * 2, depth)
 
-        surface_img = self._downscale(face_images["surface"])
-        cap_front_img = self._downscale(face_images["cap_front"])
-        cap_back_img = self._downscale(face_images["cap_back"])
+        surface_img = self._fit(
+            face_images["surface"], max_width=self.texture_limit())
+        cap_front_img = self._fit_single(face_images["cap_front"])
+        cap_back_img = self._fit_single(face_images["cap_back"])
 
         # Correct for camera viewing convention: the camera right-vector
         # has negative x, so flat faces appear horizontally mirrored.
@@ -1202,53 +1786,28 @@ class Preview3D(QWidget):
         n_seg = min(circumference, 128)
         thetas = np.linspace(0, 2 * np.pi, n_seg + 1)  # duplicate first vertex for UV seam
 
-        # Vertices: 2 rows of (n_seg+1) vertices
-        verts = []
-        uvs = []
-        for i in range(n_seg + 1):
-            # Shift u by 0.5 to rotate the tube texture 180°.
-            # Let u run past 1.0 (0.5 → 1.5) — VTK's default texture
-            # wrapping handles the transition seamlessly, avoiding the
-            # backwards-wrap artifact that % 1.0 would create at the seam.
-            u = i / n_seg + 0.5
-            x = radius + radius * np.cos(thetas[i])
-            y = radius + radius * np.sin(thetas[i])
-            # Front ring (z=0) → v=1 (top of texture = first frame)
-            verts.append([x, y, 0])
-            uvs.append([u, 1.0])
-            # Back ring (z=depth) → v=0 (bottom of texture = last frame)
-            verts.append([x, y, depth])
-            uvs.append([u, 0.0])
+        # The tube texture starts half-way round.  u runs from 0.5 to 1.5: the
+        # texture repeats, which avoids a backwards jump at the seam.
+        # v = 1 (top of the picture, first frame) is the front ring, z = 0.
+        def tube(u, v):
+            theta = (u - 0.5) * 2 * np.pi
+            return np.column_stack([
+                radius + radius * np.cos(theta),
+                radius + radius * np.sin(theta),
+                (1.0 - v) * depth,
+            ])
 
-        verts = np.array(verts, dtype=np.float32)
-        uvs = np.array(uvs, dtype=np.float32)
-
-        # Faces: quads as triangle pairs
-        faces = []
-        for i in range(n_seg):
-            v0 = i * 2        # front ring vertex i
-            v1 = i * 2 + 1    # back ring vertex i
-            v2 = (i + 1) * 2  # front ring vertex i+1
-            v3 = (i + 1) * 2 + 1  # back ring vertex i+1
-            faces.extend([3, v0, v2, v3])
-            faces.extend([3, v0, v3, v1])
-        faces = np.array(faces, dtype=np.int32)
-
-        surface_mesh = pv.PolyData(verts, faces)
-        surface_mesh.active_texture_coordinates = uvs
-        surface_tex = pv.numpy_to_texture(surface_img)
-        actor = self.plotter.add_mesh(surface_mesh, texture=surface_tex, smooth_shading=False)
-        self._mesh_actors.append(actor)
+        self._add_textured_surface(
+            tube, surface_img, us=np.linspace(0.5, 1.5, n_seg + 1), name=tr("Tube"))
 
         # Front cap (z=0) — circular disc
-        self._add_cap_mesh(cap_front_img, radius, 0.0, n_seg, thetas)
+        self._add_cap_mesh(cap_front_img, radius, 0.0, n_seg, thetas, tr("Front"))
         # Back cap (z=depth) — circular disc
-        self._add_cap_mesh(cap_back_img, radius, depth, n_seg, thetas)
+        self._add_cap_mesh(cap_back_img, radius, depth, n_seg, thetas, tr("Back"))
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
-    def _add_cap_mesh(self, cap_img, radius, z, n_seg, thetas):
+    def _add_cap_mesh(self, cap_img, radius, z, n_seg, thetas, name):
         """Add a circular cap mesh at the given z position."""
         # Fan triangles from center to perimeter
         center = [radius, radius, z]
@@ -1280,7 +1839,7 @@ class Preview3D(QWidget):
         mesh.active_texture_coordinates = uvs
         texture = pv.numpy_to_texture(cap_img)
         actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=True)
-        self._mesh_actors.append(actor)
+        self._add_surface(name, actor)
 
     def display_slittear(self, full_image, rasterized_lines, pixel_counts,
                          depth, frame_width, frame_height):
@@ -1305,14 +1864,7 @@ class Preview3D(QWidget):
                 {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene([full_image])
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1353,7 +1905,6 @@ class Preview3D(QWidget):
             sampled_indices = list(range(0, n, step))
             if sampled_indices[-1] != n - 1:
                 sampled_indices.append(n - 1)
-            ns = len(sampled_indices)
 
             # Build vertices: two rows (Z=0 and Z=D)
             # When time is inverted, swap Z so the first drawn segment
@@ -1363,44 +1914,31 @@ class Preview3D(QWidget):
             else:
                 z_near, z_far = 0.0, D
 
-            verts = np.zeros((ns * 2, 3), dtype=np.float32)
-            uvs = np.zeros((ns * 2, 2), dtype=np.float32)
-            for j, idx in enumerate(sampled_indices):
-                px, py = pixels[idx]
-                # Y is flipped: frame y=0 is top, 3D y=H is top
-                verts[j] = [px, H - py, z_near]
-                verts[ns + j] = [px, H - py, z_far]
-                v_coord = 1.0 - idx / max(1, n - 1)
-                uvs[j] = [0.0, v_coord]
-                uvs[ns + j] = [1.0, v_coord]
+            # u runs along time, v along the line (v = 1 is where it starts).
+            # Y is flipped: frame y=0 is the top, 3D y=H is the top.
+            line = np.array(pixels, dtype=float)[sampled_indices]
 
-            # Build faces (quads as 2 triangles each)
-            faces = []
-            for j in range(ns - 1):
-                # Quad: j, j+1, ns+j+1, ns+j
-                faces.extend([3, j, j + 1, ns + j + 1])
-                faces.extend([3, j, ns + j + 1, ns + j])
-            faces = np.array(faces, dtype=np.int32)
+            def curtain(u, v):
+                along = (1.0 - v) * (n - 1)
+                return np.column_stack([
+                    np.interp(along, sampled_indices, line[:, 0]),
+                    H - np.interp(along, sampled_indices, line[:, 1]),
+                    z_near + u * (z_far - z_near),
+                ])
 
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = uvs
+            self._add_textured_surface(
+                curtain, self._fit(line_texture),
+                vs=1.0 - np.array(sampled_indices) / (n - 1),
+                name=tr("Line {value}", value=line_idx + 1))
 
-            tex_img = self._downscale(line_texture)
-            texture = pv.numpy_to_texture(tex_img)
-            actor = self.plotter.add_mesh(
-                mesh, texture=texture, smooth_shading=False,
-                show_edges=False,
-            )
-            self._mesh_actors.append(actor)
-
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def display_orthogonal(self, v_image, h_image, slit_pos, ortho_pos,
                            frame_width, frame_height, depth,
-                           display_frames=None, initial_frame=0,
-                           last_frame=None):
+                           time_map=None):
         """Render two perpendicular textured planes forming a cross.
+
+        Whole frames are added with :meth:`set_display_frames`.
 
         Args:
             v_image:      (H, W, 3) vertical slice image (H=frame_height, W=depth*slit_width)
@@ -1410,112 +1948,92 @@ class Preview3D(QWidget):
             frame_width:  video frame width
             frame_height: video frame height
             depth:        number of processed frames (Z extent)
-            display_frames: dict {frame_idx: (H,W,3) numpy} or None
+            time_map:     TimeMap of the volume; without one, layer i is frame i
         """
         if not self._capturing:
             self._last_display_call = (
                 "display_orthogonal",
                 (v_image, h_image, slit_pos, ortho_pos,
                  frame_width, frame_height, depth),
-                {"display_frames": display_frames,
-                 "initial_frame": initial_frame,
-                 "last_frame": last_frame},
+                {"time_map": time_map},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene([v_image, h_image], kind="orthogonal")
 
         W = float(frame_width)
         H = float(frame_height)
         D = float(depth)
         self._dims = (W, H, D)
 
-        # — Vertical plane (YZ plane at X = slit_pos) —
-        vx = float(slit_pos)
-        v_verts = np.array([
-            [vx, 0, 0], [vx, 0, D], [vx, H, D], [vx, H, 0],
-        ], dtype=np.float32)
-        v_faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
+        # — Vertical plane (YZ plane), at the column that it was cut from.
+        # Everything here is mirrored on X, see below. —
+        vx = W - float(slit_pos)
         # UV: u runs along Z (time), v runs along Y (height)
-        v_uvs = np.array([
-            [0, 0], [1, 0], [1, 1], [0, 1],
-        ], dtype=np.float32)
-        v_mesh = pv.PolyData(v_verts, v_faces)
-        v_mesh.active_texture_coordinates = v_uvs
-        v_tex = pv.numpy_to_texture(self._downscale(v_image))
-        actor = self.plotter.add_mesh(v_mesh, texture=v_tex, smooth_shading=False)
-        self._mesh_actors.append(actor)
+        self._add_textured_quad(
+            [(vx, 0, 0), (vx, 0, D), (vx, H, D), (vx, H, 0)],
+            [(0, 0), (1, 0), (1, 1), (0, 1)], v_image, name=tr("Vertical slice"))
 
         # — Horizontal plane (XZ plane at Y = ortho_pos) —
         # Y is flipped: frame y=0 is top, 3D y=H is top
         hy = H - float(ortho_pos)
-        h_verts = np.array([
-            [0, hy, 0], [W, hy, 0], [W, hy, D], [0, hy, D],
-        ], dtype=np.float32)
-        h_faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-        # UV: u runs along X, v runs along Z (time)
-        h_uvs = np.array([
-            [0, 1], [1, 1], [1, 0], [0, 0],
-        ], dtype=np.float32)
-        h_mesh = pv.PolyData(h_verts, h_faces)
-        h_mesh.active_texture_coordinates = h_uvs
         # The horizontal plane is an XZ-plane face.  The default camera set in
-        # _reset_camera() has a negative-X right-vector, so XZ faces appear
+        # camera_math.home() has a negative-X right-vector, so XZ faces appear
         # horizontally mirrored on screen.  Mirror the texture on X to undo
         # this — the same correction already applied to the display frames
-        # (np.fliplr below) and to "Horizontal" masks in display_slitscan_planar.
+        # (see FramePlanes) and to "Horizontal" masks in display_slitscan_planar.
         # The vertical plane is a YZ face (no X extent) and needs no flip.
-        h_tex = pv.numpy_to_texture(self._downscale(np.fliplr(h_image)))
-        actor = self.plotter.add_mesh(h_mesh, texture=h_tex, smooth_shading=False)
-        self._mesh_actors.append(actor)
+        # UV: u runs along X, v runs along Z (time)
+        self._add_textured_quad(
+            [(0, hy, 0), (W, hy, 0), (W, hy, D), (0, hy, D)],
+            [(0, 1), (1, 1), (1, 0), (0, 0)], np.fliplr(h_image), name=tr("Horizontal slice"))
 
-
-        # — Display frames as semi-transparent textured planes —
-        if display_frames:
-            self._add_orthogonal_display_frames(
-                display_frames, W, H, D, depth,
-                initial_frame=initial_frame, last_frame=last_frame,
-            )
+        self._frames.start(W, H, D, time_map or TimeMap(layers=int(depth)))
 
         # Use the standard 3/4 view (front-facing) so the first frame faces the camera
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
-    def _add_orthogonal_display_frames(self, display_frames, W, H, D,
-                                        total_frames, initial_frame=0,
-                                        last_frame=None):
-        """Add semi-transparent frame planes at proportional Z positions."""
-        if last_frame is None:
-            last_frame = initial_frame + total_frames - 1
-        frame_span = max(1, last_frame - initial_frame)
+        if self._frame_list:
+            self.set_display_frames(self._frame_list)
 
-        for frame_idx, frame_img in display_frames.items():
-            # Z position proportional to frame index within the full processed range
-            z = D * (frame_idx - initial_frame) / frame_span
+    def set_display_frames(self, frames):
+        """Show exactly these source frames in the orthogonal volume.
 
-            # Flip horizontally to match camera viewing convention
-            flipped = np.fliplr(frame_img)
+        Only the frames change.  Those without a picture are shown as an
+        outline and named in ``frames_needed``.
+        """
+        self._frame_list = sorted(set(frames))
+        if self._scene_kind != "orthogonal":
+            return
+        needed = self._frames.set_frames(self._frame_list)
+        self._draw_frames_soon()
+        self.frames_needed.emit(needed)
 
-            verts = np.array([
-                [0, 0, z], [W, 0, z], [W, H, z], [0, H, z],
-            ], dtype=np.float32)
-            faces = np.array([4, 0, 1, 2, 3], dtype=np.int32)
-            uvs = np.array([
-                [0, 0], [1, 0], [1, 1], [0, 1],
-            ], dtype=np.float32)
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = uvs
-            tex = pv.numpy_to_texture(self._downscale(flipped))
-            actor = self.plotter.add_mesh(
-                mesh, texture=tex, smooth_shading=False, opacity=0.85,
-            )
-            self._mesh_actors.append(actor)
+    def display_frames(self):
+        """The source frames shown in the orthogonal volume."""
+        return list(self._frame_list)
+
+    def show_frame(self, frame, picture):
+        """The picture of a shown frame; None if it can't be read."""
+        if self._scene_kind != "orthogonal" or frame not in self._frame_list:
+            return
+        if picture is not None:
+            height, width = picture.shape[:2]
+            picture = self._fit(picture, *picture_limit(
+                width, height, _memory()))
+        if self._frames.set_picture(frame, picture):
+            self._draw_frames_soon()
+
+    def _draw_frames_soon(self):
+        # Not restarted while it runs, or a long drag would never be drawn
+        if not self._frames_timer.isActive():
+            self._frames_timer.start()
+
+    def _draw_frames(self):
+        if self._scene_kind != "orthogonal":
+            return
+        self._update_quality_note()
+        self.plotter.reset_camera_clipping_range()
+        self._apply_opacity()  # draws
 
     def display_slitscan_oblique(self, oblique_points, frame_width, frame_height, depth):
         """Render a void cuboid with the oblique cutting plane.
@@ -1533,14 +2051,7 @@ class Preview3D(QWidget):
                 {},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene()
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1605,8 +2116,7 @@ class Preview3D(QWidget):
             self._mesh_actors.append(actor)
 
         self._mesh_actors.extend(point_actors)
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def display_slitscan_void(self, dimensions, mask_left, mask_right, mask_top,
                                mask_bottom, slit_positions=None):
@@ -1624,14 +2134,7 @@ class Preview3D(QWidget):
                 {"slit_positions": slit_positions},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene()
 
         W = float(dimensions["width"])
         H = float(dimensions["height"])
@@ -1700,8 +2203,7 @@ class Preview3D(QWidget):
             )
             self.plotter.add_mesh(line, color="#884444", line_width=1)
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     # ------------------------------------------------------------------
     # Slitscan: Interactive 3D Mask Selector (oblique mode)
@@ -1722,14 +2224,7 @@ class Preview3D(QWidget):
             initial_frame: absolute start frame index
             last_frame: absolute end frame index
         """
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene()
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1770,7 +2265,8 @@ class Preview3D(QWidget):
         # Add draggable sphere widgets for each control point
         colors_hex = ["#ff4444", "#44ff44", "#4444ff", "#ffff44"]
         colors_rgb = [(1, 0.27, 0.27), (0.27, 1, 0.27), (0.27, 0.27, 1), (1, 1, 0.27)]
-        labels = ["P0 (top-left)", "P1 (top-right)", "P2 (bot-right)", "P3 (bot-left)"]
+        labels = [tr("P0 (top-left)"), tr("P1 (top-right)"), tr("P2 (bot-right)"),
+                  tr("P3 (bot-left)")]
         sphere_radius = max(W, H, D) * 0.02
 
         self._sphere_widgets = []
@@ -1807,7 +2303,14 @@ class Preview3D(QWidget):
                 shape_opacity=0,
             )
 
-        self._reset_camera()
+        self._place_home()
+        self.navigation.enabled = False  # the spheres need VTK's own handling
+        self._toolbar.set_clip_enabled(False)
+        self._toolbar.set_scan_enabled(False)
+        self._toolbar.set_moves_enabled(False)
+        self._toolbar.set_looks_enabled(False)
+        self.set_moves(False)
+        self.plotter.render()
 
     def _on_mask_sphere_moved(self, point_idx, new_center):
         """Handle a sphere widget being dragged in the 3D mask selector."""
@@ -1903,14 +2406,7 @@ class Preview3D(QWidget):
                  "mask_top": mask_top, "mask_bottom": mask_bottom},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene([texture_image])
 
         W = float(frame_width)
         H = float(frame_height)
@@ -1940,8 +2436,6 @@ class Preview3D(QWidget):
         # Build a diagonal plane: the slit sweeps from one edge to the other
         # across time (Z axis). We subdivide into a grid for proper texture mapping.
         n_sub = 32
-        u_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
-        v_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
 
         if mask_type == "Vertical":
             # Slit sweeps horizontally: at Z=0 slit is at start_x, at Z=D at end_x
@@ -1967,6 +2461,8 @@ class Preview3D(QWidget):
             else:
                 start_y, end_y = my2, my1
 
+            # The picture is mirrored below, and so are the borders beside it
+            mx1, mx2 = W - mx2, W - mx1
             p0 = np.array([mx1, H - start_y, 0], dtype=np.float32)
             p1 = np.array([mx2, H - start_y, 0], dtype=np.float32)
             p2 = np.array([mx2, H - end_y,   D], dtype=np.float32)
@@ -1993,33 +2489,6 @@ class Preview3D(QWidget):
                 p3 = np.array([mx1, H - end_y,   D], dtype=np.float32)
                 texture_image = np.flipud(texture_image)
 
-        # Subdivide quad into grid mesh
-        verts = []
-        uvs = []
-        for vi in range(n_sub + 1):
-            for ui in range(n_sub + 1):
-                u, v = u_arr[ui], v_arr[vi]
-                pt = ((1 - u) * (1 - v) * p0 + u * (1 - v) * p1
-                      + u * v * p2 + (1 - u) * v * p3)
-                verts.append(pt)
-                uvs.append([u, 1.0 - v])  # flip V for texture orientation
-        verts = np.array(verts, dtype=np.float32)
-        uvs = np.array(uvs, dtype=np.float32)
-
-        faces = []
-        for vi in range(n_sub):
-            for ui in range(n_sub):
-                i0 = vi * (n_sub + 1) + ui
-                i1 = i0 + 1
-                i2 = i0 + (n_sub + 1) + 1
-                i3 = i0 + (n_sub + 1)
-                faces.extend([3, i0, i1, i2])
-                faces.extend([3, i0, i2, i3])
-        faces = np.array(faces, dtype=np.int32)
-
-        mesh = pv.PolyData(verts, faces)
-        mesh.active_texture_coordinates = uvs
-
         # Correct for camera viewing convention: the camera right-vector has
         # negative x, so XZ-plane faces (horizontal mask) appear horizontally
         # mirrored.  YZ-plane faces (vertical mask) are handled by mirroring
@@ -2027,13 +2496,13 @@ class Preview3D(QWidget):
         tex_src = texture_image
         if mask_type == "Horizontal":
             tex_src = np.fliplr(texture_image)
-        tex_img = self._downscale(tex_src)
-        texture = pv.numpy_to_texture(tex_img)
-        actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
-        self._mesh_actors.append(actor)
+        # p0 is the top left of the picture, so the first edge has v = 1
+        lines = np.linspace(0, 1, n_sub + 1)
+        self._add_textured_surface(
+            bilinear_position(p3, p2, p1, p0), self._fit(tex_src),
+            us=lines, vs=lines)
 
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     # ------------------------------------------------------------------
     # Slitscan: Oblique 3D preview with texture (post-generation)
@@ -2058,14 +2527,7 @@ class Preview3D(QWidget):
                 {"initial_frame": initial_frame, "last_frame": last_frame},
             )
 
-        self.plotter.clear()
-        self._mesh_actors.clear()
-        self._opacity_slider.setValue(100)
-        self._density_row.setVisible(False)
-        self._spacing_row.setVisible(False)
-        self._blend_row.setVisible(False)
-        self._apply_row.setVisible(False)
-        self._fill_data = None
+        self._start_scene([texture_image])
 
         W = float(frame_width)
         H = float(frame_height)
@@ -2113,45 +2575,19 @@ class Preview3D(QWidget):
 
             # Subdivide the quad into a grid for better texture mapping
             n_sub = 32
-            u_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
-            v_arr = np.linspace(0, 1, n_sub + 1, dtype=np.float32)
-            p0, p1, p2, p3 = [np.array(p) for p in pts_3d]
+            lines = np.linspace(0, 1, n_sub + 1)
+            self._add_textured_surface(
+                bilinear_position(*pts_3d[:4]), self._fit(texture_image),
+                us=lines, vs=lines)
 
-            verts = []
-            uvs = []
-            for vi in range(n_sub + 1):
-                for ui in range(n_sub + 1):
-                    u, v = u_arr[ui], v_arr[vi]
-                    pt = ((1 - u) * (1 - v) * p0 + u * (1 - v) * p1
-                          + u * v * p2 + (1 - u) * v * p3)
-                    verts.append(pt)
-                    uvs.append([u, v])
-
-            verts = np.array(verts, dtype=np.float32)
-            uvs = np.array(uvs, dtype=np.float32)
-
-            faces = []
-            for vi in range(n_sub):
-                for ui in range(n_sub):
-                    i0 = vi * (n_sub + 1) + ui
-                    i1 = i0 + 1
-                    i2 = i0 + (n_sub + 1) + 1
-                    i3 = i0 + (n_sub + 1)
-                    faces.extend([3, i0, i1, i2])
-                    faces.extend([3, i0, i2, i3])
-            faces = np.array(faces, dtype=np.int32)
-
-            mesh = pv.PolyData(verts, faces)
-            mesh.active_texture_coordinates = uvs
-
-            tex_img = self._downscale(texture_image)
-            texture = pv.numpy_to_texture(tex_img)
-            actor = self.plotter.add_mesh(mesh, texture=texture, smooth_shading=False)
-            self._mesh_actors.append(actor)
-
-        self._reset_camera()
-        self._apply_opacity()
+        self._finish_scene()
 
     def close(self):
+        self.recorder.finish()
+        self.moves_panel.leave()
+        self.camera.stop()
+        self.scan.close()
+        self.sound.close()
+        self._fill.close()
         self.plotter.close()
         super().close()

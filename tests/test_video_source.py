@@ -73,9 +73,9 @@ class TestVideoSourceFrameAccess:
             assert frame is not None
             # Check a pixel — video codec may introduce minor compression artifacts
             pixel = frame[24, 32]  # center pixel
-            assert pixel[0] == pytest.approx(25, abs=5)  # R
-            assert pixel[1] == pytest.approx(50, abs=5)  # G
-            assert pixel[2] == pytest.approx(75, abs=5)  # B
+            assert int(pixel[0]) == pytest.approx(25, abs=5)  # R
+            assert int(pixel[1]) == pytest.approx(50, abs=5)  # G
+            assert int(pixel[2]) == pytest.approx(75, abs=5)  # B
 
 
 class TestVideoSourceFrameRange:

@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from utils.language import tr
+
 
 class ChromaColorPicker(QGroupBox):
     """Chroma-key controls: enable, color swatch, eyedropper, tolerance, fade."""
@@ -30,23 +32,23 @@ class ChromaColorPicker(QGroupBox):
         layout = QVBoxLayout(self)
 
         # Enable checkbox
-        self.enable_check = QCheckBox("Enable chroma transparency")
+        self.enable_check = QCheckBox(tr("Enable chroma transparency"))
         self.enable_check.setToolTip(
-            "Make pixels matching the selected color transparent.\n"
-            "Only applies to Cuboid Fill mode outputs."
+            tr("Make pixels matching the selected color transparent.\n"
+               "Only applies to Cuboid Fill mode outputs.")
         )
         layout.addWidget(self.enable_check)
 
         # Color row: swatch + pick button
         color_row = QHBoxLayout()
-        color_row.addWidget(QLabel("Color:"))
+        color_row.addWidget(QLabel(tr("Color:")))
 
         self.color_swatch = QLabel()
         self.color_swatch.setFixedSize(28, 28)
         self.color_swatch.setStyleSheet(
             "background-color: #000000; border: 1px solid #3c3c3c; border-radius: 3px;"
         )
-        self.color_swatch.setToolTip("Currently selected chroma color")
+        self.color_swatch.setToolTip(tr("Currently selected chroma color"))
         color_row.addWidget(self.color_swatch)
 
         self.color_label = QLabel("(0, 0, 0)")
@@ -54,24 +56,24 @@ class ChromaColorPicker(QGroupBox):
         color_row.addWidget(self.color_label)
         color_row.addStretch()
 
-        self.pick_btn = QPushButton("Pick from frame")
+        self.pick_btn = QPushButton(tr("Pick from frame"))
         self.pick_btn.setToolTip(
-            "Click on the video frame to sample a color.\n"
-            "The cursor will change to a crosshair."
+            tr("Click on the video frame to sample a color.\n"
+               "The cursor will change to a crosshair.")
         )
         color_row.addWidget(self.pick_btn)
         layout.addLayout(color_row)
 
         # Tolerance slider
         tol_row = QHBoxLayout()
-        tol_row.addWidget(QLabel("Tolerance:"))
+        tol_row.addWidget(QLabel(tr("Tolerance:")))
         self.tolerance_slider = QSlider()
         self.tolerance_slider.setOrientation(Qt.Horizontal)
         self.tolerance_slider.setRange(0, 100)
         self.tolerance_slider.setValue(10)
         self.tolerance_slider.setToolTip(
-            "How similar a pixel must be to the target color to\n"
-            "become transparent. 0 = exact match, 100 = everything."
+            tr("How similar a pixel must be to the target color to\n"
+               "become transparent. 0 = exact match, 100 = everything.")
         )
         tol_row.addWidget(self.tolerance_slider)
         self.tolerance_label = QLabel("10%")
@@ -81,14 +83,14 @@ class ChromaColorPicker(QGroupBox):
 
         # Fade slider
         fade_row = QHBoxLayout()
-        fade_row.addWidget(QLabel("Fade:"))
+        fade_row.addWidget(QLabel(tr("Fade:")))
         self.fade_slider = QSlider()
         self.fade_slider.setOrientation(Qt.Horizontal)
         self.fade_slider.setRange(0, 100)
         self.fade_slider.setValue(5)
         self.fade_slider.setToolTip(
-            "Smoothness of the transparency edge.\n"
-            "0 = hard edge, higher = softer gradient."
+            tr("Smoothness of the transparency edge.\n"
+               "0 = hard edge, higher = softer gradient.")
         )
         fade_row.addWidget(self.fade_slider)
         self.fade_label = QLabel("5%")
