@@ -171,3 +171,11 @@ def test_the_settings_keep_their_width_when_they_scroll(window):
     wait(bar.isVisible)
     QApplication.processEvents()
     assert window.mode_selector.width() == wide
+
+
+def test_whole_film_says_why_it_is_grey(window, numbered_video):
+    window.show_lab()
+    lab = window._lab
+    lab.session.add_film(str(numbered_video))
+    whole = next(each for each in lab.findChildren(QAbstractButton) if each.text() == "Whole Film")
+    assert not whole.isEnabled() and "shown already" in whole.toolTip()

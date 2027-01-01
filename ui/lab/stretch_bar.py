@@ -174,6 +174,8 @@ class StretchBar(QWidget):
         self.whole.setToolTip(
             tr("Back to the part you were in (W)") if session.is_whole() and session.fragment
             else tr("Show the whole film, and again the part you were in (W)"))
+        if session.is_whole() and session.fragment is None:
+            self.whole.setToolTip(tr("The whole film is shown already"))
         self.whole.setEnabled(not session.is_whole() or session.fragment is not None)
         allow(self.shot, self._shot() is not None,
               tr("There is no shot here yet. “Analyse” finds the shots"))
