@@ -135,11 +135,11 @@ def test_the_panels_of_an_older_project_are_on_every_page(filled, tmp_path):
 
 
 def test_a_low_window_leaves_the_tables_closed_until_somebody_opens_them(filled):
-    filled.resize(1280, 700)
+    filled.resize(1100, 650)
     assert not filled.is_on("tables")
-    filled.resize(1280, 860)
+    filled.resize(1280, 760)            # the Lab in a window of 1280 x 860
     assert filled.is_on("tables")
-    filled.resize(1280, 700)
+    filled.resize(1100, 650)
     filled.do("tables")
     filled.show_page(1)
     filled.show_page(0)
