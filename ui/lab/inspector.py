@@ -188,6 +188,7 @@ class Inspector(QScrollArea):
         def renew():
             if not field.isModified() and field.text() != get():
                 field.setText(get())
+                field.setCursorPosition(0)      # a long one shows how it begins
 
         def done():
             if field.isModified():

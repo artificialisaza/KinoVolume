@@ -55,7 +55,7 @@ PROJECTS = tr("Lab projects (*{suffix})", suffix=store.SUFFIX)
 _LISTS = (".csv", ".tsv", ".json", ".edl", *subtitles.ENDINGS)
 NARROW = 1200                   # below this the right panel is a drawer over the views
 _ALONE = 1050                   # and below this only one view of the film shows
-_TALL = 800                     # lower than this, the picture needs the room of the tables
+_TALL = 700                     # lower than this, the picture needs the room of the tables
 _DRAWER = 390
 _MESSAGE_MS = 7000
 _RECENT, _MOST_RECENT = "lab_recent", 8
