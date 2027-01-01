@@ -104,3 +104,13 @@ def test_the_menus_choose_the_sides_of_a_cuboid(made):
     assert ticked() == shown() == [right.name, top.name]
     _line(_menu(window, "view"), flip).trigger()
     assert ticked() == shown() == [right.name, top.name, flip.name]
+
+
+def test_the_menu_of_the_lab_has_a_tick_at_the_open_page(window):  # noqa: F811
+    def ticked():
+        lines = _menu(window, "lab")
+        return [command.name for _, command in commands.PAGES if _line(lines, command).isChecked()]
+    assert ticked() == []                       # the Lab isn't on screen
+    for _, command in commands.PAGES:
+        _line(_menu(window, "lab"), command).trigger()
+        assert ticked() == [command.name]

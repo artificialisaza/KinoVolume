@@ -105,16 +105,18 @@ SIDES_2D = (
 
 #: The pages; the number is the one that projects keep
 PAGES = (
-    (0, Command("one_film", tr("One Film"), "film", tr("Look at one film and measure it"))),
+    (0, Command("one_film", tr("One Film"), "film", tr("Look at one film and measure it"),
+                checks=True)),
     (1, Command("films", tr("Films"), "films",
-                tr("All films under each other, with the sections of the groups"))),
+                tr("All films under each other, with the sections of the groups"), checks=True)),
     (2, Command("sections", tr("Sections"), "sections",
-                tr("Sections of any films side by side, as volumes"))),
+                tr("Sections of any films side by side, as volumes"), checks=True)),
     (4, Command("pictures", tr("Pictures"), "pictures",
                 tr("One picture for each shot or section: a still, an average, or what moves. "
-                   "Sorted by any measure"))),
+                   "Sorted by any measure"), checks=True)),
     (3, Command("charts", tr("Charts"), "charts",
-                tr("Shot lengths, measures, colours and words, drawn for a text or a slide"))),
+                tr("Shot lengths, measures, colours and words, drawn for a text or a slide"),
+                checks=True)),
 )
 PROJECT = (
     Command("new", tr("New Project"), "project"),
