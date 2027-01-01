@@ -123,8 +123,9 @@ class TransportBar(QWidget):
         row.addWidget(self.readout, 1)
         row.addSpacing(8)
 
-        # The theme's padding would leave a few pixels for the icon
-        self.setStyleSheet("QToolButton { padding: 0px; }")
+        # The theme's padding would leave a few pixels for the icon; the list is as high
+        # as the buttons beside it
+        self.setStyleSheet("QToolButton { padding: 0px; } QComboBox { min-height: 16px; }")
         self.buttons = {}
         for name, text, key in buttons or self._BUTTONS:
             button = QToolButton()
@@ -150,7 +151,6 @@ class TransportBar(QWidget):
             return
         row.addSpacing(8)
         self.speed_box = QComboBox()
-        self.speed_box.setFixedHeight(26)   # as the buttons beside it
         for speed in SPEEDS:
             self.speed_box.addItem(f"{speed:g}×", speed)
         self.speed_box.setCurrentIndex(SPEEDS.index(1.0))
