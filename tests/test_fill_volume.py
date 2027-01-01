@@ -292,14 +292,14 @@ def test_moving_120_planes_is_quick(preview3d, make_frames):
     assert min(layouts) < 0.05
 
 
-def test_the_panel_grows_to_show_every_row(preview3d, make_frames):
+def test_the_column_has_room_for_every_row(preview3d, make_frames):
     frames_dir, dims = make_frames()
     preview3d.resize(900, 700)
     preview3d.show()
     show_fill(preview3d, frames_dir, dims)
-    panel = preview3d._overlay
-    assert panel.height() >= panel.sizeHint().height()
-    assert panel.geometry().bottom() == preview3d.height() - 11
+    column = preview3d.column
+    assert column.widget().height() >= column.widget().sizeHint().height()
+    assert column.geometry().bottom() == preview3d.height() - 1
     assert preview3d._fill_sliders.height() >= preview3d._fill_sliders.sizeHint().height()
 
 

@@ -172,24 +172,25 @@ def fit_into(picture, size):
 class RecordPanel(ViewPanel):
     """Time, stop button, and afterwards where the video is."""
 
-    def __init__(self, recorder, parent):
-        super().__init__(tr("Recording"), "recordPanel", parent)
+    def __init__(self, recorder):
+        super().__init__(tr("Record"), "record")
         self._recorder = recorder
         self.text = QLabel()
-        self.text.setMinimumWidth(210)
         self.text.setWordWrap(True)
-        self.wide(self.text)
+        self.grid.wide(self.text)
         buttons = QHBoxLayout()
         self.stop_button = QPushButton(tr("Stop (Esc)"))
+        self.stop_button.setObjectName("rowButton")
         self.stop_button.setFocusPolicy(Qt.NoFocus)
         self.stop_button.clicked.connect(recorder.stop)
         buttons.addWidget(self.stop_button)
         self.reveal_button = QPushButton(BUTTON_TEXT)
+        self.reveal_button.setObjectName("rowButton")
         self.reveal_button.setFocusPolicy(Qt.NoFocus)
         self.reveal_button.clicked.connect(lambda: reveal(recorder.path))
         buttons.addWidget(self.reveal_button)
         buttons.addStretch()
-        self.wide(buttons)
+        self.grid.wide(buttons)
         recorder.changed.connect(self.refresh)
         recorder.ticked.connect(self._show_time)
         self.refresh()
@@ -208,10 +209,13 @@ class RecordPanel(ViewPanel):
             text = tr("Saved {seconds:.1f} s in {place}.", seconds=recorder.seconds(),
                       place=captures_name())
             if recorder.repeated:
-                pictures = "picture" if recorder.repeated == 1 else "pictures"
-                text += (tr(" Drawing was too slow for {repeated} {pictures}, which repeat the "
-                            "one before. “Render video…” never misses any.",
-                            repeated=recorder.repeated, pictures=pictures))
+                if recorder.repeated == 1:
+                    text += tr(" Drawing was too slow for 1 picture, which repeats the one before. "
+                               "“Render video…” never misses any.")
+                else:
+                    text += tr(" Drawing was too slow for {repeated} pictures, which repeat the "
+                               "one before. “Render video…” never misses any.",
+                               repeated=recorder.repeated)
             self.text.setText(text)
 
     def _show_time(self):

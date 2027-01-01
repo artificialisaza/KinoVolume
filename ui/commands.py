@@ -78,11 +78,25 @@ ZOOM = (
 # -- a picture ------------------------------------------------------------------------
 
 PICTURE_2D = (
-    Command("fit", tr("Fit"), "fit", tr("The whole picture")),
-    Command("actual", "1:1", "", tr("One pixel of the picture is one pixel of the screen")),
-    Command("fill", tr("Fill"), "", tr("The picture fills the window; drag to see the rest")),
+    Command("fit", tr("Fit"), "fit", tr("The whole picture"), "F", True),
+    Command("actual", "1:1", "", tr("One pixel of the picture is one pixel of the screen"), "",
+            True),
+    Command("fill", tr("Fill", sense="view"), "",
+            tr("The picture fills the window; drag to see the rest"), "", True),
     Command("turn_left", tr("Turn left"), "turn_left", tr("Rotate 90° counter-clockwise")),
     Command("turn_right", tr("Turn right"), "turn_right", tr("Rotate 90° clockwise")),
+)
+
+_SIDE = tr("Only this side; click others to add them, or this one again for all four")
+#: The sides of a cuboid that is laid flat
+SIDES_2D = (
+    Command("side_right", tr("Right"), "", _SIDE, "", True),
+    Command("side_top", tr("Top"), "", _SIDE, "", True),
+    Command("side_left", tr("Left"), "", _SIDE, "", True),
+    Command("side_bottom", tr("Bottom"), "", _SIDE, "", True),
+    Command("flip_sides", tr("Flip"), "",
+            tr("Mirror the right and the bottom side, so that each side continues the one "
+               "before"), "", True),
 )
 
 # -- the Lab --------------------------------------------------------------------------

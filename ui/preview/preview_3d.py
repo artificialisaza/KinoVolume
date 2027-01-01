@@ -10,12 +10,9 @@ from pyvistaqt import QtInteractor
 from vtkmodules.vtkRenderingCore import vtkCellPicker
 from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
 
-from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, Signal
+from PySide6.QtCore import QPoint, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSlider,
-    QVBoxLayout, QWidget,
-)
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QMenu, QMessageBox, QVBoxLayout, QWidget
 
 from config import PREVIEW_TEXTURE_MAX
 from export import backdrop
@@ -23,6 +20,7 @@ from export.fill_scene import layout_from_settings, list_frames
 from export.time_shape import KINDS, TWIST, TimeShape
 from export.time_shape import length as time_length
 from models.time_map import TimeMap
+from ui import commands
 from ui.preview import camera_math
 from ui.preview import look as view_look
 from ui.preview.camera_controller import CameraController
@@ -33,39 +31,24 @@ from ui.preview.frame_strip import FrameStrip
 from ui.preview.navigation import Navigation, NavigationSettings
 from ui.preview.playback import TYPING_WIDGETS
 from ui.preview.moves_panel import MovesPanel
-from ui.preview.record_panel import LiveRecorder, RecordPanel
+from ui.preview.record_panel import LiveRecorder
 from ui.preview.safe_frame import SafeFrame
 from ui.preview.scan_panel import ScanPanel
 from ui.preview.scene_director import SSAA, SceneDirector
+from ui.preview.side_column import QUALITIES, SideColumn
 from ui.preview.texture_tiles import (
     bilinear_position, breaks_within, grid_mesh, quad_position, split_for_texture,
 )
 from ui.preview.two_colors import TwoColors
 from ui.preview.volume_scan import VolumeScan
 from ui.preview.volume_sound import VolumeSound
-from ui.widgets.fill_sliders import FillSliders
-from ui.widgets.choice import Choice
-from ui.widgets.floating_panel import FloatingPanel
-from ui.widgets.preview_toolbar import PreviewToolbar
-from ui.widgets.shape_controls import ShapeControls
-from ui.widgets.visible_controls import VisibleControls
-from ui.widgets.view_panels import (
-    VIEW_BUTTONS, ClipPanel, SoundPanel, SpinPanel, ViewsPanel, panel_style,
-)
+from ui.widgets.view_bar import ViewBar
 from utils import preferences
 from utils.captures import capture_path, captures_dir
 from utils.language import tr
+from utils.settings import load_setting, save_setting
 
 logger = logging.getLogger(__name__)
-
-# Preview quality presets: label → max texture dimension (0 = unlimited)
-_QUALITY_PRESETS = {
-    "Low (512)": 512,
-    "Medium (1024)": 1024,
-    "High (2048)": 2048,
-    "Ultra (4096)": 4096,
-    "Full": 0,
-}
 
 # Used until the graphics card has told us its own limit
 _SAFE_TEXTURE_LIMIT = 8192
@@ -83,16 +66,13 @@ _EXPORT_TIPS = {
 
 _ZOOM_STEP = 1.3       # of the zoom buttons and keys
 
-_NAVIGATION_HELP = (
-    (tr("Turn"), tr("Drag, or scroll with two fingers")),
-    (tr("Move"), tr("Shift + drag or scroll, or drag with the middle button")),
-    (tr("Zoom"), tr("Pinch, mouse wheel, or drag with the right button")),
-    (tr("Tilt"), tr("⌘ + drag (Ctrl on other systems)")),
-    (tr("Scan"), tr("Drag the travelling frame or its handle; Space plays")),
-    (tr("Centre"), tr("Double-click a point of the volume")),
-    (tr("Views"), tr("1 front, 2 back, 3 left, 4 right, 5 top, 6 bottom")),
-    ("", tr("0 three-quarter, F fit, P parallel")),
-)
+_COLUMN_SHOWN = "volume_column"        # the setting: whether it is wanted beside the volume
+_NARROW = 620                          # below this width the column would leave no volume
+
+_VIEW_NAMES = tuple(command.name for command in commands.LOOK_FROM) + ("fit",)
+#: Tools that are on or off -> the method for it
+_SWITCHES = {"spin": "set_spinning", "clip": "set_clipping", "scan": "set_scanning",
+             "moves": "set_moves", "sound": "set_sounding", "record": "set_recording"}
 
 _SLIDER_MS = 16        # the fill sliders redraw at most this often
 _LOADED_MS = 100       # newly loaded planes are shown in batches
@@ -126,11 +106,14 @@ class Preview3D(QWidget):
     # A picture of the view was saved here.
     captured = Signal(str)
 
-    # "Export this view..." was clicked.
+    # The view is to be exported as it is shown.
     export_view_clicked = Signal()
 
     # "Looks" was clicked; carries where its menu belongs.
     looks_clicked = Signal(QPoint)
+
+    # What can() or is_on() answers may be different now.
+    stands_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -139,9 +122,20 @@ class Preview3D(QWidget):
         self._last_display_call = None  # (method_name, args, kwargs) for re-render
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.bar = self._make_bar()
+        layout.addWidget(self.bar)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        layout.addLayout(row, 1)
 
-        # --- 3D plotter fills the widget ---
-        self.plotter = QtInteractor(self)
+        # --- The volume, and below it the strips that belong to its time ---
+        stage = QWidget()
+        row.addWidget(stage, 1)
+        below = QVBoxLayout(stage)
+        below.setContentsMargins(0, 0, 0, 0)
+        below.setSpacing(0)
+        self.plotter = QtInteractor(stage)
         backdrop.paint(self.plotter, None)
         # Enable supersampling antialiasing to smooth visible edges of textured
         # cuboids and cylinders.  SSAA gives the best quality for crisp edges
@@ -175,12 +169,12 @@ class Preview3D(QWidget):
         self._max_peels = 8
         self._depth_peeling_active = False
 
-        layout.addWidget(self.plotter.interactor, 1)
+        below.addWidget(self.plotter.interactor, 1)
 
         # Orthogonal only: the timeline for whole frames
         self.frame_strip = FrameStrip(self)
         self.frame_strip.setVisible(False)
-        layout.addWidget(self.frame_strip)
+        below.addWidget(self.frame_strip)
 
         # Verify hardware-accelerated rendering is active.  If VTK falls back
         # to software rendering (Mesa/OSMesa), the 3D preview will be very slow
@@ -203,232 +197,36 @@ class Preview3D(QWidget):
         except Exception:
             pass
 
-        # --- Floating preview toolbar (top-right) ---
-        self._toolbar = PreviewToolbar(self, over_3d=True)
-        self._toolbar.set_rotate_visible(False)   # no 2D rotation in 3D view
-        self._toolbar.set_pan_visible(False)       # VTK handles 3D pan natively
-        self._toolbar.set_info_visible(True)       # show navigation help button
-        self._toolbar.set_view3d_visible(True)     # straighten / invert / reset
-        self._toolbar.zoom_in_clicked.connect(lambda: self.camera.zoom_by(_ZOOM_STEP))
-        self._toolbar.zoom_out_clicked.connect(lambda: self.camera.zoom_by(1 / _ZOOM_STEP))
-        self._toolbar.bg_color_changed.connect(self._set_bg_color)
-        self._toolbar.two_colors_clicked.connect(self._choose_two_colors)
-        self._toolbar.capture_clicked.connect(self._capture)
-        self._toolbar.info_clicked.connect(self._show_info_popup)
-        self._toolbar.straighten_clicked.connect(self._straighten)
-        self._toolbar.invert_time_clicked.connect(self._invert_time)
-        self._toolbar.reset_view_clicked.connect(lambda: self.show_view("home"))
-        self._toolbar.wireframe_clicked.connect(self._toggle_wireframe)
-        self._toolbar.views_toggled.connect(self._show_views_panel)
-        self._toolbar.spin_toggled.connect(self.set_spinning)
-        self._toolbar.clip_toggled.connect(self.set_clipping)
-        self._toolbar.scan_toggled.connect(self.set_scanning)
-        self._toolbar.record_toggled.connect(self.set_recording)
-        self._toolbar.moves_toggled.connect(self.set_moves)
-        self._toolbar.looks_clicked.connect(self.looks_clicked)
-        self._toolbar.sound_toggled.connect(self.set_sounding)
         #: Remembers how each volume was left; has ``left(scene, look)`` and ``wanted(scene)``
         self.looks = None
         self._look_wanted = None  # for the scene that is about to be drawn
         self._scene_id = None
         self._time_inverted = False
         self._wireframe_on = False
+        self._can_export = False
+        self._parallel = False        # as the bar shows it
 
         # --- Camera: only this controller moves it ---
         self.camera = CameraController(
             self._camera_pose, self._place_camera, self._draw, parent=self)
-        settings = NavigationSettings()
         self.navigation = Navigation(
-            self.plotter.interactor, self.camera, settings, parent=self)
+            self.plotter.interactor, self.camera, NavigationSettings(), parent=self)
         self.navigation.picked.connect(self._centre_on_pixel)
         self.clipping = Clipping()
 
-        # --- Panels on the left, opened from the toolbar ---
-        self._views_panel = ViewsPanel(settings, self)
-        self._views_panel.view_chosen.connect(self.show_view)
-        self._views_panel.parallel_changed.connect(self.camera.set_parallel)
-        self._views_panel.closed.connect(lambda: self._show_views_panel(False))
-        self._spin_panel = SpinPanel(self.camera, self)
-        self._spin_panel.closed.connect(lambda: self.set_spinning(False))
-        self._clip_panel = ClipPanel(self.clipping, self._looking_along, self)
-        self._clip_panel.changed.connect(self._draw_clipped)
-        self._clip_panel.closed.connect(lambda: self.set_clipping(False))
         self.recorder = LiveRecorder(self)
-        self.recorder.changed.connect(self._on_recording)
-        self._record_panel = RecordPanel(self.recorder, self)
-        self._record_panel.closed.connect(self._close_record_panel)
         # The film's sound beside the volume: an extra, off by default
         self.sound = VolumeSound(self, self.plotter)
         self.sound.changed.connect(self._draw_sound)
-        self._sound_panel = SoundPanel(self.sound, self)
-        self._sound_panel.changed.connect(self._on_sound_changed)
-        self._sound_panel.closed.connect(lambda: self.set_sounding(False))
-        self._sound_panel.locate_clicked.connect(self.film_wanted)
-        self._panels = (self._record_panel, self._views_panel, self._spin_panel,
-                        self._clip_panel, self._sound_panel)
-        for panel in self._panels:
-            panel.installEventFilter(self)
         self._add_shortcuts()
 
-        # --- Floating overlay container (bottom-right) ---
-        self._overlay = FloatingPanel(self, over_3d=True)
-        self._overlay.setObjectName("preview3dOverlay")
-        self._overlay.setStyleSheet(panel_style("preview3dOverlay"))
-        overlay_layout = QVBoxLayout(self._overlay)
-        overlay_layout.setContentsMargins(8, 6, 8, 6)
-        overlay_layout.setSpacing(4)
-
-        # --- Collapse / expand toggle row ---
-        toggle_row = QHBoxLayout()
-        toggle_row.setContentsMargins(0, 0, 0, 0)
-        toggle_row.addStretch()
-        self._overlay_toggle = QPushButton("—")
-        self._overlay_toggle.setFixedSize(28, 12)
-        self._overlay_toggle.setToolTip(tr("Collapse / expand panel"))
-        self._overlay_toggle.setCursor(Qt.PointingHandCursor)
-        self._overlay_toggle.setFocusPolicy(Qt.NoFocus)
-        self._overlay_toggle.setStyleSheet(
-            "QPushButton { background: transparent; border: none; color: #aaa; font-size: 10px; }"
-            "QPushButton:hover { background: rgba(80,80,80,180); border-radius: 3px; }"
-        )
-        self._overlay_toggle.clicked.connect(self._toggle_overlay_collapse)
-        toggle_row.addWidget(self._overlay_toggle)
-        overlay_layout.addLayout(toggle_row)
-
-        # Container for collapsible overlay body
-        self._overlay_body = QWidget()
-        self._overlay_body.setAutoFillBackground(False)
-        overlay_body_layout = QVBoxLayout(self._overlay_body)
-        overlay_body_layout.setContentsMargins(0, 0, 0, 0)
-        overlay_body_layout.setSpacing(4)
-        self._overlay_collapsed = False
-
-        # Opacity row
-        opacity_row = QHBoxLayout()
-        opacity_row.setSpacing(4)
-        ol = QLabel(tr("Opacity:"))
-        opacity_row.addWidget(ol)
-        self._opacity_slider = QSlider(Qt.Horizontal)
-        self._opacity_slider.setRange(5, 100)
-        self._opacity_slider.setValue(100)
-        self._opacity_slider.setFixedWidth(100)
-        self._opacity_slider.setToolTip(tr("Adjust mesh transparency (5–100 %)"))
-        self._opacity_slider.valueChanged.connect(self._on_opacity_changed)
-        opacity_row.addWidget(self._opacity_slider)
-        self._opacity_label = QLabel("100 %")
-        self._opacity_label.setFixedWidth(36)
-        opacity_row.addWidget(self._opacity_label)
-        overlay_body_layout.addLayout(opacity_row)
-
-        # Blend mode row (visible only for cuboid fill)
-        self._blend_row = QWidget()
-        blend_layout = QHBoxLayout(self._blend_row)
-        blend_layout.setContentsMargins(0, 0, 0, 0)
-        blend_layout.setSpacing(4)
-        bl = QLabel(tr("Blend:"))
-        blend_layout.addWidget(bl)
-        self._blend_combo = Choice(view_look.BLENDS)
-        self._blend_combo.setFixedWidth(150)
-        self._blend_combo.setToolTip(
-            tr("Standard — true depth-sorted transparency; every layer is\n"
-               "    composited correctly from any viewing angle (default).\n"
-               "\n"
-               "The variants below are order-dependent looks.  '(front)' makes\n"
-               "the near side see-through; '(far)' makes the far side see-through:\n"
-               "Ghost — uniform transparency through the whole volume\n"
-               "Depth fade — one side stays opaque, the other fades out\n"
-               "X-ray — faint, additive-looking layers on a dark background")
-        )
-
-
-        self._blend_combo.name_changed.connect(self._on_blend_changed)
-        blend_layout.addWidget(self._blend_combo)
-        self._blend_row.setVisible(False)
-        overlay_body_layout.addWidget(self._blend_row)
-
-        # Which parts of the frames are visible (only for cuboid fill)
-        self._visible_controls = VisibleControls()
-        self._visible_controls.changed.connect(self._on_visible_changed)
-        self._visible_controls.setVisible(False)
-        overlay_body_layout.addWidget(self._visible_controls)
-
-        # The line along which they stand (only for cuboid fill)
-        self._shape_controls = ShapeControls()
-        self._shape_controls.changed.connect(self._on_shape_changed)
-        self._shape_controls.setVisible(False)
-        overlay_body_layout.addWidget(self._shape_controls)
-
-        # Whole frames in an orthogonal volume have their own opacity
-        self._frames_row = QWidget()
-        frames_layout = QHBoxLayout(self._frames_row)
-        frames_layout.setContentsMargins(0, 0, 0, 0)
-        frames_layout.setSpacing(4)
-        frames_layout.addWidget(QLabel(tr("Frames:")))
-        self._frames_slider = QSlider(Qt.Horizontal)
-        self._frames_slider.setRange(5, 100)
-        self._frames_slider.setValue(100)
-        self._frames_slider.setFixedWidth(100)
-        self._frames_slider.setAccessibleName(tr("Opacity of the frames"))
-        self._frames_slider.setToolTip(tr("Opacity of the whole frames (5–100 %)"))
-        self._frames_slider.valueChanged.connect(self._on_frames_opacity_changed)
-        frames_layout.addWidget(self._frames_slider)
-        self._frames_label = QLabel("100 %")
-        self._frames_label.setFixedWidth(36)
-        frames_layout.addWidget(self._frames_label)
-        self._frames_row.setVisible(False)
-        overlay_body_layout.addWidget(self._frames_row)
-
-        # Preview Quality row
-        quality_row = QHBoxLayout()
-        quality_row.setSpacing(4)
-        ql = QLabel(tr("Quality:"))
-        quality_row.addWidget(ql)
-        self._quality_combo = Choice(_QUALITY_PRESETS)
-        default_idx = list(_QUALITY_PRESETS.keys()).index("High (2048)")
-        self._quality_combo.setCurrentIndex(default_idx)
-        self._quality_combo.setFixedWidth(120)
-        self._quality_combo.setToolTip(
-            tr("Max texture resolution for preview.  Lower = faster, higher = sharper.\n"
-               "Captures use the current preview quality.")
-        )
-        self._quality_combo.name_changed.connect(self._on_quality_changed)
-        quality_row.addWidget(self._quality_combo)
-        overlay_body_layout.addLayout(quality_row)
-        self._quality_note = QLabel("")
-        self._quality_note.setVisible(False)
-        overlay_body_layout.addWidget(self._quality_note)
-
-        # Fill only: sliders, loading and export
-        self._fill_row = QWidget()
-        fill_layout = QVBoxLayout(self._fill_row)
-        fill_layout.setContentsMargins(0, 0, 0, 0)
-        fill_layout.setSpacing(4)
-        self._fill_sliders = FillSliders()
-        self._fill_sliders.changed.connect(self._on_fill_sliders)
-        self._loading_row = QWidget()
-        loading_layout = QHBoxLayout(self._loading_row)
-        loading_layout.setContentsMargins(0, 0, 0, 0)
-        self._loading_label = QLabel()
-        loading_layout.addWidget(self._loading_label)
-        loading_layout.addStretch()
-        self._loading_btn = QPushButton()
-        self._loading_btn.setFocusPolicy(Qt.NoFocus)
-        self._loading_btn.clicked.connect(self._on_loading_clicked)
-        loading_layout.addWidget(self._loading_btn)
-        self._loading_row.setVisible(False)
-        # Above the sliders: the panel grows upwards, so they stay put.
-        fill_layout.addWidget(self._loading_row)
-        fill_layout.addWidget(self._fill_sliders)
-        self._fill_row.setVisible(False)
-        overlay_body_layout.addWidget(self._fill_row)
-        self._export_btn = QPushButton(tr("Export this view…"))
-        self._export_btn.clicked.connect(self.export_view_clicked)
-        self._export_btn.setVisible(False)
-        overlay_body_layout.addWidget(self._export_btn, alignment=Qt.AlignLeft)
-
-        overlay_layout.addWidget(self._overlay_body)
-        self._overlay.installEventFilter(self)
-        self.frame_strip.installEventFilter(self)
+        # --- The column at the right ---
+        self.column = SideColumn(self)
+        row.addWidget(self.column)
+        self._narrow = False
+        self.column.setVisible(bool(load_setting(_COLUMN_SHOWN, True)))
+        self._connect_column()
+        self.recorder.changed.connect(self._on_recording)
 
         self._dims = None
         self._mesh_actors = []
@@ -452,17 +250,15 @@ class Preview3D(QWidget):
         self.navigation.grabber = self.scan
         self.scan_panel = ScanPanel(self.scan, self)
         self.scan_panel.setVisible(False)
-        self.scan_panel.installEventFilter(self)
         self.scan_panel.locate_clicked.connect(self.film_wanted)
-        layout.addWidget(self.scan_panel)
+        below.addWidget(self.scan_panel)
         # Moves of the camera and rendering them as a video
         self._exact_opacity = None  # of a move; the slider only knows whole percents
         self.director = SceneDirector(self)
-        self.safe_frame = SafeFrame(self, self.plotter.interactor)
+        self.safe_frame = SafeFrame(stage, self.plotter.interactor)
         self.moves_panel = MovesPanel(self, self.director)
         self.moves_panel.setVisible(False)
-        self.moves_panel.installEventFilter(self)
-        layout.addWidget(self.moves_panel)
+        below.addWidget(self.moves_panel)
         self._fill_layout = None  # what is on screen; the export uses the same
         self._fill_paths = []
         self._fill_dimensions = None
@@ -481,6 +277,8 @@ class Preview3D(QWidget):
         self._largest_texture = None     # (original size, shown size) in pixels
         self._full_approved = False      # user accepted a very large "Full" scene
         self._gpu_texture_limit = None
+        self.stands_changed.connect(self._show_stands)
+        self._show_stands()
 
     def _single_shot(self, milliseconds, action):
         timer = QTimer(self)
@@ -489,51 +287,184 @@ class Preview3D(QWidget):
         timer.timeout.connect(action)
         return timer
 
+    # ------------------------------------------------------------------
+    # The bar above and the column beside the volume
+    # ------------------------------------------------------------------
+
+    def _make_bar(self):
+        bar = ViewBar()
+        bar.asked.connect(self.do)
+        views = QMenu(self)
+        for command in commands.LOOK_FROM:
+            self._add_view(views, command)
+        views.addSeparator()
+        for command in commands.VIEWING[1:]:
+            self._add_view(views, command)
+        views.setToolTipsVisible(True)
+        bar.add_menu(commands.Command(
+            "views", tr("Views"), "views",
+            tr("Look from the front, the side, above …; or without perspective")), views)
+        bar.add(commands.VIEWING[:1], line=False)
+        bar.add(commands.ZOOM, words=False, line=False)
+        bar.add(commands.TOOLS_3D)
+        bar.add(commands.OUT_3D)
+        bar.add_stretch()
+        bar.add(commands.LOOK_3D[:1], line=False)
+        return bar
+
+    def _add_view(self, menu, command):
+        # The key is only text: as a shortcut it would also fire while somebody types
+        text = f"{command.text}\t{command.key}" if command.key else command.text
+        action = menu.addAction(text)
+        action.setCheckable(command.checks)
+        action.setToolTip(command.tip)
+        action.triggered.connect(lambda _=False: self.do(command.name))
+        if command.checks:
+            menu.aboutToShow.connect(
+                lambda: action.setChecked(self.is_on(command.name)))
+
+    def _connect_column(self):
+        column = self.column
+        self._record_panel, self._spin_panel, self._clip_panel, self._sound_panel = column.tools
+        self._record_panel.closed.connect(self._close_record_panel)
+        self._spin_panel.closed.connect(lambda: self.set_spinning(False))
+        self._clip_panel.closed.connect(lambda: self.set_clipping(False))
+        self._clip_panel.changed.connect(self._draw_clipped)
+        self._sound_panel.closed.connect(lambda: self.set_sounding(False))
+        self._sound_panel.changed.connect(self._on_sound_changed)
+        self._sound_panel.locate_clicked.connect(self.film_wanted)
+
+        column.looks_button.clicked.connect(lambda: self.looks_clicked.emit(
+            column.looks_button.mapToGlobal(QPoint(0, column.looks_button.height() + 2))))
+        self._opacity_slider, self._opacity_label = column.opacity, column.opacity_note
+        self._opacity_slider.valueChanged.connect(self._on_opacity_changed)
+        self._frames_slider, self._frames_label = column.frames, column.frames_note
+        self._frames_slider.valueChanged.connect(self._on_frames_opacity_changed)
+        self._blend_combo = column.blend
+        self._blend_combo.name_changed.connect(self._on_blend_changed)
+        self._visible_controls = column.visible
+        self._visible_controls.changed.connect(self._on_visible_changed)
+        column.background_menu.chosen.connect(self._set_bg_color)
+        column.background_menu.two_colors_wanted.connect(self._choose_two_colors)
+        column.wireframe.clicked.connect(lambda: self.do("wireframe"))
+        self._quality_combo, self._quality_note = column.quality, column.quality_note
+        self._quality_combo.setCurrentText("High (2048)")
+        self._quality_combo.name_changed.connect(self._on_quality_changed)
+
+        self._shape_controls = column.shape
+        self._shape_controls.changed.connect(self._on_shape_changed)
+        self._fill_sliders = column.planes
+        self._fill_sliders.changed.connect(self._on_fill_sliders)
+        self._loading_row, self._loading_label = column.loading, column.loading_note
+        self._loading_btn = column.loading_button
+        self._loading_btn.clicked.connect(self._on_loading_clicked)
+        column.flip.clicked.connect(lambda: self.do("flip_time"))
+        column.show_kind(None)
+
+    def _show_stands(self):
+        """The bar and the column say what is on, and what can't be used and why."""
+        for name, button in self.bar.buttons.items():
+            if button.isCheckable():
+                self.bar.show_on(name, self.is_on(name))
+            self.bar.set_enabled(name, self.can(name), self.why_not(name))
+        column = self.column
+        column.wireframe.setChecked(self._wireframe_on)
+        for name, widget in (("looks", column.looks_button), ("wireframe", column.wireframe),
+                             ("flip_time", column.flip)):
+            widget.setEnabled(self.can(name))
+        column.set_summaries()
+
+    def _facts(self):
+        """What is on screen, in a few words."""
+        width, height, depth = (round(side) for side in self._dims)
+        return tr("{width} × {height} pixels, {depth} deep", width=width, height=height,
+                  depth=depth)
+
+    def show_column(self, on, keep=False):
+        """Show or hide the column at the right.  *keep*: somebody wants it so next time, too."""
+        self.column.setVisible(on)
+        if keep:
+            save_setting(_COLUMN_SHOWN, on)
+        self.stands_changed.emit()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.plotter.interactor.setFocus()      # not the first title in the column
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._position_overlay()
-        self._toolbar.reposition()
-
-    def eventFilter(self, watched, event):
-        # The panel's contents changed: rows come and go with the scene.
-        # The strip below it takes its height from the view.
-        if (watched is self._overlay and event.type() == QEvent.LayoutRequest
-                or watched in (self.frame_strip, self.scan_panel, self.moves_panel) and event.type() in (
-                    QEvent.Show, QEvent.Hide, QEvent.Resize)):
-            self._position_overlay()
-        elif watched in self._panels and event.type() == QEvent.LayoutRequest:
-            self._position_panels()
-        return super().eventFilter(watched, event)
-
-    def _position_panels(self):
-        """Stack the open panels in the top left corner."""
-        y = 10
-        for panel in self._panels:
-            if not panel.isHidden():
-                panel.adjustSize()
-                panel.move(10, y)
-                panel.raise_()
-                y += panel.height() + 8
-
-    def _position_overlay(self):
-        self._overlay.adjustSize()
-        margin = 10
-        x = self.width() - self._overlay.width() - margin
-        strip = sum(below.height() for below in (self.frame_strip, self.scan_panel, self.moves_panel)
-                    if below.isVisible())
-        y = self.height() - strip - self._overlay.height() - margin
-        self._overlay.move(max(0, x), max(0, y))
-        self._overlay.raise_()
-
-    def _toggle_overlay_collapse(self):
-        """Collapse or expand the overlay panel body."""
-        self._overlay_collapsed = not self._overlay_collapsed
-        self._overlay_body.setVisible(not self._overlay_collapsed)
-        # Keep the line indicator unchanged in both states
-        self._position_overlay()
+        narrow = self.width() < _NARROW
+        if narrow != self._narrow:      # not more often: one may open it all the same
+            self._narrow = narrow
+            self.show_column(not narrow and bool(load_setting(_COLUMN_SHOWN, True)))
 
     # ------------------------------------------------------------------
-    # New toolbar methods
+    # What can be done, by the names of ui/commands.py
+    # ------------------------------------------------------------------
+
+    def do(self, name):
+        """Do what the command *name* says; one that is on is switched off."""
+        if not self.can(name):
+            return
+        on = not self.is_on(name)
+        if name in _VIEW_NAMES:
+            self.show_view(name)
+        elif name == "parallel":
+            self.camera.set_parallel(not self.camera.goal().parallel)
+        elif name == "look":
+            self.show_column(on, keep=True)
+        elif name in _SWITCHES:
+            getattr(self, _SWITCHES[name])(on)
+            section = {"spin": self._spin_panel, "clip": self._clip_panel,
+                       "sound": self._sound_panel}.get(name)
+            if on and section is not None:
+                self.show_column(True)
+                self.column.reveal(section)
+        else:
+            {"straighten": self._straighten, "picture": self._capture,
+             "wireframe": self._toggle_wireframe, "flip_time": self._invert_time,
+             "zoom_in": lambda: self.camera.zoom_by(_ZOOM_STEP),
+             "zoom_out": lambda: self.camera.zoom_by(1 / _ZOOM_STEP),
+             "export_view": self.export_view_clicked.emit}[name]()
+
+    def is_on(self, name):
+        """Whether the command *name* is switched on."""
+        if name == "look":
+            return not self.column.isHidden()
+        if name == "moves":
+            return not self.moves_panel.isHidden()
+        return {"parallel": self._parallel, "wireframe": self._wireframe_on,
+                "spin": not self._spin_panel.isHidden(), "clip": self.clipping.on,
+                "scan": self.scan.on, "sound": self.sound.on,
+                "record": self.recorder.running}.get(name, False)
+
+    def can(self, name):
+        """Whether the command *name* can be used now."""
+        return not self.why_not(name)
+
+    def why_not(self, name):
+        """What the command *name* needs before it can be used; empty if nothing."""
+        if self._dims is None:
+            return tr("Make a volume first")
+        if name in ("clip", "scan", "moves", "looks") \
+                and not self.navigation.enabled:
+            return tr("Not while you move the points of the slit")
+        if name == "scan" and not self.scan.is_available():
+            return tr("This result has no frames to scan through")
+        if name == "sound" and not self.sound.is_available():
+            return tr("Nobody knows which moments of the film this result shows")
+        if name == "record" and self.recorder.is_saving():
+            return tr("The last recording is still being saved")
+        if name == "export_view" and not self._can_export:
+            return tr("Only a filled or an orthogonal volume can be exported as it is shown")
+        return ""
+
+    def tip(self, name):
+        """What the command *name* does for this volume, where that depends on it."""
+        return _EXPORT_TIPS.get(self._scene_kind, "") if name == "export_view" else ""
+
+    # ------------------------------------------------------------------
+    # Pictures, quality and background
     # ------------------------------------------------------------------
 
     def set_output_dir(self, output_dir: str, name: str = ""):
@@ -550,12 +481,12 @@ class Preview3D(QWidget):
 
         Doesn't redraw and doesn't emit ``quality_changed``.
         """
-        for index, preset in enumerate(_QUALITY_PRESETS):
+        for index, preset in enumerate(QUALITIES):
             if preset.split(" ")[0].lower() == label.lower():
                 self._quality_combo.blockSignals(True)
                 self._quality_combo.setCurrentIndex(index)
                 self._quality_combo.blockSignals(False)
-                self._current_max_tex = _QUALITY_PRESETS[preset]
+                self._current_max_tex = QUALITIES[preset]
                 return
 
     def choose_quality(self, label):
@@ -563,10 +494,6 @@ class Preview3D(QWidget):
         if label != self.quality():
             self.set_quality(label)
             self._on_quality_changed(self._quality_combo.currentText())
-
-    def show_navigation(self):
-        """How zooming feels was changed elsewhere."""
-        self._views_panel.show_settings()
 
     def _set_bg_color(self, color):
         """From the menu: a QColor, or a name as in export.backdrop."""
@@ -592,6 +519,7 @@ class Preview3D(QWidget):
     def set_background(self, name):
         """Change it without drawing."""
         self._background = name
+        self.column.show_background(name)
         self._bg_transparent = name == backdrop.CLEAR
         self._place_sound()
         backdrop.paint(self.plotter, name)
@@ -644,7 +572,7 @@ class Preview3D(QWidget):
 
     def _on_quality_changed(self, text):
         """Redraw the current scene at the newly selected quality."""
-        self._current_max_tex = _QUALITY_PRESETS[text]
+        self._current_max_tex = QUALITIES[text]
         self.quality_changed.emit(self.quality())
         self._redraw()
 
@@ -782,41 +710,6 @@ class Preview3D(QWidget):
             tr("The largest picture in this view. Saved images and exported files always use every "
                "pixel."))
 
-    def _show_info_popup(self):
-        """Show a small popup with 3D navigation instructions."""
-        from PySide6.QtWidgets import QFrame, QLabel
-        popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
-        popup.setAttribute(Qt.WA_StyledBackground, True)
-        popup.setStyleSheet(
-            "QFrame {"
-            "  background: #2b2b2b;"
-            "  border: 1px solid #4a4a4a;"
-            "  border-radius: 6px;"
-            "  padding: 4px;"
-            "}"
-            "QLabel { background: transparent; color: #e0e0e0; font-size: 12px; }"
-        )
-        label = QLabel(
-            tr("<b>3D Navigation</b><br><br><table cellspacing='4'>")
-            + "".join(f"<tr><td><b>{what}</b></td><td>{how}</td></tr>"
-                      for what, how in _NAVIGATION_HELP)
-            + "</table>",
-            popup,
-        )
-        label.setContentsMargins(10, 8, 10, 8)
-        label.setWordWrap(False)
-        from PySide6.QtWidgets import QVBoxLayout
-        lay = QVBoxLayout(popup)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(label)
-        popup.adjustSize()
-        # Position below the info button
-        btn_pos = self._toolbar._info_btn.mapToGlobal(
-            QPoint(0, self._toolbar._info_btn.height() + 4)
-        )
-        popup.move(btn_pos)
-        popup.show()
-
     def begin_scene(self, scene):
         """Announce which result is about to be drawn.
 
@@ -855,6 +748,8 @@ class Preview3D(QWidget):
         self.sound.set_result(None)
         self._start_scene()
         self._dims = None
+        self.column.show_facts("")
+        self.stands_changed.emit()
         self.plotter.render()
 
     def _start_scene(self, images=(), kind=None):
@@ -875,14 +770,9 @@ class Preview3D(QWidget):
         self._largest_texture = None
         self.navigation.enabled = True
         self._scene_kind = kind
-        for row in (self._fill_row, self._blend_row, self._visible_controls,
-                    self._shape_controls):
-            row.setVisible(kind == "fill")
-        self._frames_row.setVisible(kind == "orthogonal")
+        self.column.show_kind(kind)
         self.frame_strip.setVisible(kind == "orthogonal" and not self.scan.on)
-        self._export_btn.setVisible(kind in _EXPORT_TIPS)
-        self._export_btn.setToolTip(_EXPORT_TIPS.get(kind, ""))
-        self._export_btn.setEnabled(True)
+        self._can_export = kind in _EXPORT_TIPS
         if kind != "fill":
             self._exact_opacity = None
             self._opacity_slider.setValue(100)
@@ -891,13 +781,8 @@ class Preview3D(QWidget):
         """Common last step of every ``display_*`` method."""
         self._update_quality_note()
         self._place_home()
-        self._toolbar.set_clip_enabled(True)
-        self._toolbar.set_scan_enabled(self.scan.is_available())
         self.scan.set_volume(self._dims, self._time_inverted)
-        self._toolbar.set_sound_enabled(self.sound.is_available())
         self._place_sound()
-        self._toolbar.set_moves_enabled(True)
-        self._toolbar.set_looks_enabled(True)
         self.moves_panel.enter_scene(self._scene_id)
         if self._wireframe_on or self._scene_kind == "fill":
             self._apply_wireframe()  # fill planes may be kept from another scene
@@ -905,6 +790,8 @@ class Preview3D(QWidget):
         if wanted is not None:
             self.director.quietly(lambda: view_look.put(self, wanted))
         self._apply_opacity()
+        self.column.show_facts(self._facts())
+        self.stands_changed.emit()
 
     def scene(self):
         """The volume on screen as :meth:`begin_scene` named it, or None."""
@@ -922,6 +809,7 @@ class Preview3D(QWidget):
         self.set_spinning(False)
         self.director.quietly(lambda: view_look.put(self, wanted))
         self._update_quality_note()
+        self.stands_changed.emit()
         self.plotter.render()
 
     def is_fill(self):
@@ -941,6 +829,7 @@ class Preview3D(QWidget):
         if on != self._wireframe_on:
             self._wireframe_on = on
             self._apply_wireframe()
+            self.stands_changed.emit()
 
     def blend(self):
         return self._blend_combo.currentText()
@@ -1061,7 +950,7 @@ class Preview3D(QWidget):
         self._fill_paths = paths
         self._fill_dimensions = dimensions
         self._fill_sliders.set_total(len(paths))
-        self._export_btn.setEnabled(bool(paths))
+        self._can_export = bool(paths)
         self._dims = None  # the camera is placed anew below
         self._show_fill_layout(render=False)
         self._finish_scene()
@@ -1237,7 +1126,9 @@ class Preview3D(QWidget):
         if self.scan.has_crossed():
             self._apply_opacity(render=False)
         self._update_fill_plane_order(render=False)
-        self._views_panel.show_parallel(pose.parallel)
+        if pose.parallel != self._parallel:     # not for every picture of a moving camera
+            self._parallel = pose.parallel
+            self.stands_changed.emit()
 
     def _draw(self):
         self.plotter.render()
@@ -1248,7 +1139,6 @@ class Preview3D(QWidget):
             return
         self.camera.set_dims(self._dims)
         self.camera.jump(camera_math.home(self._dims), draw=False)
-        self._position_overlay()
 
     def aspect(self):
         view = self.plotter.interactor
@@ -1268,7 +1158,7 @@ class Preview3D(QWidget):
             ("upwards" if shape.upwards else "sideways") if turning else "")
 
     def show_view(self, name):
-        """Go to a view of ``VIEW_BUTTONS``."""
+        """Go to a view of ``commands.LOOK_FROM``, or to "fit"."""
         if self._dims is not None:
             self.camera.view(name, self.aspect(), self.pictures(), self.sound.wall.corners())
 
@@ -1276,7 +1166,7 @@ class Preview3D(QWidget):
         if self._dims is not None:
             self.camera.straighten()
 
-    def _looking_along(self):
+    def looking_along(self):
         """The direction from the viewer into the volume."""
         return -self.camera.pose().axes()[2]
 
@@ -1293,10 +1183,8 @@ class Preview3D(QWidget):
 
     def _add_shortcuts(self):
         """Keys that work in the whole window while this view is on screen."""
-        actions = {key: lambda n=name: self.show_view(n)
-                   for name, (_, key) in VIEW_BUTTONS.items()}
-        actions["P"] = lambda: self.camera.set_parallel(
-            not self.camera.goal().parallel)
+        actions = {command.key: lambda n=command.name: self.do(n)
+                   for command in commands.LOOK_FROM + commands.VIEWING if command.key}
         for key in "+", "=":
             actions[key] = lambda: self.camera.zoom_by(_ZOOM_STEP)
         actions["-"] = lambda: self.camera.zoom_by(1 / _ZOOM_STEP)
@@ -1309,18 +1197,12 @@ class Preview3D(QWidget):
         if not isinstance(QApplication.focusWidget(), TYPING_WIDGETS):
             action()
 
-    def _show_views_panel(self, visible):
-        self._views_panel.setVisible(visible)
-        self._toolbar.show_views(visible)
-        self._position_panels()
-
     def set_spinning(self, spinning):
         """Start or stop spinning, with its panel."""
         spinning = spinning and self._dims is not None
         self._spin_panel.setVisible(spinning)
-        self._toolbar.show_spin(spinning)
         self.camera.set_spinning(spinning)
-        self._position_panels()
+        self.stands_changed.emit()
 
     def set_clipping(self, on):
         """Cut the volume open or close it again, with its panel."""
@@ -1329,10 +1211,9 @@ class Preview3D(QWidget):
         if on:
             self._clip_panel.refresh()
         self._clip_panel.setVisible(on)
-        self._toolbar.show_clip(on)
-        self._position_panels()
         if before == on:
             self._draw_clipped()
+        self.stands_changed.emit()
 
     def set_scanning(self, on):
         """Let one frame travel through the volume, or stop, with its panel."""
@@ -1343,7 +1224,7 @@ class Preview3D(QWidget):
                 self._draw_scan()
         self.scan_panel.setVisible(on)
         self.frame_strip.setVisible(self._scene_kind == "orthogonal" and not on)
-        self._toolbar.show_scan(on)
+        self.stands_changed.emit()
 
     # --- sound ---
 
@@ -1357,8 +1238,7 @@ class Preview3D(QWidget):
         if on:
             self._sound_panel.refresh(self.is_fill())
         self._sound_panel.setVisible(on)
-        self._toolbar.show_sound(on)
-        self._position_panels()
+        self.stands_changed.emit()
 
     def set_sound_look(self, **changes):
         """Values of a ``SoundLook``, without drawing."""
@@ -1481,18 +1361,15 @@ class Preview3D(QWidget):
 
     def _on_recording(self):
         running = self.recorder.running
-        self._toolbar.show_record(running)
-        self._toolbar.set_record_enabled(not self.recorder.is_saving())
         self._record_panel.setVisible(
             running or self.recorder.is_saving() or bool(self.recorder.error)
             or self.recorder.path is not None)
         self.moves_panel.set_recording(running)
-        self._position_panels()
+        self.stands_changed.emit()
 
     def _close_record_panel(self):
         self.recorder.stop()
         self._record_panel.setVisible(False)
-        self._position_panels()
 
     def set_moves(self, on):
         """Show or hide the strip with camera moves."""
@@ -1500,7 +1377,7 @@ class Preview3D(QWidget):
         if not on:
             self.moves_panel.leave()
         self.moves_panel.setVisible(on)
-        self._toolbar.show_moves(on)
+        self.stands_changed.emit()
 
     # ------------------------------------------------------------------
     # Navigation extras
@@ -2305,11 +2182,7 @@ class Preview3D(QWidget):
 
         self._place_home()
         self.navigation.enabled = False  # the spheres need VTK's own handling
-        self._toolbar.set_clip_enabled(False)
-        self._toolbar.set_scan_enabled(False)
-        self._toolbar.set_moves_enabled(False)
-        self._toolbar.set_looks_enabled(False)
-        self.set_moves(False)
+        self.set_moves(False)           # says that the tools can't be used
         self.plotter.render()
 
     def _on_mask_sphere_moved(self, point_idx, new_center):

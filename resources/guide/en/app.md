@@ -113,13 +113,13 @@ become ribbons and walls disappear. Nothing has to be generated again.
 - “What stands out”: parts that differ from the background.
 - “Bright parts”, “Dark parts”, “Strong colours”: by light and colour.
 
-“From” says how strong it must be. The button with three dots has more, such as “Ignore the
-camera's movement”.
+“From” says how strong it must be. “More…” has finer settings, such as “Ignore the camera's
+movement”.
 
 ### Bend time
 
-In a filled volume the frames stand in a straight row. “Time”, below “Show”, puts them along
-another line:
+In a filled volume the frames stand in a straight row. “Shape”, in the part “Time” beside the
+volume, puts them along another line:
 
 ![Six lines of time](../pictures/shapes.png)
 
@@ -128,24 +128,24 @@ another line:
 - “Spiral staircase”: time goes round and climbs.
 - “Snail”: time goes round, and the film begins in the middle.
 - “Wave”: time swings from side to side.
-- “Drawn line”: open the button with three dots and draw it with the mouse.
+- “Drawn line”: open “More…” and draw it with the mouse.
 
-“Bend” says how much. The button with three dots also has “Turn upwards” and “The other way
-round”. More “Frames” make the line dense. “Spacing” makes the line longer and gives the frames
-more room. The scan follows the line, and so do the 3D files, Blender and the 3D printer. In a
-video, the ready-made move “Roll up” bends the straight volume into its shape.
+“Bend” says how much. “More…” also has “Turn upwards” and “The other way round”. More “Frames”
+make the line dense. “Spacing” makes the line longer and gives the frames more room. The scan
+follows the line, and so do the 3D files, Blender and the 3D printer. In a video, the ready-made
+move “Roll up” bends the straight volume into its shape.
 
 ### Go through time
 
-The scan sends one frame through the volume, a little like in a hospital. Its button is in the
-bar at the top right. Drag the frame, or press the space bar. “Spotlight” makes all other
-frames faint, “Build” lets the volume grow, “Trail” leaves a tail behind the frame.
+The scan sends one frame through the volume, a little like in a hospital. It is the button “Scan”
+above the volume. Drag the frame, or press the space bar. “Spotlight” makes all other frames
+faint, “Build” lets the volume grow, “Trail” leaves a tail behind the frame.
 
 ### Hear the film
 
-An extra that stays off until you ask for it. The button with the small bars, at the top right,
-puts the sound of the film beside the volume. The sound of a moment lies beside the frame of that
-moment, also when time is bent.
+An extra that stays off until you ask for it. The button “Sound”, above the volume, puts the sound
+of the film beside the volume. The sound of a moment lies beside the frame of that moment, also
+when time is bent.
 
 ![The tones of a film beside its volume](../pictures/sound.png)
 
@@ -162,9 +162,9 @@ here, as something to look at: videos have no sound track. It isn't in 3D files,
 
 ### Looks
 
-The button with three coloured circles changes how a volume is shown, all at once: camera,
-background, opacity, and what stays visible. “Save This Look…” keeps yours, for any other
-film. “Same Look for Every Volume” is for comparing.
+“Choose or save…”, in the part “Look” beside the volume, changes how a volume is shown, all at
+once: camera, background, opacity, and what stays visible. “Save This Look…” keeps yours, for any
+other film. “Same Look for Every Volume” is for comparing.
 
 Every result comes back as you left it.
 
@@ -175,21 +175,21 @@ folder that you choose in the settings.
 
 ### A picture
 
-The camera in the bar at the top right saves what you see. The button for the background beside
-it changes what is behind the volume: one colour, nothing at all (“Transparent”), or a gradient.
-“Two colours…” makes one of your own. For print, the settings have a larger size.
+“Picture”, above the volume, saves what you see. “Background”, in the part “Look”, changes what is
+behind the volume: one colour, nothing at all (“Transparent”), or a gradient. “Two colours…” makes
+one of your own. For print, the settings have a larger size.
 
 ### A video
 
-- The red button records what you do, until you press it again.
-- The button with the red curve plans a film: choose a ready-made move such as “Turntable” or
-  “Fly through time”, or set keyframes of your own. “Render video…” then draws it picture by
-  picture, up to 4K. PNG frames can have a transparent background.
+- “Record” records what you do, until you press it again.
+- “Camera moves” plans a film: choose a ready-made move such as “Turntable” or “Fly through time”,
+  or set keyframes of your own. “Render video…” then draws it picture by picture, up to 4K. PNG
+  frames can have a transparent background.
 
 ### Other 3D programs
 
-Beside every result with sides is a 3D file, GLB or OBJ. “Export this view…” saves a filled
-volume as it is shown. “For Blender…” in the menu “Export” also takes the camera move with it.
+Beside every result with sides is a 3D file, GLB or OBJ. In the menu “Export”, “3D File of This
+View…” saves a filled volume as it is shown, and “For Blender…” also takes the camera move with it.
 
 ### An object
 
@@ -241,7 +241,7 @@ go on where you were.
 | --- | --- |
 | “General” | The language, and whether the app begins with the first page or with what was open the last time |
 | “Saving” | The folders for results and for pictures and videos, what happens to results that you didn't save, the kinds of file |
-| “3D view” | The look that a new volume begins with, its quality, the size of the pictures of the camera button, how the mouse zooms |
+| “3D view” | The look that a new volume begins with, its quality, the size of the pictures you take, how the mouse zooms |
 | “Video” | What “Render video” begins with |
 | “Lab” | Whether a new film is analysed by itself |
 | “Storage” | What the app keeps on this computer, how much it is, and buttons that delete it |

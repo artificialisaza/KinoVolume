@@ -42,11 +42,6 @@ class NavigationSettings:
         for name in self.NAMES:
             setattr(self, name, preferences.get(name))
 
-    def save(self):
-        for name in self.NAMES:
-            preferences.put(name, getattr(self, name))
-        self.follow()
-
     @classmethod
     def follow(cls):
         """What is written down counts for every volume from now on."""

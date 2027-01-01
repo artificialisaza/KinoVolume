@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QGridLayout, QLabel, QSlider, QSpinBox, QToolButton, QWidget,
+    QCheckBox, QComboBox, QFrame, QGridLayout, QLabel, QPushButton, QSlider, QSpinBox, QWidget,
 )
 
 from processing.visible_parts import CHOICES, MAX_REACH, Show
@@ -38,16 +38,18 @@ class VisibleControls(QWidget):
         for index, (name, choice) in enumerate(CHOICES.items()):
             self.what.addItem(choice.text, name)
             self.what.setItemData(index, choice.tip, Qt.ToolTipRole)
-        grid.addWidget(self.what, 0, 1)
-        self.more = QToolButton()
-        self.more.setText("…")
+        grid.addWidget(self.what, 0, 1, 1, 2)
+        self.more = QPushButton(tr("More…"))
+        self.more.setObjectName("linkButton")
+        self.more.setCursor(Qt.PointingHandCursor)
         self.more.setAccessibleName(tr("Finer settings of what is visible"))
         self.more.setToolTip(tr("Softness, distance between compared frames, camera movement"))
         self.more.clicked.connect(self._open_details)
-        grid.addWidget(self.more, 0, 2)
+        grid.addWidget(self.more, 2, 1, 1, 2, Qt.AlignLeft)
         self.least = self._slider(tr("Strength needed to be visible"), _LEAST_TIP)
         self.least_note = QLabel()
-        self.least_note.setFixedWidth(36)
+        self.least_note.setObjectName("rowNote")
+        self.least_note.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._rows = [QLabel(tr("From:")), self.least, self.least_note]
         for column, widget in enumerate(self._rows):
             grid.addWidget(widget, 1, column)

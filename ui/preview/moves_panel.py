@@ -6,8 +6,8 @@ from dataclasses import replace
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QHBoxLayout, QInputDialog, QLabel, QMenu,
-    QMessageBox, QPushButton, QToolButton, QVBoxLayout, QWidget,
+    QCheckBox, QDoubleSpinBox, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton,
+    QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
 from ui.preview import move_presets
@@ -15,8 +15,10 @@ from ui.preview.motion_timeline import EASINGS, Keyframe, Move, MoveShelf
 from ui.preview.render_dialog import RenderDialog
 from ui.preview.render_video import VideoSettings
 from ui.widgets.choice import Choice
+from ui.widgets.info_button import InfoButton
 from ui.widgets.move_timeline import MoveTimeline
 from ui.widgets.transport_bar import transport_icon
+from ui.widgets.wrap_row import WrapRow, named
 from utils.language import tr
 
 #: name -> width by height
@@ -26,8 +28,7 @@ _TICK_MS = 16
 _STEP = 2.5          # seconds from one new keyframe to the next
 _SAME = 0.01         # seconds within which the line stands on a keyframe
 _LONGEST = 600.0
-_EMPTY = (tr("Choose a ready-made move, or place the volume as you like and add a keyframe. "
-             "Then place it differently and add the next one."))
+_EMPTY = tr("Choose a ready-made move, or add a keyframe, turn the volume, and add the next.")
 
 
 class MovesPanel(QWidget):
@@ -55,8 +56,7 @@ class MovesPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 4, 10, 6)
         layout.setSpacing(4)
-        row = QHBoxLayout()
-        row.setSpacing(8)
+        row = WrapRow()
         layout.addLayout(row)
         self.play_button = QToolButton()
         self.play_button.setCheckable(True)
@@ -65,16 +65,15 @@ class MovesPanel(QWidget):
         self.play_button.setFocusPolicy(Qt.NoFocus)
         self.play_button.clicked.connect(lambda on: self.play() if on else self.pause())
         row.addWidget(self.play_button)
-        self.presets_button = self._menu_button(row, tr("Ready-made"), self._fill_presets)
-        self.saved_button = self._menu_button(row, tr("Saved"), self._fill_saved)
-        self.title = QLabel()
-        row.addWidget(self.title)
         self.readout = QLabel()
         self.readout.setObjectName("infoLabel")
         self.readout.setMinimumWidth(90)
         row.addWidget(self.readout)
+        self.presets_button = self._menu_button(row, tr("Ready-made"), self._fill_presets)
+        self.saved_button = self._menu_button(row, tr("Saved"), self._fill_saved)
+        self.title = QLabel()
+        row.addWidget(self.title)
         row.addStretch(1)
-        row.addWidget(QLabel(tr("Length:")))
         self.length = QDoubleSpinBox()
         self.length.setRange(0.5, _LONGEST)
         self.length.setDecimals(1)
@@ -83,7 +82,7 @@ class MovesPanel(QWidget):
         self.length.setAccessibleName(tr("Length of the move"))
         self.length.setToolTip(tr("Makes the whole move faster or slower"))
         self.length.valueChanged.connect(self._on_length)
-        row.addWidget(self.length)
+        row.addWidget(named(tr("Length:"), self.length))
         self.loop = QCheckBox(tr("Loop"))
         self.loop.setToolTip(tr("The end goes over into the start, for a video that repeats"))
         self.loop.toggled.connect(self._on_loop)
@@ -95,9 +94,11 @@ class MovesPanel(QWidget):
         self.frame.name_changed.connect(self._on_frame)
         row.addWidget(self.frame)
         self.render_button = QPushButton(tr("Render video…"))
+        self.render_button.setObjectName("rowButton")
         self.render_button.setFocusPolicy(Qt.NoFocus)
         self.render_button.clicked.connect(lambda: self.open_dialog())
         row.addWidget(self.render_button)
+        row.addWidget(InfoButton("moves"))
 
         self.timeline = MoveTimeline()
         layout.addWidget(self.timeline)
@@ -107,20 +108,18 @@ class MovesPanel(QWidget):
         self.timeline.dragged.connect(self._drag)
         self.timeline.delete_wanted.connect(self.delete_keyframe)
 
-        row = QHBoxLayout()
-        row.setSpacing(8)
+        row = WrapRow()
         layout.addLayout(row)
         self.add_button = self._button(row, tr("Add keyframe"), self.add_keyframe,
                                        tr("Keep the view as it is now"))
-        self.easing_label = QLabel(tr("Way to the next:"))
-        row.addWidget(self.easing_label)
         self.easing = Choice(EASINGS)
         for index, text in enumerate(EASINGS.values()):
             self.easing.setItemData(index, text, Qt.ToolTipRole)
         self.easing.setAccessibleName(tr("Way to the next keyframe"))
         self.easing.setFocusPolicy(Qt.NoFocus)
         self.easing.name_changed.connect(self._on_easing)
-        row.addWidget(self.easing)
+        self.easing_box = named(tr("Way to the next:"), self.easing)
+        row.addWidget(self.easing_box)
         self.copy_button = self._button(
             row, tr("Copy"), self.copy_keyframe, tr("The same view once more, a little later"))
         self.delete_button = self._button(
@@ -133,8 +132,9 @@ class MovesPanel(QWidget):
         self.hint = QLabel(_EMPTY)
         self.hint.setObjectName("infoLabel")
         self.hint.setWordWrap(True)
-        row.addWidget(self.hint, 100)
-        row.addStretch(1)
+        self.hint.setMinimumWidth(200)
+        self.hint.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        row.addWidget(self.hint, 1)
         self._refresh()
 
     # --- building -------------------------------------------------------------------
@@ -142,6 +142,7 @@ class MovesPanel(QWidget):
     @staticmethod
     def _button(row, text, action, tip):
         button = QPushButton(text)
+        button.setObjectName("rowButton")
         button.setToolTip(tip)
         button.setFocusPolicy(Qt.NoFocus)
         button.clicked.connect(lambda: action())
@@ -150,6 +151,7 @@ class MovesPanel(QWidget):
 
     def _menu_button(self, row, text, fill):
         button = QPushButton(text)
+        button.setObjectName("rowButton")
         button.setFocusPolicy(Qt.NoFocus)
         menu = QMenu(button)
         menu.setToolTipsVisible(True)
@@ -492,7 +494,7 @@ class MovesPanel(QWidget):
         self.play_button.setChecked(self.is_playing())
         self.play_button.setIcon(transport_icon("pause" if self.is_playing() else "play"))
         chosen = 0 <= self._chosen < len(move.keyframes)
-        for widget in (self.easing_label, self.easing, self.copy_button, self.delete_button):
+        for widget in (self.easing_box, self.copy_button, self.delete_button):
             widget.setEnabled(chosen)
         if chosen:
             self.easing.setCurrentText(move.keyframes[self._chosen].easing)

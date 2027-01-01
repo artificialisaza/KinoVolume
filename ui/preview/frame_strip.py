@@ -17,6 +17,7 @@ from models.time_map import TimeMap
 from ui.preview.frame_planes import MAX_SHOWN
 from ui.preview.frame_scrubber import timecode
 from ui.widgets.frame_spin_box import FrameSpinBox
+from ui.widgets.wrap_row import WrapRow, named
 from utils.language import counted, tr
 
 MAX_DISTRIBUTED = 60
@@ -286,52 +287,45 @@ class FrameStrip(QWidget):
         self.track = FrameTrack()
         layout.addWidget(self.track)
 
-        row = QHBoxLayout()
-        row.setSpacing(6)
-        row.addWidget(QLabel(tr("Frame:")))
+        row = WrapRow()
+        layout.addLayout(row)
         self.frame_box = FrameSpinBox()
         self.frame_box.setFixedWidth(84)
         self.frame_box.setToolTip(tr("The selected frame; a time such as 0:01:30 works too"))
         self.frame_box.setAccessibleName(tr("Selected frame"))
-        row.addWidget(self.frame_box)
+        row.addWidget(named(tr("Frame:"), self.frame_box))
         self.remove_button = QPushButton(tr("Remove"))
+        self.remove_button.setObjectName("rowButton")
         self.remove_button.setToolTip(tr("Remove the selected frame (Delete)"))
         row.addWidget(self.remove_button)
-        row.addSpacing(10)
 
-        row.addWidget(QLabel(tr("Distribute:")))
         self.count_slider = QSlider(Qt.Horizontal)
         self.count_slider.setRange(0, MAX_DISTRIBUTED)
-        self.count_slider.setMinimumWidth(60)
-        self.count_slider.setMaximumWidth(160)
         self.count_slider.setToolTip(tr("Replace the frames by this many, evenly spread"))
         self.count_slider.setAccessibleName(tr("Number of evenly spread frames"))
-        row.addWidget(self.count_slider, 1)
-        row.addSpacing(10)
+        spread = named(tr("Distribute:"), self.count_slider)
+        row.addWidget(spread, 1)
 
-        row.addWidget(QLabel(tr("Every")))
         self.every_box = QSpinBox()
         self.every_box.setRange(1, 1)
         self.every_box.setFixedWidth(76)
         self.every_box.setAccessibleName(tr("Frames between two shown frames"))
-        row.addWidget(self.every_box)
+        row.addWidget(named(tr("Every"), self.every_box))
         self.every_button = QPushButton(tr("Place"))
+        self.every_button.setObjectName("rowButton")
         self.every_button.setToolTip(tr("Replace the frames by every N-th frame of the film"))
         row.addWidget(self.every_button)
-        row.addSpacing(10)
 
         self.cuts_button = QPushButton(tr("At cuts"))
+        self.cuts_button.setObjectName("rowButton")
         self.cuts_button.setAccessibleName(tr("Place a frame at every cut"))
         row.addWidget(self.cuts_button)
-        row.addSpacing(10)
 
         self.follow_check = QCheckBox(tr("Follow"))
         self.follow_check.setToolTip(
             tr("Drag along the line to look through the film with one frame.\n"
                "Double-click to keep the frame where it is."))
         row.addWidget(self.follow_check)
-        row.addStretch(1)
-        layout.addLayout(row)
 
         notes = QHBoxLayout()
         self.readout = QLabel()
@@ -342,6 +336,7 @@ class FrameStrip(QWidget):
         self.note.setWordWrap(True)
         notes.addWidget(self.note, 1)
         self.locate_button = QPushButton(tr("Locate video…"))
+        self.locate_button.setObjectName("rowButton")
         self.locate_button.setVisible(False)
         notes.addWidget(self.locate_button)
         layout.addLayout(notes)

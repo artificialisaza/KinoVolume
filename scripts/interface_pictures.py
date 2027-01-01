@@ -19,7 +19,7 @@ from scripts.guide_pictures_app import OffScreen, make, whole_window
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QToolButton
 
-_SIZE = 1280, 860
+_SIZE = tuple(map(int, os.environ.get("SIZE", "1280x860").split("x")))
 _SMALL = 1100, 750
 
 
@@ -121,6 +121,8 @@ def volumes(atlas, window):
             if button.isVisible() and button.isEnabled():
                 button.click()
                 atlas.window(window, f"2{number}-made-{name}-{which}", 0.8)
+                if (name, which) == ("slice", "2d"):
+                    menus(atlas, window, "28")
 
 
 def panels(atlas, window):
@@ -129,7 +131,7 @@ def panels(atlas, window):
     view = window._preview_3d
     window._btn_3d.click()
     until(atlas.app, lambda: not view.fill_is_loading())
-    for name, switch in (("views", view._show_views_panel), ("spin", view.set_spinning),
+    for name, switch in (("spin", view.set_spinning),
                          ("clip", view.set_clipping), ("sound", view.set_sounding),
                          ("scan", view.set_scanning), ("moves", view.set_moves),
                          ("record", view.set_recording)):
@@ -146,11 +148,15 @@ def panels(atlas, window):
     view.set_time_shape(TimeShape())
     window.look_desk.fill_menu()
     atlas.menu(window.look_desk.menu, "32-menu-looks")
-    view._toolbar._show_bg_menu()
-    from ui.widgets.preview_toolbar import _BgColorPopover
-    for popover in view._toolbar.findChildren(_BgColorPopover):
-        atlas.shot(popover, "33-menu-background")
-        popover.close()
+    atlas.menu(view.column.background_menu, "33-menu-background")
+    atlas.menu(view.bar.buttons["views"].menu(), "34-menu-views")
+    view.do("look")
+    atlas.window(window, "35-column-folded", 0.6)
+    view.do("look")
+    for section in (view.column.look, view.column.time):
+        section.set_open(False)
+    view.column.about.set_open(True)
+    atlas.window(window, "36-column-sections-folded", 0.6)
 
 
 def lists(atlas, window):

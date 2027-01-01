@@ -53,7 +53,7 @@ def test_cutting_empties_the_picture_and_closing_restores_it(view):
     view.show_view("left")
     view.camera.finish()
     whole = picture(view)
-    view._toolbar._clip_plane_btn.click()
+    view.bar.buttons["clip"].click()
     assert not view._clip_panel.isHidden()
     cut = picture(view)
     # From the left (+X) time runs across the picture: half of it is gone
@@ -63,7 +63,7 @@ def test_cutting_empties_the_picture_and_closing_restores_it(view):
     other = picture(view)
     flipped = lit(other)[:, :400].sum(), lit(other)[:, 400:].sum()
     assert np.sign(halves[0] - halves[1]) == -np.sign(flipped[0] - flipped[1])
-    view._toolbar._clip_plane_btn.click()
+    view.bar.buttons["clip"].click()
     assert view._clip_panel.isHidden()
     assert np.array_equal(picture(view), whole)
 
