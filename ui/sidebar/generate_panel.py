@@ -10,7 +10,7 @@ from config import MEMORY_WARN_THRESHOLD_MB
 from processing import estimates
 from ui import icons
 from ui.widgets.short_label import ShortLabel
-from utils.language import tr
+from utils.language import counted, tr
 
 #: Bytes from which a volume is so large that it is said in another colour
 _LARGE = 1_000_000_000
@@ -221,8 +221,9 @@ class GeneratePanel(QWidget):
     def _on_finished(self, result):
         self._reset_ui()
         if result:
-            self._say(
-                tr("Done — {get} frames processed.", get=result.get('frames_processed', '?')))
+            count = result.get("frames_processed")
+            self._say(counted(count, "Made from {n} frame.", "Made from {n} frames.")
+                      if isinstance(count, int) else tr("It is made."))
         self.generation_finished.emit(result)
 
     def _on_error(self, message):

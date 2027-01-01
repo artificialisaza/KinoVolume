@@ -28,30 +28,31 @@ class SliceControls(Panel):
         body.addLayout(rows)
         self.orientation_combo = Choice(["Vertical", "Horizontal"])
         self.orientation_combo.setToolTip(
-            tr("Vertical: slit runs top-to-bottom, output grows left-to-right.\n"
-               "Horizontal: slit runs left-to-right, output grows top-to-bottom.")
+            tr("Vertical: an upright line, and time runs from left to right.\n"
+               "Horizontal: a lying line, and time runs from top to bottom.")
         )
         rows.add(tr("Orientation:"), self.orientation_combo)
         self.position_slider = QSlider(Qt.Horizontal)
         self.position_slider.setRange(0, 1920)
-        self.position_slider.setToolTip(tr("Drag to move the slit across the frame"))
+        self.position_slider.setToolTip(
+            tr("Where the line lies in the film. You can also drag it there."))
         self.position_spin = number_box(
-            0, 1920, tr("Pixel position of the slit's left edge (or top edge)"))
+            0, 1920, tr("Where the line begins, from the left or from the top"))
         rows.add(tr("Position:"), self.position_slider, self.position_spin)
         self.width_spin = number_box(
-            1, 99999, tr("Width of the strip extracted from each frame (in pixels).\n"
-                         "1 = single pixel column/row. Wider values capture more per frame."))
+            1, 99999, tr("How much of each frame is taken. 1 is smooth; more shows small pieces "
+                         "of pictures, side by side."))
         rows.add(tr("Width:"), self.width_spin)
 
         self.reverse_check = QCheckBox(tr("Reverse time"))
         self.reverse_check.setToolTip(
-            tr("Sample frames in reverse order.\n"
-               "Useful for extracting panoramas when the video pans left.")
+            tr("Begin with the last frame. When the camera turns to the left, this makes a "
+               "panorama that isn't mirrored.")
         )
         body.addWidget(self.reverse_check)
         self.orthogonal_check = QCheckBox(tr("Orthogonal (two crossing slices)"))
         self.orthogonal_check.setToolTip(
-            tr("Generate two perpendicular slices that form a cross shape in 3D")
+            tr("One upright slice and one lying slice, which cross in 3D")
         )
         body.addWidget(self.orthogonal_check)
 
@@ -62,12 +63,12 @@ class SliceControls(Panel):
         self._ortho_container.setLayout(rows)
         self.ortho_slider = QSlider(Qt.Horizontal)
         self.ortho_slider.setRange(0, 1080)
-        self.ortho_slider.setToolTip(tr("Drag to move the perpendicular slit"))
-        self.ortho_spin = number_box(0, 1080, tr("Pixel position of the perpendicular slit"))
+        self.ortho_slider.setToolTip(tr("Where the second line lies in the film"))
+        self.ortho_spin = number_box(0, 1080, tr("Where the second line begins"))
         rows.add(tr("Position:"), self.ortho_slider, self.ortho_spin)
         self.ortho_width_spin = number_box(
             1, 99999,
-            tr("Height of the strip that the perpendicular slit takes from each frame"))
+            tr("How much the second line takes of each frame"))
         rows.add(tr("Width:"), self.ortho_width_spin)
         rows.wide(note(
             tr("Choose the whole frames to show in the 3D view, after generating.")))

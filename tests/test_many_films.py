@@ -875,4 +875,4 @@ def test_every_state_of_a_job_has_words():
     for state in (WAITING, RUNNING, DONE, FAILED, CANCELLED):
         job.state = state
         assert describe(job).count("\n") == 1
-    assert jobs_of.kind_of(a_recipe("Cuboid", cuboid_fill_mode="Fill")) == "Cuboid, filled"
+    assert jobs_of.kind_of(a_recipe("Cuboid", cuboid_fill_mode="Fill")) == "Cuboid Fill"

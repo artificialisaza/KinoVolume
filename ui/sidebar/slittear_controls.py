@@ -26,14 +26,14 @@ class SlitTearControls(Panel):
 
         self.line_list = QListWidget()
         self.line_list.setMaximumHeight(140)
-        self.line_list.setToolTip(tr("Each drawn line and its pixel count"))
+        self.line_list.setToolTip(tr("Your lines, and how long each is"))
         body.addWidget(self.line_list)
 
         row = QHBoxLayout()
         self.undo_btn = QPushButton(tr("Undo"))
-        self.undo_btn.setToolTip(tr("Remove the last drawn line (Ctrl+Z)"))
+        self.undo_btn.setToolTip(tr("Take away the last line"))
         self.clear_btn = QPushButton(tr("Clear All"))
-        self.clear_btn.setToolTip(tr("Remove all drawn lines"))
+        self.clear_btn.setToolTip(tr("Take away all lines"))
         for button in (self.undo_btn, self.clear_btn):
             button.setObjectName("secondaryButton")
             row.addWidget(button)
@@ -41,9 +41,7 @@ class SlitTearControls(Panel):
 
         rows = Rows()
         self.width_spin = number_box(
-            1, 10, tr("Pixel band width around the drawn path.\n"
-                      "1 = exactly the drawn pixels.\n"
-                      "Higher values capture a wider perpendicular band."))
+            1, 10, tr("How wide a strip along the line is taken. 1 is only the line itself."))
         rows.add(tr("Line Width:"), self.width_spin)
         body.addLayout(rows)
         self._show_lines(0)

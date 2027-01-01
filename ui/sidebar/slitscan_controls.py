@@ -23,34 +23,32 @@ class SlitscanControls(Panel):
         self.section(tr("Scan"), about="slit_scan").body.addLayout(rows)
         self.mask_type_combo = Choice(["Vertical", "Horizontal"])
         self.mask_type_combo.setToolTip(
-            tr("Vertical: scan lines travel left-to-right (or right-to-left) over time.\n"
-               "Horizontal: scan lines travel top-to-bottom (or bottom-to-top) over time.")
+            tr("Vertical: an upright line travels sideways through the picture.\n"
+               "Horizontal: a lying line travels up or down.")
         )
         rows.add(tr("Orientation:"), self.mask_type_combo)
         self.scan_dir_combo = Choice()
         self.scan_dir_combo.setToolTip(
-            tr("L→R: scan starts at left edge, moves right over time.\n"
-               "R→L: scan starts at right edge, moves left over time.\n"
-               "T→B: scan starts at top edge, moves down over time.\n"
-               "B→T: scan starts at bottom edge, moves up over time.")
+            tr("Where the line begins, and where it arrives with the last frame.\n"
+               "L, R, T, B: left, right, top, bottom.")
         )
         rows.add(tr("Direction:"), self.scan_dir_combo)
         self.sampling_combo = Choice(["Planar cut (3D)", "All frames", "Fit to frame size"])
         self.sampling_combo.setToolTip(
-            tr("Planar cut (3D): diagonal plane cut through the video cube.\n"
-               "  The slit sweeps edge-to-edge — visualisable as a 3D plane.\n"
-               "All frames: slit sweeps across the mask — each frame = one output column/row.\n"
-               "Fit to frame size: like 'All frames' but caps output to available pixels.")
+            tr("Planar cut (3D): every frame gives one line. The picture can also be seen in "
+               "3D, as a slanted wall through the block.\n"
+               "All frames: the same without 3D, and the lines can be wider.\n"
+               "Fit to frame size: only as many lines as the area has room for; the other "
+               "frames are left out.")
         )
         rows.add(tr("Sampling:"), self.sampling_combo)
         self.width_spin = number_box(
             1, 99999,
-            tr("Width of the strip extracted from each frame.\n"
-               "1 = single pixel column/row. Wider values capture more per frame.\n"
-               "Only used in 'All frames' or 'Fit to frame size' sampling modes."))
+            tr("How much of each frame is taken. 1 is smooth; more shows small pieces of "
+               "pictures, side by side."))
         self._width_row = rows.add(tr("Width:"), self.width_spin)
         self.reverse_check = rows.wide(QCheckBox(tr("Reverse time")))
-        self.reverse_check.setToolTip(tr("Sample frames in reverse chronological order."))
+        self.reverse_check.setToolTip(tr("Begin with the last frame"))
 
         # Recipes and the overlay of old results know a place for the plane; nobody sets it here
         self.plane_pos_spin = number_box(0, 99999)
@@ -59,8 +57,8 @@ class SlitscanControls(Panel):
 
         area = self.section(tr("Area"), about="area")
         borders = Borders(
-            (tr("Pixels to crop from the left edge"), tr("Pixels to crop from the right edge"),
-             tr("Pixels to crop from the top edge"), tr("Pixels to crop from the bottom edge")),
+            (tr("How much is left out at the left"), tr("How much is left out at the right"),
+             tr("How much is left out at the top"), tr("How much is left out at the bottom")),
             most=(1920, 1080))
         self.left_spin, self.right_spin, self.top_spin, self.bottom_spin = borders.spins
         area.body.addLayout(borders)
