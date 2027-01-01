@@ -399,6 +399,17 @@ class Preview3D(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self.plotter.interactor.setFocus()      # not the first title in the column
+        self._draw_again(True)
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._draw_again(False)
+
+    def _draw_again(self, on):
+        """pyvistaqt draws the volume five times a second, also when nobody can see it."""
+        timer = getattr(self.plotter, "render_timer", None)
+        if timer is not None:
+            timer.start() if on else timer.stop()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

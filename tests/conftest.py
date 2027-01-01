@@ -192,6 +192,8 @@ def finish_loading(preview):
 class FakeInteractor(pv.Plotter):
     """Off-screen stand-in: a real QtInteractor segfaults without a display."""
 
+    render_timer = None             # the real one draws five times a second
+
     def __init__(self, parent=None, **_kwargs):
         super().__init__(off_screen=True, window_size=(800, 600))
         self.interactor = QWidget(parent)

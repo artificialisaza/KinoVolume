@@ -40,6 +40,10 @@ film went; its × closes it.
 0.25 s (as before), the Lab opens the first time in 0.47 s (as before), and going to the Lab and back takes 25 ms
 instead of 61. It was 90 ms until the Lab was no longer laid out twice, first too narrow.
 
+**At rest**, measured in a real window: pyvistaqt draws the volume five times a second as long as it exists, which
+takes a tenth of one core. It went on while nobody saw the volume; now it waits until the 3D View is open again.
+With a filled volume loaded, the Lab takes 0.1 % of a core when nobody touches it, instead of 13 %.
+
 ## Not checked
 
 - Gestures on a real trackpad, and recording the 3D View on the real screen. Both are covered by tests with

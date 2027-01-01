@@ -5,7 +5,7 @@ looks right then and answers to clicks, but one core of the computer is busy unt
 """
 
 import pytest
-from PySide6.QtCore import QEvent, QObject
+from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtWidgets import QApplication
 
 from models.video_source import VideoSource
@@ -74,6 +74,17 @@ def test_every_view_comes_to_rest(window, numbered_video, width, height):  # noq
         window._lab.show_page(page)
         run_interface(0.05)
         assert not restless(), page
+
+
+def test_the_volume_is_drawn_again_only_while_it_is_seen(preview3d):
+    timer = preview3d.plotter.render_timer = QTimer()       # as pyvistaqt has it
+    timer.start(200)
+    preview3d.show()
+    assert timer.isActive() and timer.interval() == 200
+    preview3d.hide()
+    assert not timer.isActive()
+    preview3d.show()
+    assert timer.isActive() and timer.interval() == 200
 
 
 def test_a_bar_says_how_narrow_it_can_be_without_trying(qapp):
