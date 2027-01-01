@@ -457,10 +457,10 @@ class LabSession(QObject):
         return source_id, max(before, frame - half), min(after, frame + half)
 
     def goal_text(self):
-        """The same in words."""
+        """The same in words; "" while there is nothing."""
         goal = self.goal()
         if goal is None:
-            return tr("nothing yet: choose a shot, or mark a stretch with I and O")
+            return ""
         kind, what = goal
         if kind == "marks":
             start, end = what

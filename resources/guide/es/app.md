@@ -195,7 +195,7 @@ archivos 3D y en Blender.
 
 ### Aspectos
 
-“Elegir o guardar…”, en la parte “Aspecto” al lado del volumen, cambia cómo se muestra un volumen,
+“Elegir o guardar”, en la parte “Aspecto” al lado del volumen, cambia cómo se muestra un volumen,
 todo de una vez: cámara, fondo, opacidad y lo que queda visible. “Guardar este aspecto…” conserva el
 tuyo, para cualquier otra película. “El mismo aspecto para todos los volúmenes” sirve para comparar.
 

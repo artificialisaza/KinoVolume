@@ -36,6 +36,8 @@ _PAGES = {
 #: What a page lacks while there is a film: (text, button, what it does)
 _ANALYSIS = tr("Find the shots now"), ANALYSE
 _HINTS = {
+    "one_film": (tr("This film wasn't analysed yet. That gives its cuts, brightness and colour."),
+                 tr("Analyse the Film"), ANALYSE),
     "films": (tr("Words and groups give these strips their colours. There are none yet."),
               tr("Put Words on a Film"), "one_film"),
     "sections": (tr("Only whole films can be shown so far. An analysis finds the shots."),
@@ -43,6 +45,7 @@ _HINTS = {
     "pictures": (tr("Only whole films can be shown so far. An analysis finds the shots."),
                  *_ANALYSIS),
     "charts": (tr("Most charts count shots, and none were found yet."), *_ANALYSIS)}
+_STEPS = "steps"
 
 
 def done(project):
@@ -160,15 +163,18 @@ class NextStep(QWidget):
         self.setObjectName("nextStep")
         self.setAttribute(Qt.WA_StyledBackground)
         self._shown = None
-        self._closed = set()            # pages whose hint was closed
+        self._closed = set()            # pages, and films, whose hint was closed
         self._row = QHBoxLayout(self)
         self._row.setContentsMargins(10, 5, 6, 5)
         self._row.setSpacing(8)
         self.button = None
         self.hide()
 
-    def renew(self, page, project, source_id=None):
-        """Show what comes next on *page*, or nothing.  *source_id* is the film on screen."""
+    def renew(self, page, project, source_id=None, may_analyse=True):
+        """Show what comes next on *page*, or nothing.
+
+        *source_id* is the film on screen, which may lack what other films have.
+        """
         found = done(project)
         if page == "one_film" and source_id and not project.in_source("shots", source_id):
             found.discard(ANALYSE)      # another film was analysed, not this one
@@ -177,15 +183,18 @@ class NextStep(QWidget):
             pass
         elif page == "one_film":
             if WORDS not in found and not load_setting(_CLOSED, False):
-                wanted = page, tuple(sorted(found))
+                wanted = _STEPS, source_id, *sorted(found)
+            elif (ANALYSE not in found and source_id and may_analyse
+                    and source_id not in self._closed):
+                wanted = page, source_id
         elif (WORDS not in found if page == "films" else not project.shots):
-            wanted = page, ()
+            wanted = page, page
         if wanted != self._shown:
             self._shown = wanted
-            self._build(page, found)
+            self._build(found)
         self.setVisible(wanted is not None)
 
-    def _build(self, page, found):
+    def _build(self, found):
         while self._row.count():
             widget = self._row.takeAt(0).widget()
             if widget is not None:
@@ -194,10 +203,11 @@ class NextStep(QWidget):
         self.button = None
         if self._shown is None:
             return
-        if page == "one_film":
+        name, closes, *_ = self._shown
+        if name == _STEPS:
             self._show_steps(found)
         else:
-            text, title, name = _HINTS[page]
+            text, title, name = _HINTS[name]
             words = ShortLabel()
             words.setText(text)
             words.setToolTip(text)
@@ -209,7 +219,7 @@ class NextStep(QWidget):
         close.setAccessibleName(tr("Close this line"))
         close.setToolTip(tr("Close this line. “Show Me Around the Lab” in the help menu shows "
                             "the way again"))
-        close.clicked.connect(lambda: self._close(page))
+        close.clicked.connect(lambda: self._close(closes))
         self._row.addWidget(close)
 
     def _show_steps(self, found):
@@ -229,9 +239,10 @@ class NextStep(QWidget):
         self.button = _button(title, lambda: self.asked.emit(name), "small")
         self._row.addWidget(self.button)
 
-    def _close(self, page):
-        self._closed.add(page)
-        if page == "one_film":
+    def _close(self, what):
+        """Not again for this page or film; the steps are closed for good."""
+        if self._shown[0] == _STEPS:
             save_setting(_CLOSED, True)
+        self._closed.add(what)
         self._shown = None
         self.hide()

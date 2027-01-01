@@ -289,7 +289,7 @@ sus secciones de una película a la siguiente.
 3. “Alinear” hace que cada película empiece en su primera sección de ese tema. “Acercar” lo
    muestra más de cerca.
 4. Abajo, la tabla cuenta: cuántas veces, cuánto tiempo, qué parte de la película.
-5. “Hacer un gráfico…” convierte lo que ves en un gráfico que puedes ajustar y guardar.
+5. “Hacer un gráfico” convierte lo que ves en un gráfico que puedes ajustar y guardar.
 
 Una banda significa que tienen el mismo tema, porque tú lo dijiste. No significa que las imágenes
 se parezcan.
@@ -339,7 +339,7 @@ En “Más”: colores, fondo (también transparente, para una presentación), f
 letras, grosor de las líneas, los nombres y extremos de los ejes, la leyenda, y tu propio texto
 abajo. Haz clic en un color en “Colores de este gráfico” para cambiar solo ese.
 
-“Este estilo…” le da ese aspecto a todos los gráficos conservados, o a cada gráfico nuevo.
+“Este estilo” le da ese aspecto a todos los gráficos conservados, o a cada gráfico nuevo.
 “Conservar” guarda un gráfico en el proyecto; sigue tus correcciones. “Copiar imagen” la pone en
 el portapapeles. “Exportar gráficos…” escribe SVG, PDF o PNG.
 

@@ -188,7 +188,7 @@ here, as something to look at: videos have no sound track. It isn't in 3D files,
 
 ### Looks
 
-“Choose or Save…”, in the part “Look” beside the volume, changes how a volume is shown, all at
+“Choose or Save”, in the part “Look” beside the volume, changes how a volume is shown, all at
 once: camera, background, opacity, and what stays visible. “Save This Look…” keeps yours, for any
 other film. “Same Look for Every Volume” is for comparing.
 

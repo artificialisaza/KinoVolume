@@ -68,7 +68,7 @@ Good to know:
 - Cuboid Fill has no paper model.
 - When transparency is needed, frame slices are saved as PNG so the alpha channel is preserved.
 
-Ways to cut something out, in “Cut Something Out”:
+Ways to cut something out, in “Cut something out”:
 
 | Method | What can be set | Use when |
 | --- | --- | --- |
@@ -303,7 +303,7 @@ Three buttons above the volume open small panels:
 
 ### Looks
 
-A look is how a volume is shown: camera, background, opacity, blend, what stays visible, planes, cut and scan. “Choose or Save…”, in the part “Look” beside the volume, opens the list.
+A look is how a volume is shown: camera, background, opacity, blend, what stays visible, planes, cut and scan. “Choose or Save”, in the part “Look” beside the volume, opens the list.
 
 - **Every result comes back as you left it**, also after opening a session.
 - **Ready-made looks**: on white paper, flat from the side, opened in the middle, one frame with the others faint, glass, only what moves, frames far apart. “As at the start” takes everything back.
@@ -495,7 +495,7 @@ The kinds of file at the left (“Files”) are for the next results; the settin
 ## Undo, presets and sessions
 
 - **Undo** (⌘Z, Edit menu) takes back changes of settings and of the marks, one at a time, up to 200. The menu says what would be undone. In the Lab the same keys belong to the Lab.
-- **Presets**, in “What to Make”, are settings with a name. Some are built in; “Save These Settings…” adds your own. Places and borders follow the size of the frame, so a preset made on one film fits another. The marked stretch stays as it is.
+- **Presets**, in “What to make”, are settings with a name. Some are built in; “Save These Settings…” adds your own. Places and borders follow the size of the frame, so a preset made on one film fits another. The marked stretch stays as it is.
 - **Use Its Settings**, in the list of results and in the menu “Result”, puts the settings of an earlier result back at the left, also from results of older versions.
 - **Save Session** (⌘S) writes a small `.kinovolume` file: the film, all settings, the frame you're at, the results and the Lab project. It's a list, not a copy: the film and the results stay in their folders. If you move everything together, it still opens.
 - Without a session file you can still **Go On** at the next start: the first page offers what was open the last time, and your recent films and sessions.

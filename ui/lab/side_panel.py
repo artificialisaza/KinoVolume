@@ -412,7 +412,9 @@ class TrackList(QWidget):
             self.session.selection_changed.emit()
 
     def _show_goal(self):
-        text = tr("The next word goes on ") + self.session.goal_text()
+        goal = self.session.goal_text()
+        text = tr("The next word goes on ") + goal if goal else tr(
+            "The next word has no place yet: choose a shot, or mark a stretch with I and O")
         if text != self.goal.text():
             self.goal.setText(text)
 

@@ -137,7 +137,7 @@ class BatchDialog(QDialog):
 
         self.recipe_combo = QComboBox()
         if self._marked is not None:
-            self.recipe_combo.addItem(tr("As in the sidebar ({made})",
+            self.recipe_combo.addItem(tr("As set at the left ({made})",
                                          made=tr(self._made["mode"])), self._made)
         for mode in BUILT_IN:
             if self.recipe_combo.count():

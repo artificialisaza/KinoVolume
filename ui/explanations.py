@@ -179,7 +179,7 @@ EXPLANATIONS = {
         tr("How a chart looks"),
         tr("Title, size and colours. None of this changes the numbers. Choose the size of the "
            "page or slide first, because the letters go with it.\n\n"
-           "“More” has the font, the axes and the background. “This Style…” gives the look to "
+           "“More” has the font, the axes and the background. “This Style” gives the look to "
            "other charts."),
         "lab", "Make it yours"),
     "kept_charts": Explanation(

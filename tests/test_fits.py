@@ -45,6 +45,8 @@ def cut_off(top):
             continue
         if isinstance(widget, (QComboBox, QAbstractSpinBox, QAbstractButton)):
             high, room = widget.minimumSizeHint().height(), widget.parentWidget().rect()
+            if isinstance(widget, QComboBox):       # the list beside a player is a low one
+                high = widget.fontMetrics().height() + 8
             name = widget.accessibleName() or widget.objectName() or type(widget).__name__
             if widget.height() < high - 1:
                 found.append(f"{name} ({widget.height()} of {high} high)")

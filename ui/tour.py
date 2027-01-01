@@ -278,7 +278,7 @@ class Tour(QObject):
                     "press O. Or write 199 at “End”."),
                  "frame", lambda: scrubber.slider, self._is_part, self._choose_part),
             Step(tr("Choose how to cut it"),
-                 tr("“What to Make” has seven kinds. Take “Cuboid Fill”: all pictures of the part "
+                 tr("“What to make” has seven kinds. Take “Cuboid Fill”: all pictures of the part "
                     "are put one behind the other. The others are for later. The small “i” beside "
                     "a heading always explains what is below it."),
                  "frame", lambda: picker.tiles["cuboid_fill"],

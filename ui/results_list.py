@@ -121,7 +121,7 @@ class ResultsButton(PopupButton):
         self.rename_btn = self._button(tr("Rename…"), self.rename_wanted.emit)
         self.reveal_btn = self._button(tr("Show in Folder"), self.reveal_wanted.emit)
         self.settings_btn = self._button(tr("Use Its Settings"), self.settings_wanted.emit)
-        self.settings_btn.setToolTip(tr("Put the settings of this result into the sidebar"))
+        self.settings_btn.setToolTip(tr("Put the settings of this result at the left"))
         self.discard_btn = self._button(
             tr("Move to Trash"), lambda item: self.discard_wanted.emit([item]))
         row = QHBoxLayout()
@@ -194,8 +194,9 @@ class ResultsButton(PopupButton):
         self.setText(tr("Results: {items}", items=len(shelf.items)) if shelf.items
                      else tr("Results"))
         self.hint.setText(
-            tr("{waiting} not saved yet. Click a result to see it.", waiting=waiting) if waiting
-            else tr("All are saved. Click a result to see it."))
+            tr("There is no result yet.") if not shelf.items
+            else tr("{waiting} not saved yet. Click a result to see it.", waiting=waiting)
+            if waiting else tr("All are saved. Click a result to see it."))
         chosen = shelf.current or self.selected()
         self.list.blockSignals(True)
         shown = shelf.items[::-1]  # the newest first

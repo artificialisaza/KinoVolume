@@ -984,7 +984,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, tr("Settings not used"), str(error))
             return
         self._btn_mask.click()
-        self.statusBar().showMessage(tr("The settings of {name} are in the sidebar.",
+        self.statusBar().showMessage(tr("The settings of {name} are at the left now.",
                                         name=item.name), 6000)
 
     def _open_shelved(self, item, view=None):

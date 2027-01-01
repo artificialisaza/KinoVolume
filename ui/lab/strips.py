@@ -661,7 +661,7 @@ class StripsView(QWidget):
                            (tr("The numbers of the table as bars"), "amounts"),
                            (tr("Lengths of the sections, film beside film"), "values")):
             menu.addAction(text, lambda kind=kind: self.make_chart(kind))
-        self.chart = tool_button(tr("Make a Chart…"), "charts",
+        self.chart = tool_button(tr("Make a Chart"), "charts",
                                  tr("Draw what is on this page as a chart, to style and save"),
                                  menu=menu)
         self.canvas.focused.connect(self._show_state)

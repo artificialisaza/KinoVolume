@@ -9,7 +9,9 @@ from collections import defaultdict
 import pytest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
 
-from tests.conftest import run_interface
+from lab import coding
+from lab.model import Annotation
+from tests.conftest import run_interface, wait
 from tests.lab_ui.conftest import settle, with_shots
 from tests.test_fits import ROOT, cut_off
 from ui.commands import ANALYSE, FROM_LAB, LAB_HELP, PAGES
@@ -197,6 +199,31 @@ def test_a_film_that_nobody_analysed_gets_no_tick_for_another_film(filled):
     assert line.button.text() == "Add a First Word"
     line.renew("one_film", filled.session.project, "another")
     assert line.button.text() == "Analyse the Film"
+
+
+def test_each_new_film_offers_its_analysis(filled, film_files):
+    session, line = filled.session, filled.next_step
+    with_shots(session)
+    track = coding.add_track(session.history, "Places")
+    word = coding.add_category(session.history, track.id, "Street")
+    session.history.add(Annotation(source=session.source_id, track=track.id, category=word.id,
+                                   start=0, end=30), text="A word")
+    run_interface(0.05)
+    assert line.isHidden()                          # there are shots and words
+    session.add_film(film_files[1])
+    run_interface(0.05)
+    assert line.isVisible() and line.button.text() == "Analyse the Film"
+    filled.show_page(3)
+    run_interface(0.05)
+    assert line.isHidden()                          # charts have the shots of the other film
+    filled.show_page(0)
+    run_interface(0.05)
+    line.button.click()
+    run_interface(0.05)
+    assert line.isHidden()                          # it happens now, and then there are shots
+    wait(lambda: not session.is_analysing())
+    run_interface(0.05)
+    assert session.project.in_source("shots", session.source_id) and line.isHidden()
 
 
 def test_the_line_of_steps_stays_closed(filled):

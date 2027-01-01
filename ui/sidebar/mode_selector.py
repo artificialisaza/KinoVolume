@@ -58,7 +58,7 @@ class ModeSelector(Section):
     picked = Signal()               # somebody clicked a kind, also the one it is already
 
     def __init__(self, project_state, parent=None):
-        super().__init__(tr("What to Make"), about="cuboid_void", parent=parent)
+        super().__init__(tr("What to make"), about="cuboid_void", parent=parent)
         self._state = project_state
         self._kind = KINDS[kind_of(project_state.current_mode, project_state.cuboid_fill_mode)]
         self.body.setSpacing(4)

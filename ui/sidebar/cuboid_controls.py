@@ -57,7 +57,7 @@ class CuboidControls(Panel):
 
         # Only a filled cuboid has frames to cut something out of, and to choose from
         self.extraction_group = self.section(
-            tr("Cut Something Out"), "cut_out", about="cut_out", opens=False)
+            tr("Cut something out"), "cut_out", about="cut_out", opens=False)
         self._build_extraction(self.extraction_group.body)
         self.fill_3d_group = self.section(tr("Frames in 3D"), "fill_frames", opens=False)
         # Starting values; the same sliders beside the 3D view change them live

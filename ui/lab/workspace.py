@@ -59,7 +59,6 @@ _TALL = 700                     # lower than this, the picture needs the room of
 _DRAWER = 390
 _MESSAGE_MS = 7000
 _RECENT, _MOST_RECENT = "lab_recent", 8
-_NOT_ANALYSED = tr("This film wasn't analysed yet. That gives its cuts, brightness and colour.")
 _NAMES = {number: command.name for number, command in PAGES}
 _PANELS = ("left", "tables", "right")
 #: The panels that a page has beside it until somebody chooses otherwise
@@ -309,11 +308,11 @@ class LabWorkspace(QWidget):
         known = {session.file_of(source_id) for source_id in session.project.sources}
         self.welcome.show_page(name, film if film not in known else None)
         self._stack.setCurrentIndex(0 if session.project.sources else 1)
-        self.next_step.renew(name, session.project, session.source_id)
+        self.next_step.renew(
+            name, session.project, session.source_id,
+            session.file_of(session.source_id) is not None and not session.is_analysing())
         if self.tour.is_running():          # one thing at a time
             self.next_step.hide()
-        if self.notice.words.text() == _NOT_ANALYSED:       # said once is enough
-            self.notice.setVisible(bool(self.notice.buttons) and self.next_step.isHidden())
 
     def _take_step(self, name):
         """A button of the first steps, or of a page that still lacks something."""
@@ -771,9 +770,6 @@ class LabWorkspace(QWidget):
             volume = session.add_volume(source_id, **values) if source_id and values else None
         if volume is not None:
             self.films.open(volume.id)
-        if (source_id and not session.features(source_id).done.any()
-                and not (preferences.get("analyse_new_films") and session.is_analysing())):
-            self.notice.offer(_NOT_ANALYSED, (tr("Analyse"), self.analyse))
 
     def shows(self, path):
         """Whether the film at *path* is the one that is shown here."""
@@ -808,9 +804,6 @@ class LabWorkspace(QWidget):
         if session.is_analysing():
             self.tell(tr("Something is being calculated already. It can be cancelled below"))
             return
-
-        if self.notice.words.text() == _NOT_ANALYSED:       # it happens now
-            self.notice.clear()
         session.analyse_with_cuts(source_id, motion, stretch)
 
     def listen(self):

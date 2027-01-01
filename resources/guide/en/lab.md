@@ -278,7 +278,7 @@ one film to the next.
 3. “Line Up” lets every film begin with its first section of that topic. “Zoom to It” comes
    closer.
 4. Below, the table counts: how often, how long, what share of the film.
-5. “Make a Chart…” turns what you see into a chart that you can style and save.
+5. “Make a Chart” turns what you see into a chart that you can style and save.
 
 A band means that they have the same topic, because you said so. It doesn't mean that the
 pictures are alike.
@@ -328,7 +328,7 @@ Under “More”: colours, background (also transparent, for a slide), font, siz
 thickness of lines, the names and ends of the axes, the legend, and your own text below. Click
 a colour under “Colours in this chart” to change only that one.
 
-“This Style…” gives the look to all kept charts, or to every new one. “Keep” stores a chart in
+“This Style” gives the look to all kept charts, or to every new one. “Keep” stores a chart in
 the project; it follows your corrections. “Copy Picture” puts it in the clipboard. “Export Charts…”
 writes SVG, PDF or PNG.
 

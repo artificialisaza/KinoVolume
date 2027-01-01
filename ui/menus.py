@@ -109,7 +109,7 @@ class Menus(QObject):
                   window.may_save, tip=tr("Keep this result"))
         lines.add(tr("Use Its Settings"), lambda: window._use_settings_of(window.shelf.current),
                   window.export_desk._has_result,
-                  tip=tr("Put the settings of this result into the sidebar"))
+                  tip=tr("Put the settings of this result at the left"))
         lines.line()
         lines.commands(TOOLS_3D, window.volume_view, tr("Open the 3D View first."))
         lines.line()

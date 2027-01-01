@@ -54,7 +54,8 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     assert len(session.project.volumes) == 1
 
     # 2. Shots, and three cuts that a person corrects
-    lab.notice.buttons[0].click()
+    run_interface(0.05)
+    lab.next_step.button.click()
     settle(session)
     wait(lambda: len(session.project.shots) == 8)
     page.picture.setFocus()

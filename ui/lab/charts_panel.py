@@ -5,7 +5,7 @@ is kept is part of the project; its settings are changed with undo, its numbers 
 """
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QListWidget,
@@ -21,8 +21,8 @@ from ui.lab import style
 from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
 from ui.lab.parts import ControlRow, form, label, line_up, tool_button
-from ui.lab.side_panel import row_of_buttons
-from ui.widgets.allow import hold
+from ui.lab.side_panel import row_of_buttons, small_button
+from ui.widgets.allow import allow, hold
 from ui.widgets.info_button import InfoButton
 from ui.widgets.section import Section as Fold
 from ui.widgets.short_label import ShortLabel
@@ -326,6 +326,7 @@ class ChartsPanel(QWidget):
         self.more.setToolTip(tr("Colours, font, size, names of the axes, background …"))
         self.more.setCheckable(True)
         self.more.setIcon(_arrow(False))
+        self.more.setIconSize(QSize(12, 12))        # as high as the button beside it
         self.more.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.more.toggled.connect(self._show_more)
         self.style_fields = StyleFields()
@@ -333,7 +334,7 @@ class ChartsPanel(QWidget):
         self.style_fields.hide()
         self.styles = QToolButton()
         self.styles.setObjectName("small")
-        self.styles.setText(tr("This Style…"))
+        self.styles.setText(tr("This Style"))
         self.styles.setToolTip(tr("Give this look to other charts"))
         self.styles.setPopupMode(QToolButton.InstantPopup)
         menu = QMenu(self.styles)
@@ -362,10 +363,13 @@ class ChartsPanel(QWidget):
         column.setSpacing(0)
         kept = Fold(tr("Kept charts"), "lab_charts_kept", "kept_charts")
         kept.body.addWidget(self.list)
-        kept.body.addLayout(row_of_buttons(
+        keep = row_of_buttons(
             (tr("Keep"), tr("Keep this chart in the project. With one that is kept: make a copy"),
-             self.keep),
-            (tr("Delete Chart"), tr("Take the chosen chart out of the project"), self.delete)))
+             self.keep))
+        self.delete_button = small_button(
+            tr("Delete Chart"), tr("Take the chosen chart out of the project"), self.delete)
+        keep.addWidget(self.delete_button)
+        kept.body.addLayout(keep)
         shows = Fold(tr("What it shows"), "lab_charts_shows", "chart_kinds")
         shows.body.addLayout(self.form)
         shows.body.addLayout(about)
@@ -438,6 +442,7 @@ class ChartsPanel(QWidget):
         project, spec = self.session.project, self.spec
         entries = [("", tr("New chart")), *((chart.id, charts.title_of(chart))
                                         for chart in project.charts.values())]
+        allow(self.delete_button, self.chart_id, tr("This chart isn't kept"))
         self.list.blockSignals(True)
         if entries != [(self.list.item(row).data(_ID), self.list.item(row).text())
                        for row in range(self.list.count())]:
@@ -697,7 +702,6 @@ class ChartsPanel(QWidget):
 
     def delete(self):
         if not self.chart_id:
-            self.session.message.emit(tr("This chart isn't kept, so there is nothing to delete"))
             return
         going, self.chart_id = self.chart_id, ""       # what is seen stays, as a new one
         if not self.is_known():

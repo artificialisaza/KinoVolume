@@ -1102,6 +1102,7 @@ class Preview3D(QWidget):
                                            wanted=wanted))
         self._loading_btn.setText(tr("Continue") if stopped else tr("Stop"))
         if visible == self._loading_row.isHidden():
+            self.column.show_loading(bool(comparing))
             self._loading_row.setVisible(visible)
 
     def _on_loading_clicked(self):

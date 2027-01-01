@@ -123,7 +123,7 @@ class SideColumn(QScrollArea):
     def _look(self):
         section = Section(tr("Look"), "3d_look", "look")
         self._looks = rows.Rows()
-        self.looks_button = SideMenuButton(tr("Choose or Save…"))
+        self.looks_button = SideMenuButton(tr("Choose or Save"))
         self.looks_button.setToolTip(
             tr("Looks: choose how the volume looks, or save how it looks now"))
         self.looks_button.setFocusPolicy(Qt.TabFocus)
@@ -205,7 +205,7 @@ class SideColumn(QScrollArea):
         self.loading_button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.loading_button)
         self.loading.setVisible(False)
-        section.body.addWidget(self.loading)
+        section.body.addWidget(self.loading)        # see show_loading
         self.flip = QPushButton(tr("Flip Time"))
         self.flip.setObjectName("rowButton")
         self.flip.setToolTip(
@@ -244,6 +244,12 @@ class SideColumn(QScrollArea):
             widget.setVisible(kind == "fill")
         for widget in self._frames_row:
             widget.setVisible(kind == "orthogonal")
+
+    def show_loading(self, comparing):
+        """Put the progress below what causes it: “Show” compares frames, the rest reads them."""
+        section, above = (self.look, self.visible) if comparing else (self.time, self.planes)
+        if section.body.indexOf(self.loading) < 0:
+            section.body.insertWidget(section.body.indexOf(above) + 1, self.loading)
 
     def set_summaries(self):
         """What is set, for the sections that are folded."""
