@@ -112,13 +112,13 @@ vuelven cintas y las paredes desaparecen. No hay que generar nada de nuevo.
 - “Lo que destaca”: partes que son distintas del fondo.
 - “Partes claras”, “Partes oscuras”, “Colores intensos”: por luz y color.
 
-“Desde” dice qué tan fuerte tiene que ser. El botón con tres puntos tiene más, como “Ignorar el
+“Desde” dice qué tan fuerte tiene que ser. “Más…” tiene ajustes más finos, como “Ignorar el
 movimiento de la cámara”.
 
 ### Doblar el tiempo
 
-En un volumen relleno los fotogramas están en una fila recta. “Tiempo”, debajo de “Mostrar”, los
-pone a lo largo de otra línea:
+En un volumen relleno los fotogramas están en una fila recta. “Forma”, en la parte “Tiempo” al lado
+del volumen, los pone a lo largo de otra línea:
 
 ![Seis líneas de tiempo](../pictures/es/shapes.png)
 
@@ -127,26 +127,25 @@ pone a lo largo de otra línea:
 - “Escalera de caracol”: el tiempo da vueltas y sube.
 - “Caracol”: el tiempo da vueltas, y la película empieza en el centro.
 - “Onda”: el tiempo oscila de un lado a otro.
-- “Línea dibujada”: abre el botón con tres puntos y dibújala con el ratón.
+- “Línea dibujada”: abre “Más…” y dibújala con el ratón.
 
-“Curva” dice cuánto. El botón con tres puntos también tiene “Girar hacia arriba” y “En sentido
-contrario”. Más “Fotogramas” hacen más densa la línea. “Separación” alarga la línea y da más
-espacio a los fotogramas. El recorrido sigue la línea, y también los archivos 3D, Blender y la
-impresora 3D. En un video, el movimiento preparado “Enrollar” dobla el volumen recto hasta su
-forma.
+“Curva” dice cuánto. “Más…” también tiene “Girar hacia arriba” y “En sentido contrario”. Más
+“Fotogramas” hacen más densa la línea. “Separación” alarga la línea y da más espacio a los
+fotogramas. El recorrido sigue la línea, y también los archivos 3D, Blender y la impresora 3D. En un
+video, el movimiento preparado “Enrollar” dobla el volumen recto hasta su forma.
 
 ### Recorrer el tiempo
 
-El recorrido manda un fotograma a través del volumen, un poco como en un hospital. Su botón está en
-la barra de arriba a la derecha. Arrastra el fotograma, o pulsa la barra espaciadora. “Foco de luz”
+El recorrido manda un fotograma a través del volumen, un poco como en un hospital. Es el botón
+“Recorrido”, encima del volumen. Arrastra el fotograma, o pulsa la barra espaciadora. “Foco de luz”
 hace tenues los demás fotogramas, “Construir” deja crecer el volumen, “Estela” deja una cola detrás
 del fotograma.
 
 ### Escuchar la película
 
-Un extra que está apagado hasta que lo pidas. El botón con las barras pequeñas, arriba a la derecha,
-pone el sonido de la película junto al volumen. El sonido de un momento está al lado del fotograma
-de ese momento, también cuando el tiempo está doblado.
+Un extra que está apagado hasta que lo pidas. El botón “Sonido”, encima del volumen, pone el sonido
+de la película junto al volumen. El sonido de un momento está al lado del fotograma de ese momento,
+también cuando el tiempo está doblado.
 
 ![Los tonos de una película junto a su volumen](../pictures/es/sound.png)
 
@@ -166,9 +165,9 @@ archivos 3D y en Blender.
 
 ### Aspectos
 
-El botón con tres círculos de color cambia cómo se muestra un volumen, todo de una vez: cámara,
-fondo, opacidad y lo que queda visible. “Guardar este aspecto…” conserva el tuyo, para cualquier
-otra película. “El mismo aspecto para todos los volúmenes” sirve para comparar.
+“Elegir o guardar…”, en la parte “Aspecto” al lado del volumen, cambia cómo se muestra un volumen,
+todo de una vez: cámara, fondo, opacidad y lo que queda visible. “Guardar este aspecto…” conserva el
+tuyo, para cualquier otra película. “El mismo aspecto para todos los volúmenes” sirve para comparar.
 
 Cada resultado vuelve como lo dejaste.
 
@@ -179,20 +178,20 @@ que elijas en los ajustes.
 
 ### Una imagen
 
-La cámara en la barra de arriba a la derecha guarda lo que ves. El botón del fondo, a su lado,
-cambia lo que hay detrás del volumen: un color, nada (“Transparente”) o un degradado. Con “Dos
-colores…” haces el tuyo. Para imprimir, los ajustes tienen un tamaño mayor.
+“Imagen”, encima del volumen, guarda lo que ves. “Fondo”, en la parte “Aspecto”, cambia lo que hay
+detrás del volumen: un color, nada (“Transparente”) o un degradado. Con “Dos colores…” haces el
+tuyo. Para imprimir, los ajustes tienen un tamaño mayor.
 
 ### Un video
 
-- El botón rojo graba lo que haces, hasta que lo vuelves a pulsar.
-- El botón con la curva roja prepara un video: elige un movimiento ya hecho, como “Plato giratorio”
-  o “Volar por el tiempo”, o pon tus propios fotogramas clave. “Crear video…” lo dibuja después
-  imagen por imagen, hasta 4K. Los fotogramas PNG pueden tener fondo transparente.
+- “Grabar” graba lo que haces, hasta que lo vuelves a pulsar.
+- “Movimientos de cámara” prepara un video: elige un movimiento ya hecho, como “Plato giratorio” o
+  “Volar por el tiempo”, o pon tus propios fotogramas clave. “Crear video…” lo dibuja después imagen
+  por imagen, hasta 4K. Los fotogramas PNG pueden tener fondo transparente.
 
 ### Otros programas 3D
 
-Al lado de cada resultado con caras hay un archivo 3D, GLB u OBJ. “Exportar esta vista…” guarda un
+Al lado de cada resultado con caras hay un archivo 3D, GLB u OBJ. El menú “Exportar” guarda un
 volumen relleno tal como se muestra. “Guardar para Blender…”, en el menú “Archivo”, se lleva también
 el movimiento de cámara.
 
@@ -248,7 +247,7 @@ app (⌘,) y en el menú “Proyecto” del Laboratorio. Lo que eliges vale de i
 | --- | --- |
 | “General” | El idioma, y si la app empieza con la primera página o con lo que estaba abierto la última vez |
 | “Guardar” | Las carpetas de los resultados y de las imágenes y videos, qué pasa con los resultados que no guardaste, los tipos de archivo |
-| “Vista 3D” | El aspecto con el que empieza un volumen nuevo, su calidad, el tamaño de las imágenes del botón de la cámara, cómo acerca el ratón |
+| “Vista 3D” | El aspecto con el que empieza un volumen nuevo, su calidad, el tamaño de las imágenes que guardas, cómo acerca el ratón |
 | “Video” | Con qué empieza “Crear video” |
 | “Laboratorio” | Si una película nueva se analiza sola |
 | “Almacenamiento” | Lo que la app guarda en este computador, cuánto ocupa, y botones para eliminarlo |

@@ -61,16 +61,12 @@ def pixels(array):
 
 def whole_window(window, places=()):
     """The window with the volume in it; without a screen the two are drawn apart."""
-    from ui.widgets.floating_panel import FloatingPanel
     picture = numbered(window, ())
     view = window._preview_3d
     if window.current_view() == "3d":
         painter = QPainter(picture)
         here = view.plotter.interactor
         painter.drawImage(here.mapTo(window, QPoint(0, 0)), volume_image(view))
-        for panel in view.findChildren(FloatingPanel):
-            if panel.isVisible():
-                painter.drawPixmap(panel.mapTo(window, QPoint(0, 0)), panel.grab())
         painter.end()
     return picture
 
