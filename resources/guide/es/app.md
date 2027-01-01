@@ -304,6 +304,14 @@ usar, si dejas el ratón encima.
 | Laboratorio | Las cinco páginas, el proyecto, el análisis y la exportación |
 | Ayuda | Los primeros pasos, las dos guías y las teclas |
 
+Mientras el Laboratorio está abierto, deshacer y rehacer actúan sobre su proyecto.
+
+También puedes trabajar sin el ratón. Tab va al siguiente control y lo rodea con una línea clara. La
+barra espaciadora lo pulsa, y las flechas eligen dentro de un grupo, como los siete tipos.
+
+Si en un Mac Tab se salta los botones, activa la navegación con teclado en los ajustes de
+teclado del Mac.
+
 ## Si algo no funciona
 
 | Qué ves | Qué hacer |
