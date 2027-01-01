@@ -235,7 +235,8 @@ Trash, and can be taken back from there.
 “Results” at the top right lists all of this session. Click one to go back to it. Several can be
 open like this at the same time, and “Use Its Settings” brings back how it was made.
 
-If you'd rather save everything, or be asked before each new one, choose it at “Unsaved results”.
+If you'd rather save everything, or be asked before each new one, open the settings,
+choose “Saving” and then “Unsaved results”.
 
 ### Undo and presets
 

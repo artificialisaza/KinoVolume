@@ -243,8 +243,8 @@ la Papelera, y de ahí se pueden recuperar.
 “Resultados”, arriba a la derecha, lista todos los de esta sesión. Haz clic en uno para volver a él.
 Así puede haber varios abiertos al mismo tiempo, y “Usar sus ajustes” trae de vuelta cómo se hizo.
 
-Si prefieres guardarlo todo, o que te pregunte antes de cada resultado nuevo, elígelo en
-“Resultados sin guardar”.
+Si prefieres guardarlo todo, o que te pregunte antes de cada resultado nuevo, abre los
+ajustes, elige “Guardar” y luego “Resultados sin guardar”.
 
 ### Deshacer y preajustes
 
