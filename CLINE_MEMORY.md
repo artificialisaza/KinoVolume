@@ -419,6 +419,10 @@ Python's automatic garbage collection is off (`ui/garbage.py`): it ran in whatev
 work, and when that one drew a chart while closed windows lay around, Qt crashed. A timer of the
 interface collects instead; in tests, the end of each test does.
 
+`sizeHint` and its relatives never change a widget, not even for a moment: each change asks for a
+new layout, which asks for the size again. Everything looks right then and one core is busy until
+the end. It happened to `ViewBar`; `tests/test_rest.py` finds it.
+
 ## Known faults at this commit
 
 - Slit-tear in 3D: curtains stand at x = px, so a line drawn on the left should appear

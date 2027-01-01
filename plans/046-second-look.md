@@ -8,11 +8,12 @@ opening a film to the finished file.
 
 ## What was found
 
-- **Nothing got lost.** Of about 1265 names in the old window some 130 had no exact match in the new one. Each
+- **Nothing got lost.** Of about 1270 names in the old window some 130 had no exact match in the new one. Each
   was looked up by hand. Two things are gone, both on purpose: the four arrows that moved the 2D picture
   (drag it), and the zoom speed inside the 3D View (it is in Settings).
 - **271 clicks** on controls in all seven kinds, the 3D column, the tool panels, the 2D bar: no failures.
-- **Ten jobs** took 2 to 6 steps each. The table of old and new places is at the end.
+- **Ten jobs** took 2 to 6 steps each; "Many Films" was followed to its window only, because tests cover the
+  rest. The table of old and new places is at the end.
 
 ## What was mended
 
@@ -27,18 +28,23 @@ opening a film to the finished file.
 | The steps of the Lab were ticked for a film because another was analysed | Each film counts for itself |
 | The player's list of speeds, and ticks in the Lab, were higher or lower than what is beside them | One line |
 | Spanish texts cut off at 1100 pixels | A test measures width and height of every text, in both languages |
+| The new bar above a view never came to rest: it took its words away to measure itself, and was asked again. One core of the computer was busy in the 2D and 3D View, without anything to see | It works its width out; `tests/test_rest.py` watches every view at three sizes of window |
+| The Lab was laid out twice on every visit, first too narrow | Once |
+| Two settings of a chart were called "Words"; the tables of the Lab said "Category" and "annotation" where everything else says "Word" and "section" | One name for each thing; exported files keep the names that programs expect |
 | "Sidebar" in tips, an ellipsis on buttons that only open a menu, heads in two styles | One way to say and to write each |
 
 Seen in review and left as it is: the section Record stays open after a recording, because it says where the
 film went; its × closes it.
+
+**Speed**, measured offscreen on a quiet Mac, this version against the one before plan 040: the window is made in
+0.25 s (as before), the Lab opens the first time in 0.47 s (as before), and going to the Lab and back takes 25 ms
+instead of 61. It was 90 ms until the Lab was no longer laid out twice, first too narrow.
 
 ## Not checked
 
 - Gestures on a real trackpad, and recording the 3D View on the real screen. Both are covered by tests with
   made-up input only.
 - Windows and Linux.
-- The speed of the start on a quiet Mac. Measured on a busy one, the window opens in 0.4 to 0.7 s (0.3 to 0.5 s
-  before) and the Lab in 1.0 to 1.4 s (0.8 to 1.2 s before).
 
 ## What could come next
 

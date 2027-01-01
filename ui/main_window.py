@@ -1289,13 +1289,14 @@ class MainWindow(QMainWindow):
     def _on_preview_toggle(self, btn_id):
         """Switch between Mask(0), 2D(1) and 3D(2) previews and the Lab(3)."""
         if btn_id == 0:
-            # Mask preview = frame viewer + scrubber visible; auto-show sidebar
+            # Mask preview = frame viewer + scrubber visible; auto-show sidebar, last, so that
+            # the view that is left isn't made narrow first
             self.frame_scrubber.setVisible(self.state.video_source is not None)
-            self._set_sidebar_visible(True)
             if self.state.video_source is not None:
                 self.preview_stack.setCurrentWidget(self.frame_viewer)
             else:
                 self.preview_stack.setCurrentIndex(0)
+            self._set_sidebar_visible(True)
         elif btn_id == 1:
             # 2D preview — hide scrubber, auto-hide sidebar
             self.frame_scrubber.setVisible(False)
@@ -1346,6 +1347,7 @@ class MainWindow(QMainWindow):
         self._btn_sidebar.blockSignals(True)
         self._btn_sidebar.setChecked(visible)
         self._btn_sidebar.blockSignals(False)
+        self._splitter.refresh()    # now, or the next view is laid out twice: first too narrow
 
     def _on_sidebar_toggle(self, checked):
         """Manual sidebar toggle via hamburger button."""

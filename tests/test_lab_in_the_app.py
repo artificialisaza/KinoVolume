@@ -1,11 +1,12 @@
 """The Lab inside the main window: opening results, cuts on the timeline, closing."""
 
 import pytest
+from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QCloseEvent
 
 from models.result import sampling_of
 from models.video_source import VideoSource
-from tests.conftest import wait
+from tests.conftest import run_interface, wait
 
 
 @pytest.fixture
@@ -38,6 +39,32 @@ def test_the_lab_opens_without_a_film_and_the_old_views_come_back(window, number
     window._btn_mask.click()
     assert window.preview_stack.currentWidget() is window.frame_viewer
     assert window.playback._active and window.frame_scrubber.isVisible()
+
+
+class Widths(QObject):
+    """Every width that a widget gets."""
+
+    def __init__(self, watched):
+        super().__init__(watched)
+        self.seen = []
+        watched.installEventFilter(self)
+
+    def eventFilter(self, _watched, event):
+        if event.type() == QEvent.Resize:
+            self.seen.append(event.size().width())
+        return False
+
+
+def test_going_to_the_lab_and_back_lays_it_out_once(window):
+    window.resize(1280, 860)
+    window._btn_lab.click()
+    run_interface(0.03)
+    widths = Widths(window._lab)
+    window._btn_mask.click()
+    run_interface(0.03)
+    window._btn_lab.click()
+    run_interface(0.03)
+    assert set(widths.seen) <= {window._lab.width()}, "never as narrow as beside the settings"
 
 
 def test_a_generated_result_arrives_with_its_frames(window, numbered_video, monkeypatch):

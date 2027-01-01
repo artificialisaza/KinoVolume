@@ -98,8 +98,8 @@ each kind does.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/outputs/cuvoid_void_1.jpg" alt="A long dark box that runs into the distance, with the title card of the film in front and stripes of colour along its sides"><br><em>Cuboid Void spatial projection. "Glimpse of a Garden" (1957) by Marie Menken.</em></td>
-<td width="50%"><img src="docs/images/outputs/cuboid_unfold.jpg" alt="The box laid flat on a white page: a wide field of stripes, the title card and the card of the end, with flaps to glue"><br><em>Printable PDF unfold generated from the Cuboid Void mesh. "Glimpse of a Garden" (1957) by Marie Menken.</em></td>
+<td width="50%"><img src="docs/images/outputs/cuvoid_void_1.jpg" alt="A long dark box that runs into the distance, with the title card of the film in front and stripes of colour along its sides"><br><em>Cuboid Void spatial projection. "Glimpse of the Garden" (1957) by Marie Menken.</em></td>
+<td width="50%"><img src="docs/images/outputs/cuboid_unfold.jpg" alt="The box laid flat on a white page: a wide field of stripes, the title card and the card of the end, with flaps to glue"><br><em>Printable PDF unfold generated from the Cuboid Void mesh. "Glimpse of the Garden" (1957) by Marie Menken.</em></td>
 </tr>
 <tr>
 <td><img src="docs/images/outputs/cuvoid_chroma.jpg" alt="A pale violet and white block full of strokes, with turquoise columns in it and ragged edges"><br><em>Cuboid Fill spatial volume extracted using Chroma Key. "STREAMSSECTIONSECTIONSSECTIONED" (1971) by Paul Sharits.</em></td>

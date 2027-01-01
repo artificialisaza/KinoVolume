@@ -2589,7 +2589,6 @@
 "Uncertainty": "Incertidumbre",
 "Origin": "Origen",
 "Confidence": "Confianza",
-"Category": "Palabra",
 "Partial": "Incompleto",
 "Type": "Tipo",
 "point|value": "punto",
@@ -3520,5 +3519,6 @@
 "What “Picture” and “Render Video…” save.": "Lo que guardan “Imagen” y “Crear video…”.",
 "The whole film is shown already": "Ya se muestra toda la película",
 "The next word has no place yet: choose a shot, or mark a stretch with I and O": "La próxima palabra no tiene lugar todavía: elige un plano, o marca un tramo con I y O",
-"This chart isn't kept": "Este gráfico no está conservado"
+"This chart isn't kept": "Este gráfico no está conservado",
+"How many": "Cuántas"
 }

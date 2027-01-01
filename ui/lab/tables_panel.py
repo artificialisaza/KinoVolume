@@ -38,7 +38,9 @@ _NOT_FIRST = ("unit_id", "source_id")
 _FIXED = ("type", "origin", "transition", "member_type")   # their values are words of the program
 _TITLES = {"film_title": tr("Film"), "start_timecode": tr("Start"), "end_timecode": tr("End"),
            "duration_s": tr("Duration (s)"), "start_s": tr("Start (s)"), "end_s": tr("End (s)"),
-           "share_of_film_percent": tr("Of film (%)"), "value": tr("Value"), "theme": tr("Group")}
+           "share_of_film_percent": tr("Of film (%)"), "value": tr("Value"), "theme": tr("Group"),
+           "category": tr("Word")}
+_SAID = {"annotation": tr("section")}       # as the rest of the Lab says it; files keep theirs
 
 _COMBINE = ((tr("Mean"), "mean"), (tr("Median"), "median"), (tr("Lowest"), "lowest"),
             (tr("Highest"), "highest"), (tr("Variation"), "variation"))
@@ -75,7 +77,7 @@ def _shown(value, column=""):
     if column == "unit":
         return unit_name(value)
     if column in _FIXED and value:
-        return tr(value, sense="value")
+        return _SAID.get(value) or tr(value, sense="value").replace("_", " ")
     return number(value) if isinstance(value, (int, float)) else str(value)
 
 

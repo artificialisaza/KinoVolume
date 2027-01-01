@@ -145,8 +145,8 @@ KINDS |= {
          Option("order", tr("Order"), "project", (
              ("project", tr("As in the project")), ("most", tr("The largest first")),
              ("least", tr("The smallest first")), ("name", tr("By name")))),
-         Option("most", tr("Words"), 0, ((0, tr("All")), *((n, tr("The first {n}", n=n))
-                                                    for n in (3, 5, 8, 12, 20)))),
+         Option("most", tr("How many"), 0, ((0, tr("All")), *((n, tr("The first {n}", n=n))
+                                                       for n in (3, 5, 8, 12, 20)))),
          Option("upright", tr("Upright bars"), False), Option("numbers", tr("Numbers on them"),
                                                               True)),
         ("topics", "themes")),

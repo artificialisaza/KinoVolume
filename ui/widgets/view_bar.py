@@ -1,6 +1,6 @@
 """The bar above a view: what one can do there, with a word beside each icon."""
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLayout, QSizePolicy, QToolButton, QWidget,
 )
@@ -23,6 +23,7 @@ class ViewBar(QWidget):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.buttons = {}               # name -> button
         self._groups = []               # the buttons that lose their words together
+        self._words = {}                # how wide their words are, see _word
         self._row = QHBoxLayout(self)
         self._row.setContentsMargins(6, 3, 6, 3)
         self._row.setSpacing(2)
@@ -141,8 +142,29 @@ class ViewBar(QWidget):
         return QSize(self._least(), self._row.sizeHint().height())
 
     def _least(self):
-        before = self._wordless
-        self._show_words(len(self._groups))
-        width = self._row.minimumSize().width()
-        self._show_words(max(0, before))
-        return width
+        """How wide the bar is without any words.
+
+        Worked out and never tried: layouts ask for this all the time, and a button that changes
+        makes them ask again, without end.
+        """
+        words = self._groups[:len(self._groups) - max(0, self._wordless)]
+        return self._row.minimumSize().width() - sum(
+            self._word(button) for group in words for button in group if not button.isHidden())
+
+    def _word(self, button):
+        """The width that the word of a button takes; measured once."""
+        key = button, button.text(), button.font().key()
+        if key not in self._words:
+            button.ensurePolished()
+            style, widths = button.toolButtonStyle(), []
+            for look in (Qt.ToolButtonTextBesideIcon, Qt.ToolButtonIconOnly):
+                button.setToolButtonStyle(look)
+                widths.append(max(button.sizeHint().width(), button.minimumWidth()))
+            button.setToolButtonStyle(style)
+            self._words[key] = widths[0] - widths[1]
+        return self._words[key]
+
+    def changeEvent(self, event):
+        if event.type() in (QEvent.StyleChange, QEvent.FontChange):
+            self._words.clear()
+        super().changeEvent(event)

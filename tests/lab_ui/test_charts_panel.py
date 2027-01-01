@@ -1,6 +1,7 @@
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QFormLayout
 
 from lab import charts, coding
 from lab.model import Shot
@@ -145,6 +146,16 @@ def test_a_kept_chart_is_changed_with_undo(session, panel):
     panel.show_chart(chart.id)
     panel.delete()
     assert not session.project.charts and panel.spec["window"] == 5
+
+
+@pytest.mark.parametrize("kind", charts.KINDS)
+def test_no_two_rows_have_the_same_name(panel, kind):
+    panel._on_kind(kind)
+    names = [form.itemAt(row, QFormLayout.LabelRole).widget().text()
+             for form in (panel.form, panel.about, panel._looks) for row in range(form.rowCount())
+             if form.isRowVisible(row) and form.itemAt(row, QFormLayout.LabelRole)]
+    named = [name for name in names if name]
+    assert named and len(named) == len(set(named))
 
 
 def test_the_stretch_belongs_to_one_film(session, panel, film_files):

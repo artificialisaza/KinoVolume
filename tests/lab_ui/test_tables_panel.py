@@ -54,6 +54,24 @@ def test_choosing_a_row_moves_the_cursor_and_back(session, panel):
     assert set(session.selection) == {shots[0].id, shots[1].id, shots[3].id}
 
 
+def test_the_table_speaks_like_the_rest_of_the_lab(session, panel):
+    session.measure("time_span", {"start": 0, "end": 50})
+    track = coding.add_track(session.history, "T")
+    word = coding.add_category(session.history, track.id, "Car")
+    session.history.add(Annotation(source=session.source_id, track=track.id, category=word.id,
+                                   start=0, end=30), text="A word")
+    table = panel.current()
+    fresh(table)
+    assert set(cells(table, "type")) == {"section", "time span"}
+    assert table.model.headerData(table.model.columns.index("category"), Qt.Horizontal) == "Word"
+    table.search.setText("section")
+    assert table.model.rowCount() == 1                  # one finds what one reads
+    table.view.selectRow(0)
+    table.copy()
+    text = QApplication.clipboard().text()
+    assert "category" in text and "annotation" in text  # programs find what is in the files
+
+
 def test_sorting_puts_unknown_last_both_ways(session, panel):
     session.measure("time_span", {"start": 0, "end": 50})
     session.measure("time_span", {"start": 10, "end": 20})
