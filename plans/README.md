@@ -54,6 +54,13 @@ handed to an agent that has never seen this project.
 | [037](037-people-and-things.md) | Extras: faces, shot scale, people, animals and vehicles found by a program | P3 | M | LOW | 036 | DONE |
 | [038](038-two-colours-behind.md) | A background that goes from one colour to another | P3 | S | LOW | 028, 029 | DONE |
 | [039](039-settings.md) | Settings for the whole app; it starts in English and the language is easy to find | P1 | M | LOW | 033 | DONE |
+| [040](040-a-clearer-interface.md) | A clearer interface: what works, what gets in the way, one place for each job | P1 | S | LOW | 039 | DONE |
+| 041 (in [040](040-a-clearer-interface.md)) | Building blocks: icons, sections that fold, the bar above a view, info buttons | P1 | M | LOW | 040 | DONE |
+| 042 (in 040) | The window: seven kinds at a glance, top bar, Export menu, menu bar as the index | P1 | L | MED | 041 | DONE |
+| 043 (in 040) | The 3D and 2D view: a bar with names and one column for how it looks | P1 | L | MED | 041 | IN PROGRESS |
+| 044 (in 040) | The Lab: tools as a menu that says what to do, a panel for each page, first steps | P1 | L | MED | 041 | IN PROGRESS |
+| 045 (in 040) | Guides, first steps, README and all pictures | P1 | L | LOW | 042, 043, 044 | TODO |
+| 046 (in 040) | A second look with fresh eyes, and what could come next | P1 | M | LOW | 045 | TODO |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 

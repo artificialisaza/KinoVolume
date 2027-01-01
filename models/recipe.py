@@ -37,7 +37,7 @@ FIELDS = {
         "cuboid_border_right": Field("x", _BORDERS),
         "cuboid_border_top": Field("y", _BORDERS),
         "cuboid_border_bottom": Field("y", _BORDERS),
-        "cuboid_fill_mode": Field(("Void", "Fill"), tr("Fill mode")),
+        "cuboid_fill_mode": Field(("Void", "Fill"), tr("Kind")),
         "cuboid_preview_enabled": Field(_FLAG, tr("3D preview")),
         "fill_count": Field((0, 1_000_000), tr("Planes")),
         "fill_spacing": Field((0.1, 20.0), tr("Spacing")),
@@ -264,8 +264,8 @@ def changes(old, new):
         if before["skip"] != after["skip"]:
             said.append(tr("Skip"))
     if old.get("mode") != new.get("mode"):
-        said.append(tr("Mode"))
-    return said
+        said.append(tr("Kind"))
+    return list(dict.fromkeys(said))
 
 
 # --- values ---------------------------------------------------------------------------------

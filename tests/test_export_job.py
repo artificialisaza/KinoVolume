@@ -203,6 +203,7 @@ def test_preview_and_export_read_each_face_once(window, cuboid, monkeypatch):
     monkeypatch.setattr("PIL.Image.open", count)
     window._generating_mode = "Cuboid"
     window._on_generation_finished(cuboid)
+    monkeypatch.setattr("ui.paper_dialog.PaperDialog.exec", lambda dialog: 1)
     window._on_export_pdf()
     window._on_preview_toggle(1)
     window._on_preview_toggle(2)

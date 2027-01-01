@@ -12,9 +12,10 @@ class ExportStatus(QWidget):
         super().__init__(parent)
         self._queue, self._verb = queue, verb
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 2, 8, 2)
+        layout.setContentsMargins(8, 0, 8, 0)
         self.label = QLabel()
         self.cancel_btn = QPushButton(tr("Cancel"))
+        self.cancel_btn.setObjectName("linkButton")     # low, or the whole line gets high
         self.cancel_btn.setToolTip(tr("Stop this; existing files stay as they are"))
         self.cancel_btn.clicked.connect(queue.cancel_current)
         layout.addWidget(self.label)

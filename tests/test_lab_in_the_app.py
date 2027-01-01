@@ -30,13 +30,14 @@ def test_the_lab_opens_without_a_film_and_the_old_views_come_back(window, number
     assert window.preview_stack.currentWidget() is window._lab
     assert not window.frame_scrubber.isVisible() and not window.playback._active
     window._btn_mask.click()
-    assert window.frame_scrubber.isVisible() and window.preview_stack.currentIndex() == 0
+    assert window.preview_stack.currentIndex() == 0
+    assert not window.frame_scrubber.isVisible(), "without a film there is no time to show"
     open_video(window, str(numbered_video))
     window._btn_lab.click()
     assert window._lab.session.source.frame_count == 120
     window._btn_mask.click()
     assert window.preview_stack.currentWidget() is window.frame_viewer
-    assert window.playback._active
+    assert window.playback._active and window.frame_scrubber.isVisible()
 
 
 def test_a_generated_result_arrives_with_its_frames(window, numbered_video, monkeypatch):

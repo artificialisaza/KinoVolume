@@ -1,13 +1,13 @@
 """The results of this session: a button with their list, and the question what to keep."""
 
-
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QPushButton, QToolButton, QVBoxLayout,
+    QPushButton, QVBoxLayout,
 )
 
+from ui.widgets.popup_button import PopupButton
 from utils.language import language, moment, tr
 
 THUMBNAIL = QSize(96, 60)
@@ -79,7 +79,7 @@ def _fill(widget, items):
     widget.setFixedHeight(_ROW * max(1, min(_MOST_ROWS, len(items))) + 6)
 
 
-class ResultsButton(QToolButton):
+class ResultsButton(PopupButton):
     """Opens the list.  What is asked for goes out as a signal; the window does it."""
 
     chosen = Signal(object)
@@ -93,8 +93,6 @@ class ResultsButton(QToolButton):
     def __init__(self, shelf, parent=None):
         super().__init__(parent)
         self._shelf = shelf
-        self.setToolTip(tr("All results of this session: go back to one, save it or delete it"))
-        self.setVisible(False)
 
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
@@ -182,8 +180,12 @@ class ResultsButton(QToolButton):
     def _refresh(self):
         shelf = self._shelf
         waiting = len(shelf.unsaved())
-        self.setVisible(bool(shelf.items))
-        self.setText(tr("Results: {items} ▾", items=len(shelf.items)))
+        self.setEnabled(bool(shelf.items))
+        self.setToolTip(
+            tr("All results of this session: go back to one, save it or delete it") if shelf.items
+            else tr("There is no result yet."))
+        self.setText(tr("Results: {items}", items=len(shelf.items)) if shelf.items
+                     else tr("Results"))
         self.hint.setText(
             tr("{waiting} not saved yet. Click a result to see it.", waiting=waiting) if waiting
             else tr("All are saved. Click a result to see it."))

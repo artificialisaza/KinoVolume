@@ -1,20 +1,22 @@
-from PySide6.QtCore import Signal
+"""What will be made, and the buttons that make it."""
+
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QGroupBox,
-    QHBoxLayout,
-    QMessageBox,
-    QProgressBar,
-    QPushButton,
-    QLabel,
-    QVBoxLayout,
+    QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QToolButton, QVBoxLayout,
+    QWidget,
 )
 
 from config import MEMORY_WARN_THRESHOLD_MB
 from processing import estimates
+from ui import icons
+from ui.widgets.short_label import ShortLabel
 from utils.language import tr
 
+#: Bytes from which a volume is so large that it is said in another colour
+_LARGE = 1_000_000_000
 
-class GeneratePanel(QGroupBox):
+
+class GeneratePanel(QWidget):
     """Generate button, progress bar, and cancel control."""
 
     generation_started = Signal()
@@ -32,31 +34,41 @@ class GeneratePanel(QGroupBox):
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
 
-        # Estimate warning (shown when fill mode for large outputs)
-        self.estimate_label = QLabel("")
-        self.estimate_label.setObjectName("estimateLabel")
+        # What these settings make, as the panel above says it
+        self.result_label = ShortLabel()
+        self.result_label.setObjectName("resultLine")
+        layout.addWidget(self.result_label)
+
+        self.estimate_label = QLabel()
+        self.estimate_label.setObjectName("warningLabel")
         self.estimate_label.setWordWrap(True)
-        self.estimate_label.setStyleSheet(
-            "color: #d4a017; font-size: 11px; background: transparent;"
-        )
         self.estimate_label.setVisible(False)
         layout.addWidget(self.estimate_label)
 
         self.generate_btn = QPushButton(tr("Generate"))
         self.generate_btn.setObjectName("generateButton")
-        self.generate_btn.setToolTip(tr("Start processing the video with current settings"))
+        self._tip = tr("Start processing the video with current settings")
         layout.addWidget(self.generate_btn)
 
-        self.queue_btn = QPushButton(tr("Add to Queue"))
-        self.queue_btn.setToolTip(
+        self.queue_btn = QToolButton()
+        self.queue_btn.setText(tr("Add to Queue"))
+        self._queue_tip = (
             tr("Make this volume in the background. You can go on working meanwhile, change the\n"
                "settings and add more: they are made one after another"))
-        self.many_btn = QPushButton(tr("Many Films…"))
+        self.many_btn = QToolButton()
+        self.many_btn.setText(tr("Many Films…"))
         self.many_btn.setToolTip(tr("Make the same volume of several films, or of parts of them"))
         row = QHBoxLayout()
-        row.addWidget(self.queue_btn)
-        row.addWidget(self.many_btn)
+        row.setSpacing(4)
+        for button, picture in ((self.queue_btn, "queue"), (self.many_btn, "films")):
+            button.setObjectName("viewTool")
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            icons.put(button, picture, 15)
+            row.addWidget(button)
+        row.insertStretch(1)
         layout.addLayout(row)
 
         self.cancel_btn = QPushButton(tr("Cancel"))
@@ -69,7 +81,7 @@ class GeneratePanel(QGroupBox):
         self.progress_bar.setVisible(False)
         layout.addWidget(self.progress_bar)
 
-        self.status_label = QLabel(tr("Ready"))
+        self.status_label = QLabel()
         self.status_label.setObjectName("infoLabel")
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
@@ -85,12 +97,22 @@ class GeneratePanel(QGroupBox):
         """A volume needs time: one frame isn't enough to generate from."""
         vs = self._state.video_source
         too_short = vs is not None and vs.frame_count < 2
-        self.generate_btn.setEnabled(not too_short)
-        self.queue_btn.setEnabled(vs is not None and not too_short)
-        self.status_label.setText(
-            tr("This video has only one frame. Generating needs at least two.")
-            if too_short else tr("Ready")
-        )
+        for button, tip in ((self.generate_btn, self._tip), (self.queue_btn, self._queue_tip)):
+            button.setEnabled(vs is not None and not too_short)
+            button.setToolTip(tip if vs is not None else tr("Open a film first."))
+        self._say(tr("This video has only one frame. Generating needs at least two.")
+                  if too_short else "")
+
+    def _say(self, text):
+        """What goes on, or went on; without that there is no empty line."""
+        self.status_label.setText(text)
+        self.status_label.setVisible(bool(text))
+
+    def show_result(self, line, details=""):
+        """What the settings make: in one line, and all the numbers behind it."""
+        self.result_label.setText(line)
+        self.result_label.setToolTip(details)
+        self.result_label.setVisible(bool(line))
 
     def validate(self):
         """Check prerequisites before generation. Returns True if OK."""
@@ -128,12 +150,12 @@ class GeneratePanel(QGroupBox):
         Returns False to abort.
         """
         def measuring():
-            self.status_label.setText(tr("Checking the disk space…"))
+            self._say(tr("Checking the disk space…"))
             self.status_label.repaint()
 
         before = self.status_label.text()
         lacking = estimates.lacks_room(self._state, folder, measuring)
-        self.status_label.setText(before)
+        self._say(before)
         if lacking is None:
             return True
         needed, free = lacking
@@ -160,7 +182,7 @@ class GeneratePanel(QGroupBox):
         self.cancel_btn.setVisible(True)
         self.progress_bar.setVisible(True)
         self.progress_bar.setValue(0)
-        self.status_label.setText(tr("Processing…"))
+        self._say(tr("Processing…"))
         self.generation_started.emit()
 
         processor.start()
@@ -183,30 +205,29 @@ class GeneratePanel(QGroupBox):
     def _on_cancel(self):
         if self._processor and self._processor.isRunning():
             self._processor.cancel()
-            self.status_label.setText(tr("Cancelling…"))
+            self._say(tr("Cancelling…"))
             self.cancel_btn.setEnabled(False)
 
     def _on_cancelled(self):
         self._reset_ui()
-        self.status_label.setText(tr("Cancelled."))
+        self._say(tr("Cancelled."))
         self.generation_cancelled.emit()
 
     def _on_progress(self, current, total):
         pct = int(100 * current / total) if total > 0 else 0
         self.progress_bar.setValue(pct)
-        self.status_label.setText(tr("Frame {current} / {total}…", current=current, total=total))
+        self._say(tr("Frame {current} / {total}…", current=current, total=total))
 
     def _on_finished(self, result):
         self._reset_ui()
         if result:
-            self.status_label.setText(
-                tr("Done — {get} frames processed.", get=result.get('frames_processed', '?'))
-            )
+            self._say(
+                tr("Done — {get} frames processed.", get=result.get('frames_processed', '?')))
         self.generation_finished.emit(result)
 
     def _on_error(self, message):
         self._reset_ui()
-        self.status_label.setText(tr("Error: {message}", message=message))
+        self._say(tr("Error: {message}", message=message))
         # Before the dialog, which waits for the user
         self.generation_failed.emit()
         QMessageBox.critical(self, tr("Generation Error"), message)
@@ -224,46 +245,13 @@ class GeneratePanel(QGroupBox):
         self.progress_bar.setVisible(False)
 
     def update_estimate(self):
-        """Compute and display disk space / performance estimate."""
+        """Say so before a filled volume that takes much room."""
         s = self._state
-        vs = s.video_source
-        if vs is None:
-            self.estimate_label.setVisible(False)
-            return
-
-        # Only show for cuboid fill mode
-        if s.current_mode != "Cuboid" or getattr(s, "cuboid_fill_mode", "Void") != "Fill":
-            self.estimate_label.setVisible(False)
-            return
-
-        num_frames = max(1, (s.last_frame - s.initial_frame) // s.sampling_rate + 1)
-        mask_w = vs.width - s.cuboid_border_left - s.cuboid_border_right
-        mask_h = vs.height - s.cuboid_border_top - s.cuboid_border_bottom
-        if mask_w < 2 or mask_h < 2:
-            self.estimate_label.setVisible(False)
-            return
-
-        # Estimate bytes per frame: PNG is ~60% of raw for typical video frames
-        extraction_mode = getattr(s, "extraction_mode", "none")
-        chroma_on = getattr(s, "chroma_enabled", False)
-        if chroma_on and extraction_mode == "none":
-            extraction_mode = "chroma"
-        channels = 4 if extraction_mode != "none" else 3
-        raw_bytes = mask_w * mask_h * channels
-        # PNG compression ratio ~0.5–0.7 for photographic content
-        png_bytes = int(raw_bytes * 0.6)
-        total_bytes = png_bytes * num_frames
-
-        # Format size
-        if total_bytes > 1024**3:
-            size_str = f"{total_bytes / 1024**3:.1f} GB"
-        else:
-            size_str = f"{total_bytes / 1024**2:.0f} MB"
-
-        warn_icon = "\u26a0"  # ⚠
-        self.estimate_label.setText(
-            tr("{warn_icon} Fill mode: {num_frames} frames × {mask_w}×{mask_h} px\n"
-               "Estimated disk usage: {size_str}", warn_icon=warn_icon, num_frames=num_frames,
-               mask_w=mask_w, mask_h=mask_h, size_str=size_str)
-        )
-        self.estimate_label.setVisible(True)
+        filled = (s.video_source is not None and s.current_mode == "Cuboid"
+                  and s.cuboid_fill_mode == "Fill")
+        size = estimates.fill_bytes(s) if filled else 0
+        self.estimate_label.setVisible(size > _LARGE)
+        if size > _LARGE:
+            self.estimate_label.setText(
+                tr("That is about {size:.1f} GB on your disk. A higher skip value, a shorter "
+                   "part or a smaller area needs less.", size=size / 1e9))
