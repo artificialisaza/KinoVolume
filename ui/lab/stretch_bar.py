@@ -2,13 +2,15 @@
 
 import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget
+from PySide6.QtWidgets import QLabel, QLineEdit, QMenu, QVBoxLayout, QWidget
 
 from lab import LabError
 from lab.features import FEATURES
 from lab.sound import HEARD
 from lab.units import clock, parse_time, seconds
+from ui.lab.parts import ControlRow, tool_button
 from ui.lab.timeline import TONES
+from ui.widgets.info_button import InfoButton
 from utils.language import tr
 
 
@@ -18,9 +20,10 @@ class StretchBar(QWidget):
     def __init__(self, session, timeline, parent=None):
         super().__init__(parent)
         self.session, self.timeline = session, timeline
-        row = QHBoxLayout(self)
-        row.setContentsMargins(6, 3, 6, 3)
-        row.setSpacing(3)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        row = ControlRow(below=True)
+        column.addWidget(row)
         self.whole = self._button(
             tr("Whole film"), tr("Show the whole film, and again the part you were in (W)"),
             self._on_whole)
@@ -34,38 +37,34 @@ class StretchBar(QWidget):
             tr("Chosen"), tr("Show only what is chosen, from the first beginning to the last end"),
             lambda: self._show(self._chosen()))
         self.back = self._button(
-            "◀", tr("One stretch back, equally long"), lambda: self._turn(-1))
+            tr("Back"), tr("One stretch back, equally long"), lambda: self._turn(-1), "left")
         self.start = self._field(tr("From"))
         self.end = self._field(tr("To"))
-        self.on = self._button("▶", tr("One stretch on, equally long"), lambda: self._turn(1))
+        self.on = self._button(tr("On"), tr("One stretch on, equally long"), lambda: self._turn(1),
+                               "right")
         self.long = QLabel()
-        self.long.setStyleSheet("color: #999999")
+        self.long.setObjectName("quiet")
         for widget in (self.whole, self.shot, self.marked, self.chosen):
-            row.addWidget(widget)
-        row.addSpacing(10)
+            row.put(widget)
+        row.put(InfoButton("stretch"))
+        row.add_line()
         for widget in (self.back, self.start, QLabel("–"), self.end, self.on, self.long):
-            row.addWidget(widget)
-        row.addStretch(1)
+            row.put(widget)
+        row.add_stretch()
         self.curves = self._button(tr("Curves"), tr("Which curves are shown below the tracks"),
-                                   lambda: None)
-        self.curves.setPopupMode(QToolButton.InstantPopup)
-        self.curves.setMenu(QMenu(self.curves))
+                                   menu=QMenu(self))
         self.curves.menu().aboutToShow.connect(self._fill_curves)
-        row.addWidget(self.curves)
+        row.put(self.curves)
         for signal in (session.window_changed, session.film_changed, session.marks_changed,
                        session.selection_changed, session.changed, session.replaced,
                        session.cursor.moved):
             signal.connect(self.renew)
         self.renew()
 
-    def _button(self, text, tip, work):
-        button = QToolButton()
-        button.setText(text)
-        button.setToolTip(tip)
+    def _button(self, text, tip, work=None, icon="", menu=None):
+        button = tool_button(text, icon, tip, work, menu=menu, words=not icon)
         button.setAccessibleName(tip.split(",")[0])
-        button.setStyleSheet("padding: 3px 6px")
         button.setFocusPolicy(Qt.NoFocus)       # the keys stay with the views
-        button.clicked.connect(lambda _=False: work())
         return button
 
     def _field(self, name):
@@ -162,6 +161,9 @@ class StretchBar(QWidget):
             return
         start, end = session.window
         self.whole.setChecked(session.is_whole())
+        self.whole.setToolTip(
+            tr("Back to the part you were in (W)") if session.is_whole() and session.fragment
+            else tr("Show the whole film, and again the part you were in (W)"))
         self.whole.setEnabled(not session.is_whole() or session.fragment is not None)
         self.shot.setEnabled(self._shot() is not None)
         self.marked.setEnabled(session.marks is not None)

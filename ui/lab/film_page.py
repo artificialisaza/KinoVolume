@@ -2,18 +2,21 @@
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QComboBox, QHBoxLayout, QScrollArea, QSplitter, QToolButton,
-    QVBoxLayout, QWidget)
+    QApplication, QComboBox, QMenu, QScrollArea, QSplitter, QVBoxLayout, QWidget)
 
-from lab.tools import TOOLS
+from lab.tools import TOOL_GROUPS, TOOLS
+from ui import icons
 from ui.lab.canvas import PictureView, SliceView
 from ui.lab.film_view import Tools
+from ui.lab.parts import ControlRow, tool_button
 from ui.lab.player import LabPlayer
 from ui.lab.slices import SliceService
 from ui.lab.stretch_bar import StretchBar
 from ui.lab.timeline import Timeline
 from ui.lab.volume_drawing import EVERYTHING
 from ui.lab.volume_view import VolumeView
+from ui.widgets.info_button import InfoButton
+from ui.widgets.short_label import ShortLabel
 from utils.language import tr
 
 LAYOUTS = ((tr("All views"), "all"), (tr("Picture"), "frame"), (tr("3D volume"), "volume"),
@@ -77,34 +80,40 @@ class FilmPage(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addLayout(self._tool_row())
+        column.addWidget(self._tool_row())
         column.addWidget(self._all, 1)
         column.addWidget(self.player.bar)
         self.tools.changed.connect(self._show_tool)
+        self.tools.stepped.connect(self._show_tool)
 
     def _tool_row(self):
-        row = QHBoxLayout()
-        row.setContentsMargins(6, 3, 6, 3)
-        row.setSpacing(3)
-        self._buttons = QButtonGroup(self)
-        for tool in TOOLS.values():
-            button = QToolButton()
-            button.setText(tool.title)
-            button.setCheckable(True)
-            button.setToolTip(f"{tool.title} ({tool.key})\n{tool.help}")
-            button.setAccessibleName(tool.title)
-            button.setStyleSheet("padding: 3px 6px")
-            button.setProperty("tool", tool.name)
-            button.clicked.connect(lambda _, name=tool.name: self.tools.take(name))
-            self._buttons.addButton(button)
-            row.addWidget(button)
-        row.addStretch(1)
-        self.snap = QToolButton()
-        self.snap.setText(tr("Snap"))
-        self.snap.setCheckable(True)
+        row = ControlRow()
+        self.tool_menu = QMenu(self)
+        self.tool_menu.setToolTipsVisible(True)
+        self._takes = {}                # name -> its line in the menu
+        for title, names in TOOL_GROUPS:
+            if title:
+                self.tool_menu.addSeparator()
+                self.tool_menu.addAction(title).setEnabled(False)
+            for name in names:
+                tool = TOOLS[name]
+                action = self.tool_menu.addAction(
+                    icons.icon(name), f"{tool.title}: {tool.use}\t{tool.key}",
+                    lambda name=name: self.tools.take(name))
+                action.setToolTip(tool.help)
+                self._takes[name] = action
+        self.tool_button = tool_button(tr("Select"), "select", menu=self.tool_menu, checks=True)
+        self.tool_button.setObjectName("toolInHand")
+        self.tool_button.setMinimumWidth(max(
+            self.tool_button.fontMetrics().horizontalAdvance(tool.title)
+            for tool in TOOLS.values()) + 58)       # so that nothing beside it moves
+        self.hint = ShortLabel(least=40)
+        self.hint.setObjectName("quiet")
+        self.snap = tool_button(
+            tr("Snap"), "snap",
+            tr("Times snap to cuts, sections, marks and the crosshair.\n"
+               "Hold Alt to turn it off for a moment"), checks=True)
         self.snap.setChecked(True)
-        self.snap.setToolTip(tr("Times snap to cuts, sections, marks and the crosshair.\n"
-                                "Hold Alt to turn it off for a moment"))
         self.snap.toggled.connect(self.tools.set_snapping)
         self.layout_box = QComboBox()
         self.layout_box.setAccessibleName(tr("Views to show"))
@@ -112,14 +121,30 @@ class FilmPage(QWidget):
         for title, name in LAYOUTS:
             self.layout_box.addItem(title, name)
         self.layout_box.currentIndexChanged.connect(lambda _: self._lay_out())
-        row.addWidget(self.snap)
-        row.addWidget(self.layout_box)
+        row.add_widget(self.tool_button)    # never without its name
+        row.put(InfoButton("tools"))
+        row.add_widget(self.hint, 1)
+        row.put(self.snap, self.layout_box, InfoButton("one_film"))
         self._show_tool()
         return row
 
     def _show_tool(self):
-        for button in self._buttons.buttons():
-            button.setChecked(button.property("tool") == self.tools.current.name)
+        """Which tool is in hand, and what it waits for."""
+        tool = self.tools.current
+        measures = tool.name != "select"
+        self.tool_button.setText(tool.title)
+        self.tool_button.setChecked(measures)
+        icons.put(self.tool_button, tool.name)
+        self.tool_button.setToolTip(
+            tr("{tool} ({key}): {help}", tool=tool.title, key=tool.key, help=tool.help))
+        for name, action in self._takes.items():
+            font = action.font()
+            font.setBold(name == tool.name)
+            action.setFont(font)
+        words = self.tools.waits_for()
+        self.hint.setText(tr("{step}   (Escape: back to “Select”)", step=words)
+                          if measures else words)
+        self.hint.setToolTip(self.hint.text())
 
     # -- which views are shown ----------------------------------------------------------
 

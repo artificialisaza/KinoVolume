@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (
 
 from lab.coding import no_word
 from lab.units import clock
+from ui import icons
 from ui.lab import style
-from ui.lab.side_panel import heading, row_of_buttons, swatch
+from ui.lab.side_panel import row_of_buttons, swatch
 from ui.lab.volume_drawing import EVERYTHING
 from utils.language import tr
 
@@ -215,7 +216,10 @@ class MarksButton(QToolButton):
         super().__init__(parent)
         self.session, self.tools = session, tools
         self._sources = sources or (lambda: [session.source_id])
-        self.setText(tr("Marks"))
+        self.setObjectName("viewTool")
+        self.setText(tr("Show"))
+        icons.put(self, "tracks", 17)
+        self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.setToolTip(tr("Choose which sections, groups, measurements and names are drawn"))
         self.setPopupMode(QToolButton.InstantPopup)
         self.list = MarksList()
@@ -238,4 +242,5 @@ class MarksButton(QToolButton):
     def _show_state(self):
         """Say on the button that something is missing, or one looks for it in vain."""
         less = self.tools.hidden or self.tools.only or self.tools.shows != EVERYTHING
-        self.setText(tr("Marks (some hidden)") if less else tr("Marks"))
+        self.setText(tr("Show (some hidden)") if less else tr("Show"))
+        self.setAccessibleName(self.text())

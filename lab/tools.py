@@ -27,28 +27,53 @@ class Tool:
     points: int                 # how many it needs
     help: str
     kind: str = ""              # of the measurement it makes
+    use: str = ""               # what it is for, in a few words
+    steps: tuple = ()           # what it waits for: before the first point, after it, …
 
 
+_OTHER_CORNER = tr("Drag to the opposite corner, or click there")
 TOOLS = {tool.name: tool for tool in (
     Tool("select", tr("Select"), "V", tuple(VIEWS), 1,
-         tr("Click to move the crosshair or choose something; drag what is chosen to change it")),
+         tr("Click to move the crosshair or choose something; drag what is chosen to change it"),
+         use=tr("choose things and change them"),
+         steps=(tr("Click to move the crosshair or choose something; drag what is chosen to "
+                   "change it"),)),
     Tool("time_span", tr("Time span"), "T", ("side", "top", "timeline"), 2,
-         tr("Drag over a stretch of time"), "time_span"),
+         tr("Drag over a stretch of time"), "time_span", tr("how long something lasts"),
+         (tr("Click where it begins, in a slice or in the timeline"),
+          tr("Drag to where it ends, or click there"))),
     Tool("point", tr("Point"), "P", ("frame", "side", "top"), 1,
-         tr("Click to read the colour at a point (average of 3 × 3 pixels)"), "point"),
+         tr("Click to read the colour at a point (average of 3 × 3 pixels)"), "point",
+         tr("the colour at a place"), (tr("Click a point in the picture or in a slice"),)),
     Tool("line", tr("Line"), "L", ("frame",), 2,
-         tr("Drag in the picture: length and direction. Shift: level, upright or 45°"), "line"),
+         tr("Drag in the picture: length and direction. Shift: level, upright or 45°"), "line",
+         tr("length and direction"),
+         (tr("Click the first point in the picture"),
+          tr("Drag to the other end, or click there. Shift: level, upright or 45°"))),
     Tool("angle", tr("Angle"), "A", ("frame",), 3,
-         tr("Three points in the picture; the second is the corner"), "angle"),
+         tr("Three points in the picture; the second is the corner"), "angle",
+         tr("between two directions"),
+         (tr("Click the first point in the picture"), tr("Click the corner"),
+          tr("Click the last point"))),
     Tool("region", tr("Region"), "R", ("frame",), 2,
-         tr("Drag a rectangle: brightness, contrast and colour. Shift: a square"), "region"),
+         tr("Drag a rectangle: brightness, contrast and colour. Shift: a square"), "region",
+         tr("light and colour of a part"),
+         (tr("Click one corner in the picture"), _OTHER_CORNER)),
     Tool("motion_slope", tr("Motion slope"), "S", ("side", "top"), 2,
          tr("Drag along a moving edge in a slice. This is speed in the picture, not in the "
-            "world: that also depends on the distance and on the camera"), "motion_slope"),
+            "world: that also depends on the distance and on the camera"), "motion_slope",
+         tr("how fast something moves"),
+         (tr("Click on a moving edge in one of the slices"),
+          tr("Drag along the edge, or click farther on it"))),
     Tool("box", tr("Box"), "B", ("frame", "side", "top"), 2,
          tr("Drag a region: it is measured in every frame of the marked time, or of the shot. "
-            "In a slice, drag its time and extent"), "box"),
+            "In a slice, drag its time and extent"), "box", tr("a part through time"),
+         (tr("Click one corner, in the picture or in a slice"), _OTHER_CORNER)),
 )}
+#: How they stand in a menu: to choose, for time, on the picture, in picture and time
+TOOL_GROUPS = (("", ("select",)), (tr("Time"), ("time_span",)),
+               (tr("On the picture"), ("point", "line", "angle", "region")),
+               (tr("In picture and time"), ("motion_slope", "box")))
 
 
 def tool_for_key(key):

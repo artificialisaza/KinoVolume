@@ -14,7 +14,9 @@ from lab import compare
 from lab.wording import NOT_KNOWN, change, number, unit_name, with_unit
 from ui.lab import actions, style
 from ui.lab.choices import choices, fill, sections_of
-from ui.lab.side_panel import ask_for_color, heading, row_of_buttons, set_text, swatch
+from ui.lab.parts import head
+from ui.lab.side_panel import ask_for_color, row_of_buttons, set_text, swatch
+from ui.widgets.section import Section
 from utils.language import counted, tr
 
 _ID = Qt.UserRole
@@ -54,14 +56,15 @@ class GroupList(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(4)
-        column.addWidget(heading(tr("GROUPS AND THEMES")))
+        column.addLayout(head(tr("Groups and themes"), "groups"))
         column.addWidget(self.tree, 1)
         column.addLayout(row_of_buttons(
-            (tr("New"), tr("Make a group of what is chosen, marked, or the shot here"), self.new),
+            (tr("New group"), tr("Make a group of what is chosen, marked, or the shot here"),
+             self.new),
             (tr("In / out"), tr("Put what is chosen in this group, or take it out"),
              lambda: self._with_one(lambda group: actions.put_in_theme(session, group.id))),
-            (tr("Colour"), tr("Change the colour of this group"), self.recolor),
-            (tr("Delete"), tr("Delete these groups. Their sections stay"), self.delete)))
+            (tr("Colour…"), tr("Change the colour of this group"), self.recolor),
+            (tr("Delete group"), tr("Delete these groups. Their sections stay"), self.delete)))
         for signal in (session.replaced, session.changed, session.highlight_changed):
             signal.connect(self.renew)
         self._filling = False
@@ -292,15 +295,18 @@ class ComparePanel(QWidget):
         self.bars.taken.connect(self._take)
         self.warning = QLabel()
         self.warning.setWordWrap(True)
-        self.warning.setStyleSheet("color: #999999")
+        self.warning.setObjectName("aside")
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 6, 0, 0)
         column.setSpacing(4)
-        column.addWidget(heading(tr("COMPARE")))
-        for widget in (*self.sides, self.numbers, self.warning,
-                       heading(tr("EACH FILM")), self.films,
-                       heading(tr("BESIDE EACH OTHER")), self.alignment, self.bars):
-            column.addWidget(widget)
+        for title, name, widgets in (
+                (tr("Compare"), "compare", (*self.sides, self.numbers, self.warning)),
+                (tr("Each film"), "films", (self.films,)),
+                (tr("Beside each other"), "beside", (self.alignment, self.bars))):
+            section = Section(title, f"lab_groups_{name}")
+            for widget in widgets:
+                section.body.addWidget(widget)
+            column.addWidget(section)
         column.addStretch(1)
         self._old = True
         for signal in (session.replaced, session.changed, session.features_changed,

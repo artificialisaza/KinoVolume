@@ -7,11 +7,11 @@ itself.  ``TickButton`` chooses several of a list, such as films.
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit,
-    QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel,
+    QLineEdit, QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from lab import charts
-from ui.lab.side_panel import ask_for_color, heading, swatch
+from ui.lab.side_panel import ask_for_color, swatch
 from utils.language import tr
 
 _OWN = "own"                    # in the box of the background: ask for a colour
@@ -153,7 +153,8 @@ class StyleFields(QWidget):
 
         self.colors = QGridLayout()
         self.colors.setSpacing(3)
-        self.colors_title = heading(tr("COLOURS IN THIS CHART"))
+        self.colors_title = QLabel(tr("Colours in this chart"))
+        self.colors_title.setObjectName("panelHead")
         self.colors_title.setToolTip(tr("Click one to change it in this chart only"))
         form = _form()
         self._size = self._pair(self.across, self.up)

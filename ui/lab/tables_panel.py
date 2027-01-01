@@ -585,7 +585,7 @@ class TablesPanel(QTabWidget):
         self.setDocumentMode(True)
         self.tabBar().setDrawBase(False)
         export = QToolButton()
-        export.setText(tr("Export…"))
+        export.setText(tr("Export tables…"))
         export.setToolTip(tr("Save tables for a spreadsheet or a statistics program"))
         export.clicked.connect(lambda: self.export_wanted.emit())
         self.setCornerWidget(export)

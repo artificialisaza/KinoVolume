@@ -10,33 +10,33 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSlider, QToolButton, QVBoxLayout,
-    QWidget)
+    QComboBox, QLabel, QScrollArea, QSlider, QVBoxLayout, QWidget)
 
 from lab import compare
 from lab.units import clock, seconds
 from lab.wording import with_unit
 from ui.lab import style
-from ui.lab.boxes import VIEWS, Block, BoxCamera, Pictures, draw_lines, place_under
+from ui.lab.boxes import Block, BoxCamera, Pictures, draw_lines, place_under
 from ui.lab.canvas import image_of
 from ui.lab.choices import (
     CHOSEN, FILMS, MARKED, SHOTS, FilmsButton, fill, groups_at, kinds, sections_of)
 from ui.lab.figure_dialog import FigureDialog, Volume
 from ui.lab.film_view import Tools
 from ui.lab.marks_list import MarksButton
-from ui.lab.on_volume import Marker, MarkingButton, WordTarget
+from ui.lab.on_volume import FIT, LookFrom, Marker, MarkingButton, WordTarget
+from ui.lab.parts import ControlRow, label, tool_button
 from ui.lab.section_loader import FINE, SectionLoader
 from ui.lab.volume_drawing import Scene, VolumeDrawing
 from ui.lab.volume_view import Hand, ghost_of, target_at
 from ui.preview.navigation import NavigationSettings
-from ui.widgets.choice import Choice
+from ui.widgets.info_button import InfoButton
+from ui.widgets.transport_bar import transport_icon
 from utils.language import tr
 
 MOST = 12                       # volumes that are loaded at once
 _CELL = 230, 205
 _TITLE = 34
 _TICK_MS = 33
-_FIT = "Fit"
 _LEAST_FOR_NAMES = 200          # pixels of a cell; names in smaller ones are only clutter
 
 
@@ -479,35 +479,32 @@ class SectionsView(QWidget):
         self.equal.setToolTip(tr("Equal seconds: one second is as deep in all of them.\n"
                                  "Equal length: all are as deep as the longest"))
         self.equal.activated.connect(lambda _: self._on_equal())
-        self.equal.setMinimumWidth(100)
-        self.view = Choice(["View…", _FIT, *VIEWS])
-        self.view.setAccessibleName(tr("Look from"))
-        self.view.setMinimumWidth(80)
-        self.view.activated.connect(self._on_view)
-        self.single = QToolButton()
-        self.single.setText(tr("One at a time"))
-        self.single.setCheckable(True)
-        self.single.setToolTip(tr("On: one section fills the page, and ◀ ▶ go to the next.\n"
-                                  "Off: all are side by side in one scale"))
+        self.view = LookFrom()
+        self.view.wanted.connect(self._on_view)
+        self.single = tool_button(
+            tr("One at a time"), "box", tr("On: one section fills the page, and the arrows beside "
+                                           "it go to the next.\n"
+                                           "Off: all are side by side in one scale"), checks=True)
         self.single.toggled.connect(lambda on: self.canvas.show_single(on))
-        self.back, self.next = QToolButton(), QToolButton()
-        for button, text, tip, by in ((self.back, "◀", tr("The section before (left arrow)"), -1),
-                                      (self.next, "▶", tr("The next section (right arrow)"), 1)):
-            button.setText(text)
-            button.setToolTip(tip)
-            button.clicked.connect(lambda _=False, by=by: self.canvas.step(by))
+        self.back, self.next = (
+            tool_button(name, icon, tip, lambda by=by: self.canvas.step(by), words=False)
+            for name, icon, tip, by in (
+                (tr("Section before"), "left", tr("The section before (left arrow)"), -1),
+                (tr("Next section"), "right", tr("The next section (right arrow)"), 1)))
         self.count = QLabel()
         self.count.setFont(style.digits(11))
         self.marks = MarksButton(session, tools, lambda: list(dict.fromkeys(
             section.source for section in self.canvas.sections)))
         self.marking = MarkingButton(tools)
-        self.save = QToolButton()
-        self.save.setText(tr("Save…"))
-        self.save.setToolTip(tr("Save one volume, or all on one sheet, as a picture or a video"))
-        self.save.clicked.connect(lambda: self.figure_wanted.emit())
-        self.play = QPushButton(tr("Play all"))
-        self.play.setCheckable(True)
-        self.play.setToolTip(tr("Let all sections run together, each from its beginning"))
+        self.save = tool_button(
+            tr("Save view…"), "camera",
+            tr("Save one volume, or all on one sheet, as a picture or a video"),
+            lambda: self.figure_wanted.emit())
+        self.play = tool_button(tr("Play all"), "",
+                                tr("Let all sections run together, each from its beginning"),
+                                checks=True)
+        self.play.setIcon(transport_icon("play"))
+        self.play.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.play.toggled.connect(self._on_play)
         self.place = QSlider(Qt.Horizontal)
         self.place.setRange(0, 1000)
@@ -516,17 +513,15 @@ class SectionsView(QWidget):
         self.time = QLabel("0.0 s")
         self.time.setFont(style.digits(11))
         self.time.setMinimumWidth(60)
-        above, below = QHBoxLayout(), QHBoxLayout()
-        for bar, widgets in (
-                (above, (QLabel(tr("Show")), self.what, self.films, self.single, self.back,
-                         self.count, self.next)),
-                (below, (self.play, self.place, self.time, self.view, self.equal, self.marks,
-                         self.marking, self.save))):
-            bar.setContentsMargins(8, 4, 8, 4)
-            bar.setSpacing(6)
-            for widget in widgets:
-                bar.addWidget(widget, 1 if widget is self.place else 0)
-        above.addStretch(1)
+        above, below = ControlRow(), ControlRow(below=True)
+        above.put(label(tr("Volumes of")), self.what, self.films)
+        above.add_line()
+        above.put(self.back, self.count, self.next, self.single)
+        above.add_stretch()
+        above.put(self.equal, self.view, InfoButton("sections"))
+        below.add_widget(self.play)
+        below.add_widget(self.place, 1)
+        below.put(self.time, self.marks, InfoButton("volume_marks"), self.marking, self.save)
         self.area = QScrollArea()
         self.area.setWidget(self.canvas)
         self.area.setWidgetResizable(True)
@@ -537,9 +532,9 @@ class SectionsView(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addLayout(above)
+        column.addWidget(above)
         column.addWidget(self.area, 1)
-        column.addLayout(below)
+        column.addWidget(below)
         self._timer = QTimer(self, interval=_TICK_MS)
         self._timer.timeout.connect(self._tick)
         self._then = 0.0
@@ -586,13 +581,12 @@ class SectionsView(QWidget):
         self.canvas.equal = self.equal.currentData()
         self.canvas.renew()
 
-    def _on_view(self, index):
-        name, camera = self.view.itemText(index), self.canvas.camera
-        if name == _FIT:
+    def _on_view(self, name):
+        camera = self.canvas.camera
+        if name == FIT:
             camera.look_from(replace(camera.look(), zoom=1.0, shift=(0.0, 0.0)))
-        elif index:
+        else:
             camera.view(name)
-        self.view.setCurrentIndex(0)
 
     def figure_dialog(self, parent):
         """The dialog that saves what is shown, or None if there is nothing."""
@@ -617,6 +611,7 @@ class SectionsView(QWidget):
         else:
             self._timer.stop()
         self.play.setText(tr("Pause") if on else tr("Play all"))
+        self.play.setIcon(transport_icon("pause" if on else "play"))
 
     def _tick(self):
         now = time.monotonic()
