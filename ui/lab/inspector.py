@@ -430,11 +430,11 @@ class Inspector(QScrollArea):
                 return []
             if isinstance(now, (Annotation, Shot)):
                 length = now.end - now.start
-                found = [(tr("Duration"), with_unit(seconds(length, fps), "s")),
-                         (tr("Length"), tr("{number} frames", number=number(length))),
+                found = [(tr("Duration"), " · ".join((with_unit(seconds(length, fps), "s"), tr(
+                             "{number} frames", number=number(length))))),
                          (tr("From"), clock(now.start, fps)), (tr("To"), clock(now.end, fps))]
                 if isinstance(now, Shot):
-                    found.append((tr("Begins with"), now.transition))
+                    found.append((tr("Begins with"), tr(now.transition, sense="value")))
                 if isinstance(now, Shot) or now.origin == "auto":
                     found.append((tr("Found"), tr("by you") if now.origin == "manual" else
                                   tr("automatically, {number} % sure",
