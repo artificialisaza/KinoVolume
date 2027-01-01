@@ -215,7 +215,9 @@ def main(first, second, *names):
     from ui.main_window import MainWindow
     from ui.tour import example_film
 
+    from ui import appearance
     app = QApplication.instance() or QApplication([])
+    appearance.dress(app)
     with open(os.path.join(ROOT, "resources", "styles", "theme.qss"), encoding="utf-8") as file:
         app.setStyleSheet(file.read())
     window = MainWindow()

@@ -513,6 +513,16 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
   end in one of the signals in `SettingsDesk.watch`, or undo doesn't see it.
 - ⌘O, ⌘S and ⌘Z also belong to the Lab. While it is open the window's own keys are *removed*:
   a disabled action still keeps its key in a native Mac menu.
+- macOS moves menu lines that begin with "Settings", "About" or "Quit" to the program's own menu and
+  gives "Cut" the job of cutting text. `StaysHere` (`ui/command_menu.py`) prevents it: add new
+  menus through it.
+- `ui/appearance.py` sets the style "Fusion" and a dark palette before the first window. The
+  native Mac style draws other edges and arrows than the offscreen pictures; with one style, what
+  the tests and `scripts/interface_pictures.py` show is what people see. Call `appearance.dress`
+  in each new script that makes windows.
+- A `QPushButton` with a menu and its text on the left loses its padding: use `SideMenuButton`.
+- Never photograph the screen (`QScreen.grabWindow`): macOS asks the user for permission and the
+  picture shows whatever is on it. `widget.grab()` is enough.
 - Unused: `_show_slitscan_3d_preview`, `_show_slitscan_void_3d_preview`,
   `_show_slitscan_mask_selector`, `SLITSCAN_MAX_OUTPUT`. Confirm before deleting.
 - `testing_vid/` and the output folder may hold private material. Don't upload it.

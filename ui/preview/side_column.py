@@ -15,6 +15,7 @@ from ui.preview.record_panel import RecordPanel
 from ui.widgets import background_menu, rows
 from ui.widgets.choice import Choice
 from ui.widgets.fill_sliders import FillSliders
+from ui.widgets.popup_button import SideMenuButton
 from ui.widgets.section import Section
 from ui.widgets.shape_controls import ShapeControls
 from ui.widgets.view_panels import ClipPanel, SoundPanel, SpinPanel
@@ -115,8 +116,7 @@ class SideColumn(QScrollArea):
     def _look(self):
         section = Section(tr("Look"), "3d_look", "look")
         self._looks = rows.Rows()
-        self.looks_button = QPushButton(tr("Choose or Save…"))
-        self.looks_button.setObjectName("sideMenu")
+        self.looks_button = SideMenuButton(tr("Choose or Save…"))
         self.looks_button.setToolTip(
             tr("Looks: choose how the volume looks, or save how it looks now"))
         self.looks_button.setFocusPolicy(Qt.NoFocus)
@@ -149,8 +149,7 @@ class SideColumn(QScrollArea):
         )
         self._blend_row = grid.row(tr("Blend:"), self.blend)
         self.background_menu = background_menu.BackgroundMenu(gradients=True, parent=self)
-        self.background = QPushButton()
-        self.background.setObjectName("sideMenu")
+        self.background = SideMenuButton()
         self.background.setToolTip(tr("Change background colour"))
         self.background.setMenu(self.background_menu)
         self.background.setFocusPolicy(Qt.NoFocus)

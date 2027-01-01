@@ -169,7 +169,9 @@ def studied(app, lab, first, second):
 def main(first, second):
     from ui.lab.on_volume import FIT
     from ui.lab.workspace import LabWorkspace
+    from ui import appearance
     app = QApplication([])
+    appearance.dress(app)
     with open(os.path.join(ROOT, "resources", "styles", "theme.qss"), encoding="utf-8") as file:
         app.setStyleSheet(file.read())
     lab = LabWorkspace()
