@@ -39,8 +39,6 @@ class PrintDialog(QDialog):
         self._wanted = self._body = None
 
         self.solid = VisibleControls(label=tr("Solid:"))
-        self.solid.title.setMinimumWidth(
-            self.fontMetrics().horizontalAdvance(tr("Leave out under: ")))
         self.solid.what.setAccessibleName(tr("What becomes solid"))
         self.solid.what.setToolTip(tr("Which parts of the frames become solid"))
         if has_outlines(paths):
@@ -99,8 +97,16 @@ class PrintDialog(QDialog):
         row = QHBoxLayout(self)
         row.addWidget(self.view, 1)
         row.addLayout(side)
+        # What is solid stands above the other rows and looks like one of them
+        form.setHorizontalSpacing(8)
+        self.solid.layout().setHorizontalSpacing(8)
+        labels = [form.labelForField(form.itemAt(row, QFormLayout.FieldRole).widget())
+                  for row in range(form.rowCount())]
+        for label in labels:
+            label.ensurePolished()
+        self.solid.title.setMinimumWidth(max(label.sizeHint().width() for label in labels))
         for widget in (self.solid, note, self.about):
-            widget.setFixedWidth(330)
+            widget.setFixedWidth(max(330, form.sizeHint().width()))
 
         self._maker = BodyMaker(paths, self)
         self._maker.made.connect(self._on_made)

@@ -87,14 +87,21 @@ class SideColumn(QScrollArea):
                     control, QAbstractSpinBox):
                 control.setFocusPolicy(Qt.TabFocus)
 
-        rows.align([tool.grid for tool in self.tools] + [
-            self._looks, self.visible.layout(), self._opacities, self.shape.layout(),
-            self.planes.layout()])
+        self._line_up()
         # As wide as the widest section needs, also those that aren't there yet: nothing may
         # move sideways while one works
         least = max(section.body.parentWidget().sizeHint().width() for section in sections
                     if section is not self.about)
         self.setFixedWidth(max(_LEAST_WIDTH, least + 24))
+
+    def _line_up(self):
+        rows.align([tool.grid for tool in self.tools] + [
+            self._looks, self.visible.layout(), self._opacities, self.shape.layout(),
+            self.planes.layout()])
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._line_up()                 # only now the texts have the font of the theme
 
     def _make_room(self, _least, most):
         """The scroll bar takes the margin, so that the controls stay as wide as they are."""
@@ -187,6 +194,7 @@ class SideColumn(QScrollArea):
         self.planes = FillSliders()
         section.body.addWidget(self.planes)
         self.loading = QWidget()
+        self.loading.setObjectName("loadingRow")
         row = QHBoxLayout(self.loading)
         row.setContentsMargins(0, 0, 0, 0)
         self.loading_note = QLabel()

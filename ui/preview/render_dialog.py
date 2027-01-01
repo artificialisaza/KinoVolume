@@ -80,7 +80,7 @@ class RenderDialog(QDialog):
         columns.addWidget(self._options)
         form = QFormLayout(self._options)
         form.setContentsMargins(0, 0, 0, 0)
-        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
 
         self.what = QComboBox()
         self._fill_what()
