@@ -5,7 +5,7 @@ from dataclasses import replace
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QGridLayout, QLabel, QSlider, QSpinBox, QToolButton, QWidget,
+    QCheckBox, QComboBox, QFrame, QGridLayout, QLabel, QPushButton, QSlider, QSpinBox, QWidget,
 )
 
 from export.time_shape import (
@@ -30,26 +30,28 @@ class ShapeControls(QWidget):
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(4)
         grid.setColumnStretch(1, 1)
-        grid.addWidget(QLabel(tr("Time:")), 0, 0)
+        grid.addWidget(QLabel(tr("Shape:")), 0, 0)
         self.kind = QComboBox()
         self.kind.setAccessibleName(tr("Shape of time"))
         self.kind.setToolTip(tr("The line along which the frames stand"))
         for index, (name, kind) in enumerate(KINDS.items()):
             self.kind.addItem(kind.text, name)
             self.kind.setItemData(index, kind.tip, Qt.ToolTipRole)
-        grid.addWidget(self.kind, 0, 1)
-        self.more = QToolButton()
-        self.more.setText("…")
+        grid.addWidget(self.kind, 0, 1, 1, 2)
+        self.more = QPushButton(tr("More…"))
+        self.more.setObjectName("linkButton")
+        self.more.setCursor(Qt.PointingHandCursor)
         self.more.setAccessibleName(tr("Finer settings of the shape of time"))
         self.more.setToolTip(tr("To which side it turns, how many waves, your own line"))
         self.more.clicked.connect(self._open_details)
-        grid.addWidget(self.more, 0, 2)
+        grid.addWidget(self.more, 2, 1, 1, 2, Qt.AlignLeft)
         self.amount = QSlider(Qt.Horizontal)
         self.amount.setAccessibleName(tr("How much time is bent"))
         self.amount.setToolTip(tr("How much the line is bent; at the left end it is straight.\n"
                                   "Double-click for the usual value."))
         self.amount_note = QLabel()
-        self.amount_note.setFixedWidth(42)
+        self.amount_note.setObjectName("rowNote")
+        self.amount_note.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._rows = [QLabel(tr("Bend:")), self.amount, self.amount_note]
         for column, widget in enumerate(self._rows):
             grid.addWidget(widget, 1, column)

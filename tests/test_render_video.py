@@ -299,7 +299,7 @@ def test_a_slow_scene_repeats_pictures(volume, tmp_path):
 
 def test_another_volume_ends_the_recording(volume, tmp_path):
     volume.set_recording(True)
-    assert volume.recorder.running and volume._toolbar._record_btn.isChecked()
+    assert volume.recorder.running and volume.bar.buttons["record"].isChecked()
     assert not volume.moves_panel.render_button.isEnabled()
     run_interface(0.2)
     volume.begin_scene("another")
@@ -394,7 +394,7 @@ def test_closing_the_strip_puts_the_view_back(volume):
     assert volume.scan.on
     volume.set_moves(False)
     assert state_of(volume) == before
-    assert volume.moves_panel.isHidden() and not volume._toolbar._moves_btn.isChecked()
+    assert volume.moves_panel.isHidden() and not volume.bar.buttons["moves"].isChecked()
 
 
 def test_playing_follows_the_clock(volume):

@@ -4,14 +4,14 @@ import numpy as np
 import pytest
 from PIL import Image
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QColorDialog, QPushButton
+from PySide6.QtWidgets import QColorDialog
 
 from export import backdrop
 from export.comparison_sheet import Entry
 from tests.conftest import run_interface
 from ui.preview import look as looks
 from ui.preview.two_colors import TwoColors
-from ui.widgets.preview_toolbar import PreviewToolbar
+from ui.widgets.background_menu import BackgroundMenu
 
 RED_BLUE = "#ff0000-#0000ff"
 
@@ -76,19 +76,16 @@ def test_pictures_have_it_and_give_it_back(preview3d):
     assert is_red_above_blue(seen(preview3d))
 
 
-def test_the_menu_of_the_view_offers_them(preview3d, monkeypatch):
-    menus = []
-    monkeypatch.setattr("ui.widgets.preview_toolbar._BgColorPopover.show",
-                        lambda menu: menus.append(menu))
-    preview3d._toolbar._show_bg_menu()
-    buttons = {button.text(): button for button in menus[-1].findChildren(QPushButton)}
-    buttons["Light gradient"].click()
+def test_the_menu_of_the_view_offers_them(preview3d):
+    menu = preview3d.column.background_menu
+    actions = {action.text(): action for action in menu.actions()}
+    actions["Light gradient"].trigger()
     assert preview3d.background() == backdrop.LIGHT
-    buttons["Black"].click()
+    actions["Black"].trigger()
     assert preview3d.background() == "#000000"
-    PreviewToolbar(preview3d)._show_bg_menu()               # over a flat picture
+    flat = BackgroundMenu()                                 # over a flat picture
     assert not {"Light gradient", "Two colours…"} & {
-        button.text() for button in menus[-1].findChildren(QPushButton)}
+        action.text() for action in flat.actions()}
 
 
 @pytest.mark.parametrize("keep", [True, False])
@@ -109,7 +106,7 @@ def test_two_colours_are_seen_while_they_are_chosen(preview3d, monkeypatch, keep
 
     monkeypatch.setattr(TwoColors, "exec", answer)
     preview3d.set_background("#123456")
-    preview3d._toolbar.two_colors_clicked.emit()
+    preview3d.column.background_menu.two_colors_wanted.emit()
     run_interface(0.01)
     dark = backdrop.colors(backdrop.DARK)[1]
     assert chosen == [f"#ff0000-{dark}", f"{dark}-#ff0000"]

@@ -1,36 +1,33 @@
-"""2D image viewer for slice output and unfolded cuboid with fit/1:1/fill modes,
-zoom, pan, rotate, background colour picker, snapshot capture, and per-face
-visibility toggles."""
+"""A slice, or the sides of a cuboid laid flat: zoom, move, turn, background, and a picture."""
 
-import os
+import math
 
 import numpy as np
 from PIL import Image
 
-from PySide6.QtCore import Qt, QPointF, QSize, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPixmap, QPainter
-from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
-from ui.widgets.preview_toolbar import PreviewToolbar
+from export import backdrop
+from ui import commands
+from ui.widgets import background_menu
+from ui.widgets.view_bar import ViewBar
 from utils.captures import capture_path, captures_dir
 from utils.language import tr
 
-
-def _icon_path(name):
-    """Resolve path to a resource icon."""
-    base = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-    return os.path.join(base, "resources", "icons", f"{name}.png")
+_PICTURE = commands.Command("picture", tr("Picture"), "camera",
+                            tr("Save the whole picture as PNG, at its own size"))
+_BACKGROUND = commands.Command("background", tr("Background"), "background",
+                               tr("Change background colour"))
+_KEY_STEP = 60         # the arrow keys move the picture by this many points
 
 
 class SlicePreview(QWidget):
     """Displays a generated slice image or unfolded cuboid faces."""
 
     captured = Signal(str)  # a picture of the view was saved here
+    stands_changed = Signal()   # what can() or is_on() answers may be different now
 
     FIT = "fit"
     ACTUAL = "1:1"
@@ -58,100 +55,104 @@ class SlicePreview(QWidget):
 
         # Cuboid unfolded state
         self._face_images = None
-        self._face_visible = {"right": True, "top": True, "left": True, "bottom": True}
+        self._face_visible = dict.fromkeys(("right", "top", "left", "bottom"), True)
+        self._flipped = True            # so that the sides continue each other
+        self._see_through = None        # a slice with clear parts, before it has a background
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        # Canvas area
+        self.bar = self._make_bar()
+        layout.addWidget(self.bar)
         self._canvas = _Canvas(self)
         layout.addWidget(self._canvas, 1)
+        # Only a cuboid has sides; below the picture they are always in sight
+        self.sides = ViewBar()
+        self.sides.setObjectName("sidesBar")
+        self.sides.asked.connect(self.do)
+        label = QLabel(tr("Sides:"))
+        label.setObjectName("infoLabel")
+        self.sides.add_widget(label)
+        self.sides.add(commands.SIDES_2D[:4], words=False, line=False)
+        self.sides.add(commands.SIDES_2D[4:], words=False)
+        self.sides.add_stretch()
+        self.sides.setVisible(False)
+        layout.addWidget(self.sides)
+        self.stands_changed.connect(self._show_stands)
+        self._show_stands()
 
-        # Floating toolbar (overlaid on canvas, top-right)
-        self._toolbar_widget = PreviewToolbar(self._canvas)
-        self._toolbar_widget.set_rotate_visible(True)   # 2D always has rotation
-        self._toolbar_widget.set_pan_visible(True)
-        self._toolbar_widget.set_bg_visible(False)      # 2D preview: no bg change
-        self._toolbar_widget.set_capture_visible(False) # 2D preview: no capture
-        self._toolbar_widget.zoom_in_clicked.connect(self._zoom_in)
-        self._toolbar_widget.zoom_out_clicked.connect(self._zoom_out)
-        self._toolbar_widget.pan_requested.connect(self._pan)
-        self._toolbar_widget.rotate_cw_clicked.connect(self._rotate_cw)
-        self._toolbar_widget.rotate_ccw_clicked.connect(self._rotate_ccw)
+    def _make_bar(self):
+        bar = ViewBar()
+        bar.asked.connect(self.do)
+        fit, actual, fill, *turns = commands.PICTURE_2D
+        bar.add((fit, actual, fill))
+        bar.add(commands.ZOOM, words=False)
+        self._percent = QLabel()
+        self._percent.setObjectName("infoLabel")
+        self._percent.setMinimumWidth(self._percent.fontMetrics().horizontalAdvance("1000 %"))
+        bar.add_widget(self._percent)
+        bar.add(turns)
+        self.background_menu = background_menu.BackgroundMenu(parent=self)
+        self.background_menu.chosen.connect(self._set_bg_color)
+        bar.add_line()
+        bar.add_menu(_BACKGROUND, self.background_menu)
+        bar.add_stretch()
+        bar.add((_PICTURE,), line=False)
+        return bar
 
-        # Bottom toolbar
-        self._bottom_bar = QHBoxLayout()
-        self._bottom_bar.setContentsMargins(8, 4, 8, 4)
+    def _show_stands(self):
+        for bar in (self.bar, self.sides):
+            for name, button in bar.buttons.items():
+                if button.isCheckable():
+                    bar.show_on(name, self.is_on(name))
+                bar.set_enabled(name, self.can(name), self.why_not(name))
+        self._show_percent()
 
-        # Save button (bottom-left) — saves the current 2D preview image
-        self._save_btn = QPushButton(tr("Save"))
-        self._save_btn.setToolTip(tr("Save the current 2D preview as PNG"))
-        self._save_btn.setObjectName("previewBarBtn")
-        self._save_btn.setFixedWidth(44)
-        self._save_btn.setVisible(False)
-        self._save_btn.clicked.connect(self._save_preview)
-        self._bottom_bar.addWidget(self._save_btn)
+    def _show_percent(self):
+        self._percent.setText(
+            "" if self._pixmap is None else f"{round(100 * self.shown_scale())} %")
 
-        # View mode buttons
-        self._fit_btn = QPushButton(tr("Fit"))
-        self._fit_btn.setToolTip(tr("Scale image to fit within the view"))
-        self._fit_btn.setObjectName("previewBarBtn")
-        self._actual_btn = QPushButton("1:1")
-        self._actual_btn.setToolTip(tr("Show image at actual pixel size (drag to pan)"))
-        self._actual_btn.setObjectName("previewBarBtn")
-        self._fill_btn = QPushButton(tr("Fill", sense="view"))
-        self._fill_btn.setToolTip(tr("Scale image to fill the view height (drag to pan)"))
-        self._fill_btn.setObjectName("previewBarBtn")
-        for btn in (self._fit_btn, self._actual_btn, self._fill_btn):
-            btn.setFixedWidth(40)
-        self._fit_btn.clicked.connect(lambda: self._set_mode(self.FIT))
-        self._actual_btn.clicked.connect(lambda: self._set_mode(self.ACTUAL))
-        self._fill_btn.clicked.connect(lambda: self._set_mode(self.FILL))
+    # ------------------------------------------------------------------
+    # What can be done, by the names of ui/commands.py
+    # ------------------------------------------------------------------
 
-        self._bottom_bar.addStretch()
-        self._bottom_bar.addWidget(self._fit_btn)
-        self._bottom_bar.addWidget(self._actual_btn)
-        self._bottom_bar.addWidget(self._fill_btn)
+    def do(self, name):
+        """Do what the command *name* says; one that is on is switched off."""
+        if not self.can(name):
+            return
+        if name in _MODES:
+            self._set_mode(_MODES[name])
+        elif name.startswith("side_"):
+            self._on_face_btn(name.removeprefix("side_"))
+        else:
+            {"zoom_in": self._zoom_in, "zoom_out": self._zoom_out,
+             "turn_left": self._rotate_ccw, "turn_right": self._rotate_cw,
+             "flip_sides": self._flip_sides, "picture": self._save_preview}[name]()
+        self.stands_changed.emit()
 
-        # Spacer between view buttons and face toggles
-        self._bottom_bar.addStretch()
+    def is_on(self, name):
+        """Whether the command *name* is switched on."""
+        if name.startswith("side_"):
+            return self._face_images is not None and self._face_visible[
+                name.removeprefix("side_")]
+        if name == "flip_sides":
+            return self._flipped
+        if name == "actual":
+            return self._mode == self.ACTUAL and self._custom_scale == 1.0
+        return _MODES.get(name) == self._mode
 
-        # Face toggle buttons (right side) — hidden until cuboid mode
-        # Behaviour: click one → solo that face; click another → add it;
-        # click the only visible one → reset to show all.
-        self._face_btns = {}
-        for label in ("R", "T", "L", "B"):
-            btn = QPushButton(label)
-            btn.setCheckable(True)
-            btn.setChecked(True)
-            btn.setFixedWidth(28)
-            btn.setObjectName("faceToggleBtn")
-            name = {"R": "right", "T": "top", "L": "left", "B": "bottom"}[label]
-            btn.setToolTip(tr("Solo / toggle {name} face", name=name))
-            btn.clicked.connect(lambda _checked, n=name: self._on_face_btn(n))
-            self._face_btns[name] = btn
-            btn.setVisible(False)
-            self._bottom_bar.addWidget(btn)
+    def can(self, name):
+        """Whether the command *name* can be used now."""
+        return not self.why_not(name)
 
-        # Spacer between face toggles and Flip button
-        self._flip_spacer = QWidget()
-        self._flip_spacer.setFixedWidth(12)
-        self._flip_spacer.setVisible(False)
-        self._bottom_bar.addWidget(self._flip_spacer)
-
-        # Auto-flip toggle — hidden until cuboid mode
-        self._auto_flip_btn = QPushButton(tr("Flip"))
-        self._auto_flip_btn.setCheckable(True)
-        self._auto_flip_btn.setChecked(True)
-        self._auto_flip_btn.setFixedWidth(38)
-        self._auto_flip_btn.setObjectName("faceToggleBtn")
-        self._auto_flip_btn.setToolTip(tr("Auto-flip faces for continuous unfolded view"))
-        self._auto_flip_btn.setVisible(False)
-        self._auto_flip_btn.clicked.connect(self._on_auto_flip_toggled)
-        self._bottom_bar.addWidget(self._auto_flip_btn)
-
-        layout.addLayout(self._bottom_bar)
+    def why_not(self, name):
+        """What the command *name* needs before it can be used; empty if nothing."""
+        if self._pixmap is None:
+            return tr("Make a picture first")
+        if name in _SIDES and self._face_images is None:
+            return tr("Only a cuboid has sides")
+        return ""
 
     # ------------------------------------------------------------------
     # Public API
@@ -165,21 +166,24 @@ class SlicePreview(QWidget):
     def load_image(self, path):
         """Load and display a single image (slice mode)."""
         self._face_images = None
-        self._hide_face_toggles()
+        self.sides.setVisible(False)
         self._rotation = 0
         pil_img = Image.open(path)
-        # Composite RGBA over the current background colour so transparency
-        # is rendered correctly instead of showing black corners.
-        if pil_img.mode == "RGBA":
-            bg = self._bg_color
-            bg_rgb = (bg.red(), bg.green(), bg.blue())
-            background = Image.new("RGB", pil_img.size, bg_rgb)
-            background.paste(pil_img, mask=pil_img.split()[3])
-            pil_img = background
+        self._see_through = pil_img.copy() if pil_img.mode == "RGBA" else None
+        if self._see_through is None:
+            self._set_pixmap_from_array(np.array(pil_img.convert("RGB")))
         else:
-            pil_img = pil_img.convert("RGB")
-        arr = np.array(pil_img)
-        self._set_pixmap_from_array(arr)
+            self._set_pixmap_from_array(self._on_background())
+        self.stands_changed.emit()
+
+    def _on_background(self):
+        """The slice with the background where it is clear; without one it stays clear."""
+        color, picture = self._bg_color, self._see_through
+        if color.alpha() == 0:
+            return np.array(picture)
+        whole = Image.new("RGB", picture.size, (color.red(), color.green(), color.blue()))
+        whole.paste(picture, mask=picture.split()[3])
+        return np.array(whole)
 
     def load_cuboid_faces(self, face_images):
         """Load cuboid face images for unfolded 2D preview.
@@ -187,9 +191,12 @@ class SlicePreview(QWidget):
         face_images: dict name->(H,W,3) uint8 numpy array
         """
         self._face_images = {k: v.copy() for k, v in face_images.items()}
-        self._face_visible = {"right": True, "top": True, "left": True, "bottom": True}
-        self._show_face_toggles()
+        self._face_visible = dict.fromkeys(self._face_visible, True)
+        self._see_through = None
+        self._flipped = True
+        self.sides.setVisible(True)
         self._rebuild_unfolded()
+        self.stands_changed.emit()
 
     # ------------------------------------------------------------------
     # Internals
@@ -213,7 +220,7 @@ class SlicePreview(QWidget):
         right = _to_rgb(self._face_images["right"])
 
         # Apply continuity flips when auto-flip is enabled
-        if self._auto_flip_btn.isChecked():
+        if self._flipped:
             bottom = np.flipud(bottom)
             right = np.flipud(right)
 
@@ -245,15 +252,9 @@ class SlicePreview(QWidget):
         self._set_pixmap_from_array(combined)
 
     def _set_pixmap_from_array(self, arr):
-        if arr.ndim == 3 and arr.shape[2] == 4:
-            arr = arr[:, :, :3]
-        arr = np.ascontiguousarray(arr)
-        h, w = arr.shape[:2]
-        qimg = QImage(arr.data, w, h, w * 3, QImage.Format_RGB888)
-        self._pixmap = QPixmap.fromImage(qimg.copy())
+        self._pixmap = _pixmap(arr)
         self._offset = QPointF(0, 0)
         self._custom_scale = 1.0
-        self._save_btn.setVisible(True)
         self._canvas.update()
 
     def _set_mode(self, mode):
@@ -262,44 +263,57 @@ class SlicePreview(QWidget):
         self._custom_scale = 1.0
         self._canvas.update()
 
-    def _zoom_in(self):
-        self._mode = self.ACTUAL
-        old_scale = self._custom_scale
-        self._custom_scale *= self.ZOOM_STEP
-        # Scale offset so the viewport centre stays anchored
-        ratio = self._custom_scale / old_scale
-        self._offset = QPointF(self._offset.x() * ratio, self._offset.y() * ratio)
+    def _sizes(self):
+        """The canvas as the picture sees it, which may lie on its side, and the picture."""
+        canvas = self._canvas.width(), self._canvas.height()
+        if self._rotation % 180:
+            canvas = canvas[::-1]
+        return canvas, (max(1, self._pixmap.width()), max(1, self._pixmap.height()))
+
+    def shown_scale(self):
+        """Points on screen for each pixel of the picture."""
+        if self._mode == self.ACTUAL:
+            return self._custom_scale
+        canvas, picture = self._sizes()
+        return (min if self._mode == self.FIT else max)(
+            canvas[0] / picture[0], canvas[1] / picture[1])
+
+    def zoom_by(self, factor):
+        """Larger or smaller, from what is on screen now; the middle stays where it is."""
+        if self._pixmap is None:
+            return
+        before = self.shown_scale()
+        # The picture stays at least 16 px in its smaller dimension
+        least = max(16.0 / min(self._sizes()[1]), 0.01)
+        scale = min(max(before * factor, least), max(before, 64.0))
+        self._mode, self._custom_scale = self.ACTUAL, scale
+        self._offset *= scale / before
         self._canvas.update()
+        self.stands_changed.emit()
+
+    def _zoom_in(self):
+        self.zoom_by(self.ZOOM_STEP)
 
     def _zoom_out(self):
-        self._mode = self.ACTUAL
-        old_scale = self._custom_scale
-        new_scale = self._custom_scale / self.ZOOM_STEP
-        # Ensure the image stays at least 16 px in its smaller dimension
-        if self._pixmap is not None:
-            pw, ph = self._pixmap.width(), self._pixmap.height()
-            min_dim = min(pw, ph) if min(pw, ph) > 0 else 1
-            floor = 16.0 / min_dim
-            new_scale = max(new_scale, floor)
-        new_scale = max(new_scale, 0.01)
-        self._custom_scale = new_scale
-        # Scale offset so the viewport centre stays anchored
-        ratio = self._custom_scale / old_scale if old_scale > 0 else 1.0
-        self._offset = QPointF(self._offset.x() * ratio, self._offset.y() * ratio)
-        self._canvas.update()
+        self.zoom_by(1 / self.ZOOM_STEP)
 
-    def _pan(self, dx: int, dy: int):
-        """Pan the view by (dx, dy).  Viewport convention: positive dx = pan view RIGHT
-        (image shifts LEFT to reveal content on the right).  Rotation-aware."""
-        import math
-        if self._mode == self.FIT:
-            self._mode = self.ACTUAL  # switch to pannable mode
-        # Negate: toolbar emits +step for right, but we want image to move LEFT
-        sdx, sdy = -dx, -dy
-        # Map the desired screen-space image delta into the rotated offset space
-        a = math.radians(self._rotation)
+    def move_by(self, dx, dy, start=None):
+        """Move the picture on the screen, from where it is or from the offset *start*.
+
+        There is nothing to move while all of it is seen.
+        """
+        if self._pixmap is None or self._mode == self.FIT:
+            return
+        a = math.radians(self._rotation)        # the offset turns with the picture
         ca, sa = math.cos(a), math.sin(a)
-        self._offset += QPointF(ca * sdx + sa * sdy, -sa * sdx + ca * sdy)
+        offset = (self._offset if start is None else start) + QPointF(
+            ca * dx + sa * dy, -sa * dx + ca * dy)
+        if self._mode == self.FILL:             # the window stays filled
+            scale = self.shown_scale()
+            over = [max(0.0, (side * scale - room) / 2) for room, side in zip(*self._sizes())]
+            offset = QPointF(min(max(offset.x(), -over[0]), over[0]),
+                             min(max(offset.y(), -over[1]), over[1]))
+        self._offset = offset
         self._canvas.update()
 
     def _rotate_cw(self):
@@ -313,15 +327,14 @@ class SlicePreview(QWidget):
         self._canvas.update()
 
     def _set_bg_color(self, color):
-        """Set preview background.  ``None`` resets to interface default."""
-        self._bg_color = QColor(self._DEFAULT_BG) if color is None else color
+        """From the menu: None is the colour of the interface."""
+        if not isinstance(color, QColor):
+            color = QColor(0, 0, 0, 0) if color == backdrop.CLEAR else QColor(
+                color or self._DEFAULT_BG)
+        self._bg_color = color
+        if self._see_through is not None:
+            self._pixmap = _pixmap(self._on_background())
         self._canvas.update()
-
-    def _capture(self):
-        """Save the view as it is on screen."""
-        path = capture_path(captures_dir(self._output_dir), self._capture_name, "2d", "png")
-        self._canvas.grab().save(path, "PNG")
-        self.captured.emit(path)
 
     # ------------------------------------------------------------------
     # Face toggle logic  (solo / add / reset)
@@ -344,14 +357,14 @@ class SlicePreview(QWidget):
                 self._face_visible[k] = (k == name)
             # Auto-disable flip when soloing a flipped face
             if name in ("right", "bottom"):
-                self._auto_flip_btn.setChecked(False)
+                self._flipped = False
             else:
-                self._auto_flip_btn.setChecked(True)
+                self._flipped = True
         elif currently_visible and num_visible == 1:
             # Only this one is visible → reset to all
             for k in self._face_visible:
                 self._face_visible[k] = True
-            self._auto_flip_btn.setChecked(True)
+            self._flipped = True
         elif not currently_visible:
             # Add this face
             self._face_visible[name] = True
@@ -359,31 +372,11 @@ class SlicePreview(QWidget):
             # Remove this face (others still visible)
             self._face_visible[name] = False
 
-        self._sync_face_buttons()
         self._rebuild_unfolded()
 
-    def _on_auto_flip_toggled(self):
-        """Rebuild the unfolded view when auto-flip is toggled."""
+    def _flip_sides(self):
+        self._flipped = not self._flipped
         self._rebuild_unfolded()
-
-    def _sync_face_buttons(self):
-        """Update button checked state to match _face_visible."""
-        for k, btn in self._face_btns.items():
-            btn.setChecked(self._face_visible[k])
-
-    def _show_face_toggles(self):
-        for btn in self._face_btns.values():
-            btn.setVisible(True)
-            btn.setChecked(True)
-        self._flip_spacer.setVisible(True)
-        self._auto_flip_btn.setVisible(True)
-        self._auto_flip_btn.setChecked(True)
-
-    def _hide_face_toggles(self):
-        for btn in self._face_btns.values():
-            btn.setVisible(False)
-        self._flip_spacer.setVisible(False)
-        self._auto_flip_btn.setVisible(False)
 
     def _save_preview(self):
         """Save the whole picture at its own size."""
@@ -393,13 +386,17 @@ class SlicePreview(QWidget):
         self._pixmap.save(path, "PNG")
         self.captured.emit(path)
 
-    # ------------------------------------------------------------------
-    # Layout helpers
-    # ------------------------------------------------------------------
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._toolbar_widget.reposition()
+_MODES = {"fit": SlicePreview.FIT, "actual": SlicePreview.ACTUAL, "fill": SlicePreview.FILL}
+_SIDES = tuple(command.name for command in commands.SIDES_2D)
+
+
+def _pixmap(arr):
+    """A pixmap from pixels with three or four channels."""
+    arr = np.ascontiguousarray(arr)
+    height, width, channels = arr.shape
+    kind = QImage.Format_RGBA8888 if channels == 4 else QImage.Format_RGB888
+    return QPixmap.fromImage(QImage(arr.data, width, height, width * channels, kind).copy())
 
 
 class _Canvas(QWidget):
@@ -409,13 +406,45 @@ class _Canvas(QWidget):
         super().__init__(preview)
         self._preview = preview
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.StrongFocus)     # for the arrow keys
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.setFocus()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._preview._toolbar_widget.reposition()
+        self._preview._show_percent()
+
+    def keyPressEvent(self, event):
+        step = {Qt.Key_Left: (1, 0), Qt.Key_Right: (-1, 0),
+                Qt.Key_Up: (0, 1), Qt.Key_Down: (0, -1)}.get(event.key())
+        if step is not None and self._preview._mode != SlicePreview.FIT:
+            self._preview.move_by(*(_KEY_STEP * way for way in step))
+        elif event.key() in (Qt.Key_Plus, Qt.Key_Equal):
+            self._preview.do("zoom_in")
+        elif event.key() == Qt.Key_Minus:
+            self._preview.do("zoom_out")
+        else:
+            super().keyPressEvent(event)
+
+    def wheelEvent(self, event):
+        """Scrolling moves the picture, and zooms with ⌘ (Ctrl on other systems)."""
+        if event.modifiers() & Qt.ControlModifier:
+            self._preview.zoom_by(1.0015 ** event.angleDelta().y())
+        else:
+            way = event.pixelDelta() if not event.pixelDelta().isNull() else \
+                event.angleDelta() / 2
+            self._preview.move_by(way.x(), way.y())
+
+    def event(self, event):
+        if event.type() == QEvent.NativeGesture and \
+                event.gestureType() == Qt.ZoomNativeGesture:
+            self._preview.zoom_by(1 + event.value())
+            return True
+        return super().event(event)
 
     def paintEvent(self, event):
-        from PySide6.QtCore import QRectF
         p = self._preview
         painter = QPainter(self)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -430,37 +459,18 @@ class _Canvas(QWidget):
         if p._pixmap is None:
             return
 
-        cw, ch = self.width(), self.height()
-
-        # Apply rotation transform around canvas centre
-        rotation = p._rotation
-        if rotation:
-            painter.translate(cw / 2, ch / 2)
-            painter.rotate(rotation)
-            painter.translate(-cw / 2, -ch / 2)
-
+        # Around the middle of the canvas, where the turned picture has its own axes
         pw, ph = p._pixmap.width(), p._pixmap.height()
-        if pw == 0 or ph == 0 or cw == 0 or ch == 0:
-            painter.end()
-            return
-
-        if p._mode == SlicePreview.FIT:
-            scale = min(cw / pw, ch / ph)
-        elif p._mode == SlicePreview.FILL:
-            scale = max(cw / pw, ch / ph)
-        else:  # 1:1
-            scale = p._custom_scale
-
+        scale = p.shown_scale()
+        painter.translate(self.width() / 2, self.height() / 2)
+        painter.rotate(p._rotation)
         sw, sh = pw * scale, ph * scale
-        x = (cw - sw) / 2 + p._offset.x()
-        y = (ch - sh) / 2 + p._offset.y()
-
+        x, y = p._offset.x() - sw / 2, p._offset.y() - sh / 2
         painter.drawPixmap(QRectF(x, y, sw, sh), p._pixmap, QRectF(0, 0, pw, ph))
         painter.end()
 
     def _draw_checkerboard(self, painter):
         """Draw a grey checkerboard to indicate transparency."""
-        from PySide6.QtGui import QBrush
         size = 12
         w, h = self.width(), self.height()
         painter.fillRect(self.rect(), QColor("#555555"))
@@ -482,19 +492,7 @@ class _Canvas(QWidget):
         p = self._preview
         if p._drag_start is not None:
             delta = event.position() - p._drag_start
-            # Rotate the screen-space delta into offset-space so panning
-            # tracks the cursor correctly regardless of image rotation.
-            import math
-            a = math.radians(p._rotation)
-            ca, sa = math.cos(a), math.sin(a)
-            rdx = ca * delta.x() + sa * delta.y()
-            rdy = -sa * delta.x() + ca * delta.y()
-            if p._mode == SlicePreview.FILL:
-                p._offset = QPointF(p._drag_offset.x() + rdx, 0)
-            else:
-                p._offset = QPointF(p._drag_offset.x() + rdx,
-                                    p._drag_offset.y() + rdy)
-            self.update()
+            p.move_by(delta.x(), delta.y(), start=p._drag_offset)
         elif p._mode != SlicePreview.FIT:
             self.setCursor(Qt.OpenHandCursor)
         else:

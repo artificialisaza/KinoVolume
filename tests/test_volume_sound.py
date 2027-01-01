@@ -204,10 +204,10 @@ def test_it_is_drawn_before_the_planes_when_it_is_behind(filled):
 
 def test_a_new_volume_starts_without_it(filled):
     hear(filled, 0, 300)
-    filled._toolbar.show_sound(True)
+    filled.set_sounding(True)
     filled.begin_scene("another")
     assert not filled.sound.on
-    assert not filled._toolbar._sound_btn.isChecked()
+    assert not filled.bar.buttons["sound"].isChecked()
 
 
 def test_a_look_remembers_it(filled):

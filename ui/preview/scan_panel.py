@@ -2,13 +2,15 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QSlider,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QPushButton, QSlider, QVBoxLayout,
+    QWidget,
 )
 
 from ui.preview.scan_model import DEFAULT_POLICY, MODES, POLICIES, REPEATS
 from ui.widgets.choice import Choice
+from ui.widgets.info_button import InfoButton
 from ui.widgets.transport_bar import TransportBar
+from ui.widgets.wrap_row import WrapRow, named
 from utils.language import tr
 
 _STEPS = 10  # of the position slider, between two planes
@@ -37,7 +39,11 @@ class ScanPanel(QWidget):
 
         self.position = self._slider(0, 1, tr("Position of the travelling frame"),
                                      tr("Where the frame is; it can also be dragged in the volume"))
-        layout.addWidget(self.position)
+        self.duration = QLabel()
+        self.duration.setObjectName("infoLabel")
+        row = self._row(layout)
+        row.addWidget(self.position, 1)
+        row.addWidget(self.duration)
 
         row = self._row(layout)
         self.transport = TransportBar(buttons=_BUTTONS, speeds=False)
@@ -45,7 +51,6 @@ class ScanPanel(QWidget):
         self.repeat = self._combo(Choice(REPEATS), tr("Repeat"), tr("What happens at the end"))
         self.repeat.setCurrentText(self._player.repeat)
         row.addWidget(self.repeat)
-        row.addSpacing(8)
         self.speed = QDoubleSpinBox()
         self.speed.setRange(0.1, 9999.0)
         self.speed.setDecimals(1)
@@ -54,9 +59,6 @@ class ScanPanel(QWidget):
         self.speed.setKeyboardTracking(False)
         self.speed.setAccessibleName(tr("Speed of the scan"))
         row.addWidget(self.speed)
-        self.duration = QLabel()
-        self.duration.setMinimumWidth(110)
-        row.addWidget(self.duration)
 
         self.loading = QLabel()
         self.loading.setObjectName("infoLabel")
@@ -102,12 +104,14 @@ class ScanPanel(QWidget):
         for box in (self.outline, self.number, self.whole):
             box.setFocusPolicy(Qt.TabFocus)
             row.addWidget(box)
-        row.addStretch(1)
+        row.addStretch()
+        row.addWidget(InfoButton("scan"))
         self.note = QLabel()
         self.note.setObjectName("infoLabel")
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
         self.locate_button = QPushButton(tr("Locate video…"))
+        self.locate_button.setObjectName("rowButton")
         self.locate_button.clicked.connect(self.locate_clicked)
         layout.addWidget(self.locate_button, alignment=Qt.AlignLeft)
         self._show_note("", False)
@@ -134,8 +138,7 @@ class ScanPanel(QWidget):
 
     @staticmethod
     def _row(layout):
-        row = QHBoxLayout()
-        row.setSpacing(8)
+        row = WrapRow()
         layout.addLayout(row)
         return row
 
@@ -159,12 +162,7 @@ class ScanPanel(QWidget):
     @staticmethod
     def _labelled(row, text, widget):
         """Both in one box, which can be hidden."""
-        box = QWidget()
-        inner = QHBoxLayout(box)
-        inner.setContentsMargins(0, 0, 0, 0)
-        inner.setSpacing(4)
-        inner.addWidget(QLabel(text))
-        inner.addWidget(widget, 1)
+        box = named(text, widget)
         row.addWidget(box, 1 if isinstance(widget, QSlider) else 0)
         return box
 

@@ -391,77 +391,6 @@ QToolButton:disabled {
     border-color: #333333;
 }
 
-/* === Floating Zoom Buttons (overlay on 2D preview) === */
-QPushButton#floatingBtn {
-    background-color: rgba(30, 30, 30, 180);
-    border: 1px solid #3c3c3c;
-    border-radius: 4px;
-    padding: 0px;
-}
-QPushButton#floatingBtn:hover {
-    background-color: rgba(60, 60, 60, 200);
-    border-color: #555555;
-}
-QPushButton#floatingBtn:pressed {
-    background-color: rgba(80, 80, 80, 220);
-}
-
-/* === Preview Bar Buttons (Fit/1:1/Fill) === */
-QPushButton#previewBarBtn {
-    background-color: #2b2b2b;
-    color: #999999;
-    border: 1px solid #3c3c3c;
-    border-radius: 3px;
-    padding: 2px 6px;
-    min-height: 18px;
-    font-size: 11px;
-}
-QPushButton#previewBarBtn:hover {
-    color: #e0e0e0;
-    border-color: #703030;
-}
-QPushButton#previewBarBtn:pressed {
-    background-color: #4a2828;
-    color: #e0e0e0;
-}
-
-/* === Face Toggle Buttons (R/T/L/B) === */
-QPushButton#faceToggleBtn {
-    background-color: #2b2b2b;
-    color: #777777;
-    border: 1px solid #3c3c3c;
-    border-radius: 3px;
-    padding: 2px 4px;
-    min-height: 18px;
-    font-size: 11px;
-    font-weight: bold;
-}
-QPushButton#faceToggleBtn:hover {
-    color: #e0e0e0;
-    border-color: #703030;
-}
-QPushButton#faceToggleBtn:checked {
-    background-color: #4a2828;
-    color: #e0e0e0;
-    border-color: #703030;
-}
-
-/* === Preview Toolbar (floating top-right overlay) === */
-/* The toolbar widget itself uses inline stylesheet in Python for
-   RGBA transparency.  Only child buttons need global rules. */
-QPushButton#previewToolbarBtn {
-    background-color: transparent;
-    border: none;
-    border-radius: 4px;
-    padding: 0;
-}
-QPushButton#previewToolbarBtn:hover {
-    background-color: rgba(80, 80, 80, 180);
-}
-QPushButton#previewToolbarBtn:pressed {
-    background-color: rgba(100, 100, 100, 220);
-}
-
 /* === Lists and tables: what is chosen has the colour of the app === */
 QListView, QTreeView, QTableView {
     selection-background-color: #4a2828;
@@ -652,4 +581,22 @@ QToolButton#place:checked {
 }
 QToolButton#place:disabled {
     color: #5c5c5c;
+}
+
+/* === The column beside a volume (ui/preview/side_column.py) === */
+QScrollArea#sideColumn {
+    border: none;
+    border-left: 1px solid #3c3c3c;
+}
+QScrollArea#sideColumn, QWidget#sideColumnBody {
+    background-color: #2b2b2b;
+}
+QPushButton#sideMenu { text-align: left; }
+QPushButton#rowButton, QPushButton#sideMenu {
+    padding: 3px 10px;
+    min-height: 24px;
+    font-weight: normal;
+}
+QLabel#rowNote {
+    color: #999999;
 }

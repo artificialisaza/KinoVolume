@@ -44,6 +44,8 @@ class FillSliders(QWidget):
         self.count_spin.setKeyboardTracking(False)
         grid.addWidget(self.count_spin, 0, 2)
         self.count_label = QLabel()
+        self.count_label.setObjectName("infoLabel")
+        self.count_label.setWordWrap(True)
         grid.addWidget(self.count_label, 1, 1, 1, 2)
 
         grid.addWidget(QLabel(tr("Spacing:")), 2, 0)
@@ -66,7 +68,7 @@ class FillSliders(QWidget):
         self.lock_check.setToolTip(
             tr("On: more frames fill the same volume more densely.\n"
                "Off: the gap between frames stays the same, so more frames make a longer volume."))
-        grid.addWidget(self.lock_check, 3, 1, 1, 2)
+        grid.addWidget(self.lock_check, 3, 0, 1, 3)
         grid.setColumnStretch(1, 1)
 
         self.count_slider.valueChanged.connect(self._on_count)

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QSpinBox
 
 from tests.conftest import wait
 from ui.preview import camera_math as cm
+from utils import preferences
 
 NONE = Qt.NoModifier
 
@@ -117,18 +118,21 @@ def test_momentum_is_ignored(view):
 
 
 def test_settings_change_zooming_and_are_remembered(view):
-    panel = view._views_panel
+    from ui.preview.navigation import NavigationSettings
+
+    def choose(**values):                                   # as the settings do
+        for name, value in values.items():
+            preferences.put(name, value)
+        NavigationSettings.follow()
+
     before = pose(view).distance
-    panel.invert.setChecked(True)
+    choose(invert_zoom=True)
     wheel(view, angle=(0, 120))
     assert rest(view).distance == pytest.approx(before * 1.08)
-    panel.invert.setChecked(False)
-    panel.scroll.setChecked(True)
-    panel.speed.setValue(200)
+    choose(invert_zoom=False, scroll_zooms=True, zoom_speed=2.0)
     middle = pose(view).distance
     wheel(view, pixels=(0, 20), phase=Qt.ScrollUpdate)
     assert rest(view).distance == pytest.approx(middle / np.exp(0.2))
-    from ui.preview.navigation import NavigationSettings
     again = NavigationSettings()
     assert (again.zoom_speed, again.invert_zoom, again.scroll_zooms) == (2.0, False, True)
 
@@ -206,12 +210,12 @@ def test_reset_brings_everything_back(view):
     pinch(view, 0.7, 100, 100)
     QTest.keyClick(view, "P")
     changed = rest(view)
-    assert changed.parallel and view._views_panel.parallel.isChecked()
+    assert changed.parallel and view.is_on("parallel")
     QTest.keyClick(view, "0")
     after = rest(view)
     assert np.allclose(after.position, start.position) and np.allclose(after.up, start.up)
     assert not after.parallel and after.view_angle == start.view_angle
-    assert not view._views_panel.parallel.isChecked()
+    assert not view.is_on("parallel")
 
 
 def test_digits_in_a_box_stay_there(view):
@@ -245,7 +249,7 @@ def test_dragging_holds_a_spinning_volume(view):
 
 def test_spin_panel(view):
     panel = view._spin_panel
-    view._toolbar._auto_rotate_btn.click()
+    view.bar.buttons["spin"].click()
     assert not panel.isHidden() and view.camera.is_spinning()
     assert panel.duration.text() == "One turn in 18 s"
     panel.speed.setValue(-20)
@@ -258,7 +262,7 @@ def test_spin_panel(view):
     panel.play.click()
     assert not view.camera.is_spinning() and not panel.isHidden()
     panel.closed.emit()
-    assert panel.isHidden() and not view._toolbar._auto_rotate_btn.isChecked()
+    assert panel.isHidden() and not view.bar.buttons["spin"].isChecked()
 
 
 def test_a_redraw_keeps_the_whole_pose(view):
