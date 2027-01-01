@@ -1,6 +1,8 @@
-"""A button that opens something of its own, with the same small arrow as one with a menu."""
+"""Buttons that open something of their own, with the same small arrow as one with a menu."""
 
-from PySide6.QtWidgets import QStyleOptionToolButton, QToolButton
+from PySide6.QtWidgets import (
+    QPushButton, QStyleOptionButton, QStyleOptionToolButton, QToolButton,
+)
 
 
 class PopupButton(QToolButton):
@@ -13,3 +15,19 @@ class PopupButton(QToolButton):
     def initStyleOption(self, option):
         super().initStyleOption(option)
         option.features |= QStyleOptionToolButton.HasMenu
+
+
+class SideMenuButton(QPushButton):
+    """A button in a column of settings that looks like the lists around it.
+
+    Qt moves the text of a button with a menu to the very edge when it stands on the left.  So
+    Qt isn't told of the menu, and the theme gives this kind of button its arrow.
+    """
+
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setObjectName("sideMenu")
+
+    def initStyleOption(self, option):
+        super().initStyleOption(option)
+        option.features &= ~QStyleOptionButton.HasMenu

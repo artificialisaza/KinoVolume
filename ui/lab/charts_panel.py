@@ -358,7 +358,7 @@ class ChartsPanel(QWidget):
         kept.body.addLayout(row_of_buttons(
             (tr("Keep"), tr("Keep this chart in the project. With one that is kept: make a copy"),
              self.keep),
-            (tr("Delete chart"), tr("Take the chosen chart out of the project"), self.delete)))
+            (tr("Delete Chart"), tr("Take the chosen chart out of the project"), self.delete)))
         shows = Fold(tr("What it shows"), "lab_charts_shows")
         shows.body.addLayout(self.form)
         shows.body.addLayout(about)

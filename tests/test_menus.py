@@ -1,7 +1,7 @@
 """The top bar, the Export menu and the menu bar: everything is there, and says why it can't be."""
 
 import pytest
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QAction, QKeySequence
 
 from models.video_source import VideoSource
 from tests.conftest import finish_exports, run_interface, wait
@@ -163,6 +163,23 @@ def test_all_that_a_view_or_the_lab_can_do_is_in_the_menu_bar(window):
                     *commands.PROJECT, *commands.INTO_LAB, *commands.ANALYSE, *commands.FROM_LAB,
                     *commands.LAB_HELP):
         assert (command.line or command.text) in lines, command.name
+
+
+def test_a_mac_leaves_every_line_where_it_is(window):
+    """It moves lines that begin with words such as "Settings", and knows a "Cut" of its own."""
+    def roles(menu):
+        for action in menu.actions():
+            yield action.text(), action.menuRole()
+            if action.menu():
+                yield from roles(action.menu())
+    window.settings_desk.menu.aboutToShow.emit()        # a list that is made anew
+    window.session_desk.recent_menu.addAction("Settings of a film.mp4")
+    found = [role for menu in window.menus.named.values() for role in roles(menu)]
+    assert ("Settings of a film.mp4", QAction.NoRole) in found
+    assert [text for text, role in found if role == QAction.PreferencesRole] == [
+        window.preferences_desk.action.text()]
+    assert all(role == QAction.NoRole or text == window.preferences_desk.action.text()
+               for text, role in found)
 
 
 def test_the_keys_go_to_the_four_places(window, numbered_video):

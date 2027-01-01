@@ -24,6 +24,8 @@ import pyvista as pv
 from PIL import Image
 from PySide6.QtWidgets import QApplication, QWidget
 
+from ui import appearance
+
 VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FRAMES = 320, 180, 120
 _INDEX_BITS = 12
 
@@ -37,7 +39,9 @@ def pytest_terminal_summary(terminalreporter):
 @pytest.fixture(scope="session", autouse=True)
 def qapp():
     """One application for the whole run; Qt allows only one per process."""
-    return QApplication.instance() or QApplication([])
+    app = QApplication.instance() or QApplication([])
+    appearance.dress(app)
+    return app
 
 
 @pytest.fixture(scope="session", autouse=True)

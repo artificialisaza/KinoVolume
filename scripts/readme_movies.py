@@ -132,10 +132,12 @@ MOVIES = {"time-bends": (WINGS, bend), "scan": (SKIRT, scan),
 def main(*names):
     from ui.preview import preview_3d
     preview_3d.QtInteractor = OffScreen
+    from ui import appearance
     from ui.main_window import MainWindow
     from ui.tour import example_film
 
     app = QApplication.instance() or QApplication([])
+    appearance.dress(app)
     with open(os.path.join(ROOT, "resources", "styles", "theme.qss"), encoding="utf-8") as file:
         app.setStyleSheet(file.read())
     window = MainWindow()

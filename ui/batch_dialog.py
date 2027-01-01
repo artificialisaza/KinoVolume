@@ -116,6 +116,7 @@ class BatchDialog(QDialog):
         self.folder_btn = QPushButton(tr("Add Folder…"))
         self.folder_btn.clicked.connect(self._ask_folder)
         self.lab_btn = QPushButton(tr("From the Lab"))
+        self.lab_btn.setProperty("menu", True)
         self.lab_menu = QMenu(self.lab_btn)
         self.lab_menu.aboutToShow.connect(self.fill_lab_menu)
         self.lab_btn.setMenu(self.lab_menu)

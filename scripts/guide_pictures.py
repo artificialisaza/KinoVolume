@@ -120,9 +120,11 @@ def save(picture, name):
 
 
 def main(first, second):
+    from ui import appearance
     from ui.lab.on_volume import FIT
     from ui.lab.workspace import LabWorkspace
     app = QApplication([])
+    appearance.dress(app)
     with open(os.path.join(ROOT, "resources", "styles", "theme.qss"), encoding="utf-8") as file:
         app.setStyleSheet(file.read())
     named = os.path.join(HOME, "Design for Dreaming.mp4")

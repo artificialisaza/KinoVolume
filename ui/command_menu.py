@@ -1,6 +1,6 @@
 """Menus made from the lists of ``ui/commands.py``."""
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QAction
 
 
@@ -9,6 +9,30 @@ def ask(view, name):
     if view is None:
         return False, ""
     return view.can(name), view.why_not(name)
+
+
+class StaysHere(QObject):
+    """Keeps lines in the menu they were put in.
+
+    A Mac judges by the first word: "Settings at the Left" would go to the menu of the program,
+    and "Cut" would be the one of texts.  Lines that do belong there say so themselves.
+    """
+
+    def watch(self, menu):
+        menu.installEventFilter(self)
+        for action in menu.actions():
+            self._keep(action)
+
+    def eventFilter(self, _menu, event):
+        if event.type() == QEvent.ActionAdded:
+            self._keep(event.action())
+        return False
+
+    def _keep(self, action):
+        if action.menuRole() == QAction.TextHeuristicRole:
+            action.setMenuRole(QAction.NoRole)
+        if action.menu() is not None:
+            self.watch(action.menu())
 
 
 class CommandMenu(QObject):
