@@ -295,6 +295,14 @@ the mouse over it.
 | Lab | The five pages, the project, analysis and export |
 | Help | The first steps, both guides and the keys |
 
+While the Lab is open, undo and redo work on its project.
+
+You can also work without the mouse. Tab goes to the next control and draws a light ring around it.
+The space bar presses it, and the arrows choose within a group, such as the seven kinds.
+
+If Tab skips the buttons on a Mac, turn on keyboard navigation in the keyboard settings of the
+Mac.
+
 ## If something doesn't work
 
 | What you see | What to do |
