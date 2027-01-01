@@ -167,9 +167,11 @@ class NextStep(QWidget):
         self.button = None
         self.hide()
 
-    def renew(self, page, project):
-        """Show what comes next on *page*, or nothing."""
+    def renew(self, page, project, source_id=None):
+        """Show what comes next on *page*, or nothing.  *source_id* is the film on screen."""
         found = done(project)
+        if page == "one_film" and source_id and not project.in_source("shots", source_id):
+            found.discard(ANALYSE)      # another film was analysed, not this one
         wanted = None
         if not project.sources or page in self._closed:
             pass
