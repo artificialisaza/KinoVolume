@@ -247,7 +247,7 @@ class VolumeView(QWidget):
         self.depth.setToolTip(tr("How deep the volume is drawn. This changes no measurement"))
         self.depth.valueChanged.connect(self.canvas.set_depth)
         self.depth_name = QLabel(tr("Depth"))
-        self.save = tool_button(tr("Save view…"), "camera",
+        self.save = tool_button(tr("Save View…"), "camera",
                                 tr("Save this view as a picture or a video"),
                                 lambda: self.figure_wanted.emit())
         # In two lines when the panel is narrow: here the words matter more than some height

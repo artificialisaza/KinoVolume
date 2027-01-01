@@ -162,7 +162,7 @@ here, as something to look at: videos have no sound track. It isn't in 3D files,
 
 ### Looks
 
-“Choose or save…”, in the part “Look” beside the volume, changes how a volume is shown, all at
+“Choose or Save…”, in the part “Look” beside the volume, changes how a volume is shown, all at
 once: camera, background, opacity, and what stays visible. “Save This Look…” keeps yours, for any
 other film. “Same Look for Every Volume” is for comparing.
 
@@ -176,14 +176,14 @@ folder that you choose in the settings.
 ### A picture
 
 “Picture”, above the volume, saves what you see. “Background”, in the part “Look”, changes what is
-behind the volume: one colour, nothing at all (“Transparent”), or a gradient. “Two colours…” makes
+behind the volume: one colour, nothing at all (“Transparent”), or a gradient. “Two Colours…” makes
 one of your own. For print, the settings have a larger size.
 
 ### A video
 
 - “Record” records what you do, until you press it again.
-- “Camera moves” plans a film: choose a ready-made move such as “Turntable” or “Fly through time”,
-  or set keyframes of your own. “Render video…” then draws it picture by picture, up to 4K. PNG
+- “Camera Moves” plans a film: choose a ready-made move such as “Turntable” or “Fly through time”,
+  or set keyframes of your own. “Render Video…” then draws it picture by picture, up to 4K. PNG
   frames can have a transparent background.
 
 ### Other 3D programs

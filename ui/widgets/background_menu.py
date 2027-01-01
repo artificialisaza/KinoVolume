@@ -29,10 +29,10 @@ class BackgroundMenu(QMenu):
         for text, name in _PLAIN + (_GRADIENTS if gradients else ()):
             self.addAction(sample(name), text, lambda name=name: self.chosen.emit(name))
         self.addSeparator()
-        self.addAction(tr("Custom colour…"), self._ask)
+        self.addAction(tr("Custom Colour…"), self._ask)
         if gradients:
             # Queued: the question shows its colours in the view, so the menu goes first
-            self.addAction(tr("Two colours…")).triggered.connect(
+            self.addAction(tr("Two Colours…")).triggered.connect(
                 self.two_colors_wanted, Qt.QueuedConnection)
 
     def _ask(self):

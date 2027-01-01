@@ -2,13 +2,14 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QPushButton, QSlider, QVBoxLayout,
+    QCheckBox, QComboBox, QLabel, QPushButton, QSlider, QVBoxLayout,
     QWidget,
 )
 
 from ui.preview.scan_model import DEFAULT_POLICY, MODES, POLICIES, REPEATS
 from ui.widgets.choice import Choice
 from ui.widgets.info_button import InfoButton
+from ui.widgets.number_field import NumberField
 from ui.widgets.transport_bar import TransportBar
 from ui.widgets.wrap_row import WrapRow, named
 from utils.language import tr
@@ -51,11 +52,11 @@ class ScanPanel(QWidget):
         self.repeat = self._combo(Choice(REPEATS), tr("Repeat"), tr("What happens at the end"))
         self.repeat.setCurrentText(self._player.repeat)
         row.addWidget(self.repeat)
-        self.speed = QDoubleSpinBox()
+        self.speed = NumberField()
         self.speed.setRange(0.1, 9999.0)
         self.speed.setDecimals(1)
         self.speed.setSuffix(tr(" frames/s"))
-        self.speed.setStepType(QDoubleSpinBox.AdaptiveDecimalStepType)
+        self.speed.setStepType(NumberField.AdaptiveDecimalStepType)
         self.speed.setKeyboardTracking(False)
         self.speed.setAccessibleName(tr("Speed of the scan"))
         row.addWidget(self.speed)
@@ -110,7 +111,7 @@ class ScanPanel(QWidget):
         self.note.setObjectName("infoLabel")
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
-        self.locate_button = QPushButton(tr("Locate video…"))
+        self.locate_button = QPushButton(tr("Locate Video…"))
         self.locate_button.setObjectName("rowButton")
         self.locate_button.clicked.connect(self.locate_clicked)
         layout.addWidget(self.locate_button, alignment=Qt.AlignLeft)

@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
     QVBoxLayout,
 )
 
@@ -11,6 +11,7 @@ from export.print_solid import (
     FLOOR, NOTHING, SUPPORTS, Print, can_stand, fitting, has_outlines, suggested,
 )
 from ui.print_preview import BodyMaker, BodyView, Wanted
+from ui.widgets.number_field import NumberField
 from ui.widgets.visible_controls import VisibleControls
 from utils.language import tr
 
@@ -114,7 +115,7 @@ class PrintDialog(QDialog):
         self._timer.start(0)
 
     def _length(self, least, most, value, step, decimals, tip):
-        box = QDoubleSpinBox()
+        box = NumberField()
         box.setRange(least, most)
         box.setDecimals(decimals)
         box.setSingleStep(step)

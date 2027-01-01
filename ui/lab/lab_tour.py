@@ -81,7 +81,7 @@ class LabTour(QObject):
         lab = self._lab
         return (
             Step(tr("Everything begins with a film"),
-                 tr("The films of your project are in this list. “Add film…” puts one in, or you "
+                 tr("The films of your project are in this list. “Add Film…” puts one in, or you "
                     "drop it on the window. A film is only read, never changed."),
                  0, "left", lambda: lab.films.tree),
             Step(tr("Let the Lab look at it"),

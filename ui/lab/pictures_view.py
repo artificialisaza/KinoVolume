@@ -650,7 +650,7 @@ class PicturesView(QWidget):
         self.sort.setAccessibleName(tr("Sort by"))
         self.sort.setMinimumWidth(150)
         self.sort.activated.connect(lambda _: self._on_sort())
-        self.falling = tool_button(tr("First to last"), "up", checks=True)
+        self.falling = tool_button(tr("First to Last"), "up", checks=True)
         self.falling.toggled.connect(lambda _: self._on_sort())
         self.size = QSlider(Qt.Horizontal)
         self.size.setRange(*SIZES)
@@ -671,7 +671,7 @@ class PicturesView(QWidget):
         self.loader.changed.connect(self.bar.update)
         self.count = QLabel()
         self.count.setFont(style.digits(11))
-        self.save = tool_button(tr("Save pictures…"), "camera",
+        self.save = tool_button(tr("Save Pictures…"), "camera",
                                 tr("Save these pictures on one sheet, or each as a file"),
                                 lambda: self.save_wanted.emit())
         above, below = ControlRow(), ControlRow(below=True)
@@ -737,7 +737,7 @@ class PicturesView(QWidget):
     def _on_sort(self):
         falling = self.falling.isChecked()
         if self.sort.currentData() in (None, pictures.TIME):
-            words = tr("Last to first") if falling else tr("First to last")
+            words = tr("Last to First") if falling else tr("First to Last")
         else:
             words = tr("Largest first") if falling else tr("Smallest first")
         self.falling.setText(words)

@@ -5,14 +5,9 @@ from PySide6.QtGui import QKeySequence
 
 from models.video_source import VideoSource
 from tests.conftest import finish_exports, run_interface, wait
-from ui.lab.workspace import LabWorkspace
-from ui.preview.preview_3d import Preview3D
+from ui import commands
 from ui.sidebar.mode_selector import KINDS
 from utils.language import tr
-
-# The views learn to answer for themselves in plan 043 and the Lab in 044
-_JOINED = pytest.mark.skipif(not (hasattr(Preview3D, "can") and hasattr(LabWorkspace, "can")),
-                             reason="the views can't be asked yet")
 
 
 @pytest.fixture
@@ -32,9 +27,19 @@ def window(fake_interactor, tmp_path):
 
 def _menu(window, name):
     """The lines of a menu of the menu bar, as it opens."""
-    menu = window.menus.named[name]
+    return _lines(window.menus.named[name])
+
+
+def _lines(menu):
+    """Its lines with those of the menus inside it."""
     menu.aboutToShow.emit()
-    return {action.text(): action for action in menu.actions() if action.text()}
+    lines = {}
+    for action in menu.actions():
+        if action.text():
+            lines[action.text()] = action
+            if action.menu():
+                lines.update(_lines(action.menu()))
+    return lines
 
 
 def _export(window):
@@ -116,7 +121,6 @@ def test_another_kind_leads_back_to_the_film(window, numbered_video):
 # -- what comes out ---------------------------------------------------------------------
 
 
-@_JOINED
 def test_what_can_be_exported_depends_on_the_result(window, numbered_video):
     window.video_panel.video_loaded.emit(VideoSource(str(numbered_video)))
     _make(window, "cuboid_void")
@@ -152,6 +156,15 @@ def test_the_menus_are_complete_and_say_why_something_cannot_be(window):
                 assert action.toolTip() not in ("", name), name
 
 
+def test_all_that_a_view_or_the_lab_can_do_is_in_the_menu_bar(window):
+    lines = {line.split("  (")[0] for menu in window.menus.named for line in _menu(window, menu)}
+    for command in (*commands.LOOK_FROM, *commands.VIEWING, *commands.TOOLS_3D, *commands.LOOK_3D,
+                    *commands.ZOOM, *commands.PICTURE_2D, *(page for _, page in commands.PAGES),
+                    *commands.PROJECT, *commands.INTO_LAB, *commands.ANALYSE, *commands.FROM_LAB,
+                    *commands.LAB_HELP):
+        assert (command.line or command.text) in lines, command.name
+
+
 def test_the_keys_go_to_the_four_places(window, numbered_video):
     keys = {action.shortcut().toString(): action for action in _menu(window, "view").values()}
     window.menus.named["view"].aboutToHide.emit()
@@ -176,7 +189,6 @@ def test_no_key_is_given_twice(window):
     assert QKeySequence("Ctrl+Return").toString() in seen
 
 
-@_JOINED
 def test_a_page_of_the_lab_opens_from_the_menu(window):
     _menu(window, "lab")[tr("Charts")].trigger()
     assert window.current_view() == "lab" and window._lab.pages.currentIndex() == 3

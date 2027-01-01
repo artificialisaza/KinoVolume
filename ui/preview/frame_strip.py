@@ -316,7 +316,7 @@ class FrameStrip(QWidget):
         self.every_button.setToolTip(tr("Replace the frames by every N-th frame of the film"))
         row.addWidget(self.every_button)
 
-        self.cuts_button = QPushButton(tr("At cuts"))
+        self.cuts_button = QPushButton(tr("At Cuts"))
         self.cuts_button.setObjectName("rowButton")
         self.cuts_button.setAccessibleName(tr("Place a frame at every cut"))
         row.addWidget(self.cuts_button)
@@ -335,7 +335,7 @@ class FrameStrip(QWidget):
         self.note.setObjectName("infoLabel")
         self.note.setWordWrap(True)
         notes.addWidget(self.note, 1)
-        self.locate_button = QPushButton(tr("Locate video…"))
+        self.locate_button = QPushButton(tr("Locate Video…"))
         self.locate_button.setObjectName("rowButton")
         self.locate_button.setVisible(False)
         notes.addWidget(self.locate_button)

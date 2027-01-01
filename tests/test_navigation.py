@@ -203,8 +203,8 @@ def test_number_keys_choose_a_view(view, key, name):
 
 
 def test_reset_brings_everything_back(view):
-    start = pose(view)
     show(view)
+    start = pose(view)
     drag(view, 90, 60, Qt.LeftButton, Qt.ControlModifier)
     drag(view, 90, 60)
     pinch(view, 0.7, 100, 100)
@@ -216,6 +216,18 @@ def test_reset_brings_everything_back(view):
     assert np.allclose(after.position, start.position) and np.allclose(after.up, start.up)
     assert not after.parallel and after.view_angle == start.view_angle
     assert not view.is_on("parallel")
+
+
+def test_an_untouched_volume_stays_whole_in_another_window(view):
+    show(view)
+    picture = view.plotter.interactor
+    for width, height in ((1000, 300), (300, 600), (800, 600)):
+        picture.resize(width, height)
+        assert cm.is_close(pose(view), cm.home(view.dims(), width / height))
+    view.camera.jump(cm.dolly(pose(view), 2))
+    nearer = pose(view)
+    picture.resize(300, 600)
+    assert pose(view) == nearer
 
 
 def test_digits_in_a_box_stay_there(view):

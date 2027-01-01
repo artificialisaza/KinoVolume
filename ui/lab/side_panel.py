@@ -86,13 +86,13 @@ class FilmList(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(6, 6, 6, 0)
         column.setSpacing(4)
-        self.find = small_button(tr("Find file…"), "", self.locate)
+        self.find = small_button(tr("Find File…"), "", self.locate)
         column.addLayout(head(tr("Films"), "", small_button(
             tr("Remove film"), tr("Take the film out of the project. The file stays"),
             self.remove, "trash")))
         column.addWidget(self.tree, 1)
         column.addLayout(FlowRow(
-            small_button(tr("Add film…"), tr("Add a film to the project"), self.add), self.find))
+            small_button(tr("Add Film…"), tr("Add a film to the project"), self.add), self.find))
         for signal in (session.replaced, session.films_changed, session.film_changed,
                        session.changed):
             signal.connect(self.renew)
@@ -157,8 +157,8 @@ class FilmList(QWidget):
             return
         self.open(entry.data(0, _ID))
         menu = QMenu(self)
-        menu.addAction(tr("Find on this computer…"), self.locate)
-        menu.addAction(tr("Remove from the project"), self.remove)
+        menu.addAction(tr("Find on This Computer…"), self.locate)
+        menu.addAction(tr("Remove from the Project"), self.remove)
         menu.exec(self.tree.viewport().mapToGlobal(place))
 
     def add(self):
@@ -256,10 +256,10 @@ class TrackList(QWidget):
         self.tree.itemDoubleClicked.connect(self._on_double_click)
         self.menu = QMenu(self)
         for text, work in (
-                (tr("New track with words"), lambda: self.add_track("category")),
-                (tr("New track for free text"), lambda: self.add_track("text")), (None, None),
-                (tr("Use the starter: shot scale, camera movement"), self.add_starter),
-                (tr("Load a codebook…"), self.load), (tr("Save as a codebook…"), self.save)):
+                (tr("New Track with Words"), lambda: self.add_track("category")),
+                (tr("New Track for Free Text"), lambda: self.add_track("text")), (None, None),
+                (tr("Use the Starter: Shot Scale, Camera Movement"), self.add_starter),
+                (tr("Load a Codebook…"), self.load), (tr("Save as a Codebook…"), self.save)):
             if text is None:
                 self.menu.addSeparator()
             else:

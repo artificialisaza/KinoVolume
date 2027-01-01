@@ -147,7 +147,7 @@ class LabWorkspace(QWidget):
 
     def _make_actions(self):
         for name, title, key, work in (
-                ("new", tr("New project"), QKeySequence.New, self.new),
+                ("new", tr("New Project"), QKeySequence.New, self.new),
                 ("open", tr("Open…"), QKeySequence.Open, self.ask_open),
                 ("save", tr("Save"), QKeySequence.Save, self.save),
                 ("save_as", tr("Save as…"), QKeySequence.SaveAs, self.save_as),
@@ -481,7 +481,7 @@ class LabWorkspace(QWidget):
         self.bar.add_commands(menu, new_open)
         recent = [path for path in load_setting(_RECENT, []) if os.path.exists(path)]
         if recent:
-            more = menu.addMenu(tr("Open recent"))
+            more = menu.addMenu(tr("Open Recent"))
             more.setToolTipsVisible(True)
             for path in recent:
                 more.addAction(os.path.basename(path), lambda path=path: self.open(path)
@@ -665,7 +665,7 @@ class LabWorkspace(QWidget):
         missing = [source.title for source in self.session.project.sources.values()
                    if self.session.file_of(source.id) is None]
         if missing:
-            self.tell(tr("Not found on this computer: {join}. Use “Find file…” on the left",
+            self.tell(tr("Not found on this computer: {join}. Use “Find File…” on the left",
                          join=', '.join(missing)))
         return True
 

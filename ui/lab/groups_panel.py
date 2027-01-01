@@ -173,10 +173,10 @@ class GroupList(QWidget):
 
     def _menu(self, place):
         menu = QMenu(self)
-        menu.addAction(tr("Choose its sections"), self.choose_sections)
-        menu.addAction(tr("Show all again"), lambda: self.session.set_highlight(()))
+        menu.addAction(tr("Choose Its Sections"), self.choose_sections)
+        menu.addAction(tr("Show All Again"), lambda: self.session.set_highlight(()))
         menu.addSeparator()
-        menu.addAction(tr("Two groups from the halves of the film"),
+        menu.addAction(tr("Two Groups from the Halves of the Film"),
                        lambda: actions.halves(self.session))
         menu.exec(self.tree.viewport().mapToGlobal(place))
 

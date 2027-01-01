@@ -71,7 +71,7 @@ class Bubble(QFrame):
             column.addWidget(label)
         self.more = None
         if about.part:
-            self.more = QPushButton(tr("More in the guide"))
+            self.more = QPushButton(tr("More in the Guide"))
             self.more.setObjectName("linkButton")
             self.more.setCursor(Qt.PointingHandCursor)
             self.more.clicked.connect(self._open_guide)

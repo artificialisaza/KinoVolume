@@ -131,7 +131,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `ui/preview/playback.py` | play, step, mark, shortcuts, cut search |
 | `models/frame_service.py` | background decoder; newest request wins, late pictures are skipped |
 | `ui/preview/slice_preview.py` | the 2D result view |
-| `ui/widgets/preview_toolbar.py` | floating toolbar |
+| `ui/widgets/number_field.py` | every field with decimals: a point in all languages, a comma is understood |
 | `ui/fill_export_dialog.py` | choices for "Export this view…" |
 | `utils/export_metadata.py` | `metadata.json`, with `SCHEMA_VERSION` |
 
@@ -278,6 +278,8 @@ it time, and at the top right what comes out of it. Plan 040 says why. The rules
   3D view that isn't a setting of the sidebar needs a line in `_READERS`, in `take` and in `put`.
 - Everything in a look is relative to the volume. The camera holds the `dims` it was made for;
   `camera_math.fitted` moves it to other ones, for looks and for moves.
+- A new volume is seen from `camera_math.home(dims, aspect)`, never nearer than what shows all of it. As
+  long as nobody turns it, a window of another size places it again (`Preview3D.eventFilter`).
 - `begin_scene` tells `LookDesk.left` how the old scene looked and asks `wanted` for the new one;
   `_finish_scene` applies it. While `LookDesk.paused`, neither happens: `SheetViews` uses the view.
   Empty the view *before* ending the pause, or the last picture's look is kept for that result.

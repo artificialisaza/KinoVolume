@@ -313,7 +313,7 @@ class Tour(QObject):
                  None, lambda: window._btn_lab, lambda: window.current_view() == "lab",
                  lambda: window._btn_lab.click()),
             Step(tr("Find the shots"),
-                 tr("Choose “Analyse”, then “Brightness, colour and cuts”. “Whole film”, above the "
+                 tr("Choose “Analyse”, then “Brightness, Colour and Cuts”. “Whole Film”, above the "
                     "line below the picture, then shows all four shots. The Lab has a guide of its "
                     "own, under its “Help”."),
                  "lab", lambda: window._lab.analyse_button if window._lab else None,

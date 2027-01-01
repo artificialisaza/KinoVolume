@@ -22,7 +22,8 @@ def made(window, numbered_video):  # noqa: F811
 
 
 def _line(lines, command):
-    return lines[f"{command.text}  ({command.key})" if command.key else command.text]
+    text = command.line or command.text
+    return lines[f"{text}  ({command.key})" if command.key else text]
 
 
 def _explained(lines):

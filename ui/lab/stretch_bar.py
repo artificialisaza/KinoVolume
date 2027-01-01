@@ -25,7 +25,7 @@ class StretchBar(QWidget):
         self._row = row = ControlRow(below=True)
         column.addWidget(row)
         self.whole = self._button(
-            tr("Whole film"), tr("Show the whole film, and again the part you were in (W)"),
+            tr("Whole Film"), tr("Show the whole film, and again the part you were in (W)"),
             self._on_whole)
         self.whole.setCheckable(True)
         self.shot = self._button(tr("Shot"), tr("Show only the shot at the current frame"),

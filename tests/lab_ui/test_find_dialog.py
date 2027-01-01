@@ -56,7 +56,7 @@ def button(lab, text):  # noqa: F811
 
 def test_the_menu_asks_first(asked):
     names = [action.text() for action in asked._analyse_menu.actions()]
-    assert "Find automatically…" in names
+    assert "Find Automatically…" in names
     asked.ask_find()
     assert asked.dialog.find.isEnabled() and not asked.asked
     words = asked.dialog.words.text()
@@ -128,7 +128,7 @@ def test_all_films_and_what_was_chosen_last(asked, film_files):
 def test_a_page_explains_it(asked):
     asked.ask_find()
     next(entry for entry in asked.dialog.findChildren(QPushButton)
-         if entry.text() == "How it works").click()
+         if entry.text() == "How It Works").click()
     assert asked._methods.isVisible() and "YAMNet" in asked._methods.words.toPlainText()
 
 
@@ -190,7 +190,7 @@ def test_each_search_has_its_page(asked, name, words):
     asked.ask_find()
     tick(asked.dialog, name)
     next(entry for entry in asked.dialog.findChildren(QPushButton)
-         if entry.text() == "How it works").click()
+         if entry.text() == "How It Works").click()
     assert words in asked._methods.words.toPlainText()
 
 

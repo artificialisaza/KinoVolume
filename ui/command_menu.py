@@ -44,7 +44,8 @@ class CommandMenu(QObject):
         return [self._command(command, view, otherwise, does) for command in commands]
 
     def _command(self, command, view, otherwise, does):
-        text = f"{command.text}  ({command.key})" if command.key else command.text
+        text = command.line or command.text
+        text = f"{text}  ({command.key})" if command.key else text
         action = QAction(text, self.menu)
         action.setCheckable(command.checks)
         action.triggered.connect(

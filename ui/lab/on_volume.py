@@ -123,8 +123,8 @@ class LookFrom(QToolButton):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("viewTool")
-        self.setText(tr("Look from"))
-        self.setAccessibleName(tr("Look from"))
+        self.setText(tr("Look From"))
+        self.setAccessibleName(tr("Look From"))
         self.setToolTip(tr("Look at the volume from a fixed side.\n"
                            "Fit: as near as possible with everything in sight"))
         icons.put(self, "views", 17)
@@ -142,8 +142,8 @@ class MarkingButton(QToolButton):
     def __init__(self, tools, parent=None):
         super().__init__(parent)
         self.setObjectName("viewTool")
-        self.setText(tr("Mark time"))
-        self.setAccessibleName(tr("Mark time"))
+        self.setText(tr("Mark Time"))
+        self.setAccessibleName(tr("Mark Time"))
         icons.put(self, "marks", 17)
         self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.setCheckable(True)

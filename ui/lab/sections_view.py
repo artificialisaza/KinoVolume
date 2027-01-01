@@ -331,7 +331,8 @@ class SectionsCanvas(WordTarget, QWidget):
                 continue
             pictures = self.pictures(index)
             result.append((index, Volume(
-                replace(self.scene(index), shows=self.tools.shows), path, pictures.volume if pictures else None,
+                replace(self.scene(index), shows=self.tools.shows), path,
+                pictures.volume if pictures else None,
                 f"{self.name_of(section)}  {clock(section.start, source.fps)}  "
                 f"{with_unit(self._seconds(section), 's')}")))
         return result
@@ -482,7 +483,7 @@ class SectionsView(QWidget):
         self.view = LookFrom()
         self.view.wanted.connect(self._on_view)
         self.single = tool_button(
-            tr("One at a time"), "box", tr("On: one section fills the page, and the arrows beside "
+            tr("One at a Time"), "box", tr("On: one section fills the page, and the arrows beside "
                                            "it go to the next.\n"
                                            "Off: all are side by side in one scale"), checks=True)
         self.single.toggled.connect(lambda on: self.canvas.show_single(on))
@@ -497,10 +498,10 @@ class SectionsView(QWidget):
             section.source for section in self.canvas.sections)))
         self.marking = MarkingButton(tools)
         self.save = tool_button(
-            tr("Save view…"), "camera",
+            tr("Save View…"), "camera",
             tr("Save one volume, or all on one sheet, as a picture or a video"),
             lambda: self.figure_wanted.emit())
-        self.play = tool_button(tr("Play all"), "",
+        self.play = tool_button(tr("Play All"), "",
                                 tr("Let all sections run together, each from its beginning"),
                                 checks=True)
         self.play.setIcon(transport_icon("play"))
@@ -610,7 +611,7 @@ class SectionsView(QWidget):
             self._timer.start()
         else:
             self._timer.stop()
-        self.play.setText(tr("Pause") if on else tr("Play all"))
+        self.play.setText(tr("Pause") if on else tr("Play All"))
         self.play.setIcon(transport_icon("pause" if on else "play"))
 
     def _tick(self):

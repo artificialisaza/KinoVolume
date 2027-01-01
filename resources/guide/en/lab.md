@@ -6,8 +6,8 @@ changed.
 
 ## In five minutes
 
-1. Open the tab “Lab” and add a film with “Add film…”, or drop a film on the window.
-2. Choose “Analyse”, then “Brightness, colour and cuts”. The Lab finds the shots. Look
+1. Open the tab “Lab” and add a film with “Add Film…”, or drop a film on the window.
+2. Choose “Analyse”, then “Brightness, Colour and Cuts”. The Lab finds the shots. Look
    through them: a few cuts will be wrong.
 3. Make a track with “Track”, for example *Themes*, and add words with “+ Word”: *Car*,
    *Face*, *Machine*.
@@ -15,13 +15,13 @@ changed.
 5. Look at the result under “Charts”: choose “Bars of words, labels and groups”.
 6. Save with ⌘S. A project is one small file; the films stay where they are.
 
-[Show me the page “One film”](#show-one-film)
+[Show me the page “One Film”](#show-one-film)
 
 ## The five pages
 
 | Page | What it is for |
 | --- | --- |
-| “One film” | Look closely: picture, slices through time, 3D volume, timeline. Here you mark, name and measure |
+| “One Film” | Look closely: picture, slices through time, 3D volume, timeline. Here you mark, name and measure |
 | “Films” | All films under each other. The same topic has the same colour and is connected from film to film |
 | “Sections” | Shots, words or stretches as small volumes, side by side or one at a time |
 | “Pictures” | One picture for each shot or section: a still, an average, or where it moves. Sorted by any measure |
@@ -33,7 +33,7 @@ changed.
 2. Your tracks and words. The keys are in the middle column.
 3. The picture of the film. Click in it to move the crosshair.
 4. The 3D volume of the stretch that is shown.
-5. Which part of the film is shown: “Whole film”, “Shot”, “Marked”, “Chosen”, or two times.
+5. Which part of the film is shown: “Whole Film”, “Shot”, “Marked”, “Chosen”, or two times.
 6. The timeline: shots, a row for each track, your groups.
 7. Tables of everything, and at the right the details of what you chose.
 
@@ -92,7 +92,7 @@ that look like a painting*.
 
 ## See the part or the whole
 
-- `W`, or “Whole film”: the whole film, and back to the part you were in.
+- `W`, or “Whole Film”: the whole film, and back to the part you were in.
 - “Shot”, “Marked”, “Chosen”: only that.
 - ◀ and ▶: the stretch before and after, equally long.
 - The two fields take a time as you would write it: `1:02`, `0:01:02.5` or `62.5`.
@@ -102,18 +102,18 @@ The 3D volume always shows the same part as the timeline.
 
 ## The 3D volume
 
-- Drag turns it, the wheel comes closer. “Fit”, in the list “Look from”, brings everything
+- Drag turns it, the wheel comes closer. “Fit”, in the list “Look From”, brings everything
   into sight.
 - “Show” is a list with ticks: which tracks, words, groups and measurements are drawn. The
   same list is on the page “Sections” and in the window for saving.
-- “Mark time”: while it is on, dragging along the film marks a stretch, as in the timeline. A word
+- “Mark Time”: while it is on, dragging along the film marks a stretch, as in the timeline. A word
   can be dropped on the volume too.
-- “Save view…” makes a picture or a video. The whole volume with all its marks is on it, even if
+- “Save View…” makes a picture or a video. The whole volume with all its marks is on it, even if
   you had come so close that part of it was out of sight. “As on the screen” keeps the cut.
 
 ## Sound: loudness, pitch and tones
 
-An extra: nothing is heard until you ask for it. Choose “Loudness and pitch” in the list beside
+An extra: nothing is heard until you ask for it. Choose “Loudness and Pitch” in the list beside
 “Analyse”. The film is listened to once, and what was found is kept on this computer.
 
 - “Curves”, below the film, chooses what is drawn under the tracks: what is seen (brightness,
@@ -138,13 +138,13 @@ rest.
 These are extras too. Each fills a track, and you can use its sections like your own: on
 “Sections”, “Pictures” and “Films”, in “Charts” and in “Tables”.
 
-**Subtitles.** Drop an `.srt` or `.vtt` file on the Lab, or choose “Import tables, shot lists or
-subtitles…” in the menu “Project”. Click a line to see its frame. If the words come too early or
-too late, go to the frame where the first one is said and press “First one here”. Afterwards the
+**Subtitles.** Drop an `.srt` or `.vtt` file on the Lab, or choose “Import Tables, Shot Lists or
+Subtitles…” in the menu “Project”. Click a line to see its frame. If the words come too early or
+too late, go to the frame where the first one is said and press “First One Here”. Afterwards the
 words are in the picture, and the filter of the table “Observations” finds every place where a
 word is said.
 
-**Let a program look first.** Click “Analyse” and choose “Find automatically…”.
+**Let a program look first.** Click “Analyse” and choose “Find Automatically…”.
 Tick what you want to have marked:
 
 - “Speech” and “Music”.
@@ -165,7 +165,7 @@ The program makes mistakes, so what it found looks paler until you checked it:
 2. Press “It's right”, change it, or press “Delete”. The next one comes by itself.
 
 Tables and charts say how many sections nobody has checked. Often missed: singing, speech under
-music, dark faces, people seen from behind, and more than half of the animals. “How it works” says
+music, dark faces, people seen from behind, and more than half of the animals. “How It Works” says
 how often it was right in three old films. Looking again keeps everything that you checked or
 changed.
 
@@ -179,12 +179,12 @@ film at a glance. A chart of the words of “Shot scale” compares how near two
 - “Volumes of” says what: whole films, shots, the sections of a track or of one word, a group, what
   is chosen, or the marked stretch.
 - The button beside it says **of which films**. To see one whole film alone, choose
-  “Whole films” and tick only that film.
-- “One at a time” gives the whole page to one of them; ◀ and ▶ go on.
+  “Whole Films” and tick only that film.
+- “One at a Time” gives the whole page to one of them; ◀ and ▶ go on.
 - “Show” puts words, groups and measurements on the volumes, or takes them off.
 - “Equal seconds”: a second is as deep in all, so long shots are long. “Equal length”: all
   are as deep as the longest, to compare what happens in them.
-- “Save view…” saves one volume, or all on one sheet in the same scale.
+- “Save View…” saves one volume, or all on one sheet in the same scale.
 
 [Show me the page “Sections”](#show-sections)
 
@@ -213,12 +213,12 @@ it as what kind of picture.
   all. Then press the key of a word, and all of them have it. Dragging a word on one of
   several chosen pictures does the same.
 - The small colours in a picture are its groups and words.
-- Double-click a picture to look at that shot in “One film”.
+- Double-click a picture to look at that shot in “One Film”.
 - With “One scale” a colour of movement means the same in all pictures. “Each its own” shows
   more in quiet ones.
-- “Save pictures…” makes one sheet with all of them for a text or a wall, or a folder with each as
+- “Save Pictures…” makes one sheet with all of them for a text or a wall, or a folder with each as
   large as the film and a table with the numbers.
-- “Whole films” as “Average” gives one picture for each film.
+- “Whole Films” as “Average” gives one picture for each film.
 
 “About this picture” says how it is made and when it misleads.
 
@@ -234,11 +234,11 @@ one film to the next.
 1. Give sections in both films the same word. The same label works too: *red car* in one film
    and *Red car* in the other are one topic.
 2. Click a topic in the table, or a coloured section: it stays, and the others step back.
-   “All topics” brings them back.
-3. “Line up” lets every film begin with its first section of that topic. “Zoom to it” comes
+   “All Topics” brings them back.
+3. “Line Up” lets every film begin with its first section of that topic. “Zoom to It” comes
    closer.
 4. Below, the table counts: how often, how long, what share of the film.
-5. “Make a chart…” turns what you see into a chart that you can style and save.
+5. “Make a Chart…” turns what you see into a chart that you can style and save.
 
 A band means that they have the same topic, because you said so. It doesn't mean that the
 pictures are alike.
@@ -267,8 +267,8 @@ Under “More”: colours, background (also transparent, for a slide), font, siz
 thickness of lines, the names and ends of the axes, the legend, and your own text below. Click
 a colour under “Colours in this chart” to change only that one.
 
-“This style…” gives the look to all kept charts, or to every new one. “Keep” stores a chart in
-the project; it follows your corrections. “Copy picture” puts it in the clipboard. “Export charts…”
+“This Style…” gives the look to all kept charts, or to every new one. “Keep” stores a chart in
+the project; it follows your corrections. “Copy Picture” puts it in the clipboard. “Export Charts…”
 writes SVG, PDF or PNG.
 
 “About this chart” explains how each number is calculated, and when it misleads.
@@ -287,11 +287,11 @@ time. Every measurement is a row in “Tables” and can have a label.
 In the menu “Project”, under “Export”:
 
 - “Charts…” and “Tables…” for single files.
-- “The 3D view as a picture or video…” for a picture or a video.
-- “Everything as a research package…” for one folder with everything another person needs to check
+- “The 3D View as a Picture or Video…” for a picture or a video.
+- “Everything as a Research Package…” for one folder with everything another person needs to check
   your work: project, tables, charts, codebook. No films are in it. Your notes are: read them
   once more.
-- “Import tables, shot lists or subtitles…” brings back tables that you changed in a
+- “Import Tables, Shot Lists or Subtitles…” brings back tables that you changed in a
   spreadsheet, and takes shot lists of other programs and subtitles.
 
 ## If something doesn't work
@@ -310,6 +310,6 @@ one film.
 **My words aren't connected on “Films”.** They must be written alike in both films. *Door* and
 *doors* are two topics; rename one.
 
-**The film isn't found.** It was moved or renamed. Choose it and click “Find file…”.
+**The film isn't found.** It was moved or renamed. Choose it and click “Find File…”.
 
 **Something is gone.** ⌘Z, as often as you like.

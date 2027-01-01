@@ -47,7 +47,7 @@ def test_they_are_moved_until_they_fit(two, file):
     assert session.source.title == "second.mp4" and session.cursor.frame == 30
     session.go_to(15)
     next(entry for entry in dialog.findChildren(QPushButton)
-         if entry.text() == "First one here").click()
+         if entry.text() == "First One Here").click()
     assert dialog.shift.value() == pytest.approx(0.5)
     assert dialog.preview.item(0, 0).text().startswith("0:00:01.5")
     dialog.shift.setValue(100)

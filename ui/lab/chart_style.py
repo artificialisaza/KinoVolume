@@ -7,12 +7,13 @@ itself.  ``TickButton`` chooses several of a list, such as films.
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
+    QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from lab import charts
 from ui.lab.parts import form
 from ui.lab.side_panel import ask_for_color, swatch
+from ui.widgets.number_field import NumberField
 from utils.language import tr
 
 _OWN = "own"                    # in the box of the background: ask for a colour
@@ -200,13 +201,13 @@ class StyleFields(QWidget):
         return field
 
     def _centimetres(self, about):
-        field = QDoubleSpinBox()
+        field = NumberField()
         field.setAccessibleName(tr("{about} in centimetres", about=about))
         field.setToolTip(tr("{about} in centimetres", about=about))
         field.setRange(*charts.CENTIMETRES)
         field.setDecimals(1)
         field.setSuffix(" cm")
-        field.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        field.setButtonSymbols(NumberField.NoButtons)
         field.setKeyboardTracking(False)
         field.valueChanged.connect(
             lambda _: self._say(cm=[self.across.value(), self.up.value()], size="own"))

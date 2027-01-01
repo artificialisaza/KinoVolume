@@ -305,7 +305,7 @@ class Inspector(QScrollArea):
         self._section(tr("Values"), "facts")
         self._show_values(item, source)
         row = FlowRow()
-        self._button(row, tr("What it means"), tr("How this is calculated, and when it misleads"),
+        self._button(row, tr("What It Means"), tr("How this is calculated, and when it misleads"),
                      lambda: self.method_wanted.emit(getattr(item, "kind", "duration_s")))
         self._column.addLayout(row)
         self._section(tr("Note and tags"), "note")
@@ -510,19 +510,19 @@ class Inspector(QScrollArea):
         self._column.addLayout(row)
         first = items[0]
         if len(items) == 1:
-            self._button(row, tr("Go to"), tr("Show where it begins"),
+            self._button(row, tr("Go To"), tr("Show where it begins"),
                          lambda: self.session.select(first.id, go=True))
             if getattr(first, "kind", "") and first.geometry.get("step"):
                 self._button(row, tr("Refine"), tr("I checked the first and last frame on the film "
                                                    "itself: the times are exact to one frame"),
                              lambda: self.session.refine(first.id))
             if getattr(first, "kind", "") == "region":
-                self._button(row, tr("Through time"),
+                self._button(row, tr("Through Time"),
                              tr("Measure the same region in every frame of the marked time, or of "
                                 "the shot"),
                              lambda: actions.through_time(self.session, first.id))
             if isinstance(first, Shot) and first.origin == "auto":
-                self._button(row, tr("Confirm cut"), tr("The cut at its beginning is right. A new "
+                self._button(row, tr("Confirm Cut"), tr("The cut at its beginning is right. A new "
                                                         "search leaves it as it is"),
                              lambda: self.session.attempt(shots.confirm, self.session.history,
                                                           first.id))

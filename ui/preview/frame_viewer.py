@@ -3,8 +3,6 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QCursor
 from PySide6.QtWidgets import QWidget
 import numpy as np
 
-from utils.language import tr
-
 
 class FrameViewer(QWidget):
     """Displays a video frame scaled to fit, with optional mask overlay and drag."""
@@ -324,14 +322,6 @@ class FrameViewer(QWidget):
                 else:
                     line_y = int(y1) + int(rh * t_param)
                     painter.drawLine(int(x1), line_y, int(x2), line_y)
-
-        elif mask_type == "Oblique":
-            painter.setPen(QPen(QColor(255, 255, 0, 200)))
-            cx, cy = self.frame_to_widget(fw // 2, fh // 2)
-            painter.drawText(
-                int(cx) - 120, int(cy),
-                tr("Oblique — use 3D Mask Selector to define cut plane")
-            )
 
     # --- Slit-Tear overlay ---
     def _paint_slittear_overlay(self, painter, fw, fh):

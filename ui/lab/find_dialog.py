@@ -118,7 +118,7 @@ class FindDialog(QDialog):
         self.find = QPushButton(tr("Find"))
         self.find.setDefault(True)
         buttons.addButton(self.find, QDialogButtonBox.AcceptRole)
-        more = QPushButton(tr("How it works"))
+        more = QPushButton(tr("How It Works"))
         more.setAutoDefault(False)
         more.clicked.connect(lambda: explain(
             f"{(self._wanted() or [(FINDERS[0], [])])[0][0].name}_found"))

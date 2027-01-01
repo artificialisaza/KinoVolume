@@ -652,29 +652,29 @@ class StripsView(QWidget):
         self.scale.currentIndexChanged.connect(self._on_scale)
         self.measure.currentIndexChanged.connect(
             lambda _: self.table.show_measure(self.measure.currentData()))
-        self.all = tool_button(tr("All topics"), "", tr("End the focus on one topic"),
+        self.all = tool_button(tr("All Topics"), "", tr("End the focus on one topic"),
                                lambda: self.canvas.look_at(""))
         menu = QMenu(self)
         for text, kind in ((tr("The films with their connections"), "connected"),
                            (tr("The numbers of the table as bars"), "amounts"),
                            (tr("Lengths of the sections, film beside film"), "values")):
             menu.addAction(text, lambda kind=kind: self.make_chart(kind))
-        self.chart = tool_button(tr("Make a chart…"), "charts",
+        self.chart = tool_button(tr("Make a Chart…"), "charts",
                                  tr("Draw what is on this page as a chart, to style and save"),
                                  menu=menu)
         self.canvas.focused.connect(self._show_state)
         self.canvas.renewed.connect(self._show_state)
         self.lined = tool_button(
-            tr("Line up"), "", tr("Every film begins, on the common scale, with its first section "
+            tr("Line Up"), "", tr("Every film begins, on the common scale, with its first section "
                                   "of the topic in focus.\n"
                                   "Without a focus: with its first section"), checks=True)
         self.lined.toggled.connect(self.canvas.line_up)
         self.near = tool_button(
-            tr("Zoom to it"), "zoom_in", tr("So near that the sections of the topic fill the "
+            tr("Zoom to It"), "zoom_in", tr("So near that the sections of the topic fill the "
                                             "width.\n"
                                             "⌘ and scrolling zooms, scrolling sideways moves"),
             self.canvas.show_topic)
-        self.whole = tool_button(tr("Whole films", sense="zoom out"), "zoom_out",
+        self.whole = tool_button(tr("Whole Films", sense="zoom out"), "zoom_out",
                                  tr("Zoom out again"), self.canvas.show_all)
         self.canvas.moved.connect(self._show_state)
         bar, below = ControlRow(), ControlRow(below=True)

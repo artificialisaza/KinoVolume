@@ -978,7 +978,7 @@ def _feature(chart):
 
 
 def _not_heard():
-    return tr("Nobody has listened to the film yet: “Analyse”, “Loudness and pitch”")
+    return tr("Nobody has listened to the film yet: “Analyse”, “Loudness and Pitch”")
 
 
 _SHARPEST = 1600                # columns of the picture of the tones

@@ -115,7 +115,7 @@ class SideColumn(QScrollArea):
     def _look(self):
         section = Section(tr("Look"), "3d_look", "look")
         self._looks = rows.Rows()
-        self.looks_button = QPushButton(tr("Choose or save…"))
+        self.looks_button = QPushButton(tr("Choose or Save…"))
         self.looks_button.setObjectName("sideMenu")
         self.looks_button.setToolTip(
             tr("Looks: choose how the volume looks, or save how it looks now"))
@@ -199,7 +199,7 @@ class SideColumn(QScrollArea):
         row.addWidget(self.loading_button)
         self.loading.setVisible(False)
         section.body.addWidget(self.loading)
-        self.flip = QPushButton(tr("Flip time"))
+        self.flip = QPushButton(tr("Flip Time"))
         self.flip.setObjectName("rowButton")
         self.flip.setToolTip(
             tr("Invert time — flip the volume so the last frame\nbecomes the readable front"))

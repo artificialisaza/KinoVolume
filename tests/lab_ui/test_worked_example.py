@@ -98,7 +98,7 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     run_interface(0.05)
     session.set_marks((0, 120))
     next(button for button in lab.inspector.findChildren(QPushButton)
-         if button.text() == "Through time").click()
+         if button.text() == "Through Time").click()
     region, = session.selected()
     assert (region.kind, region.start, region.end) == ("region_time", 0, 120)
     wait(lambda: session.curve_of(region) is not None)

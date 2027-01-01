@@ -119,10 +119,10 @@ class Menus(QObject):
         lines.commands(PROJECT, window.lab_view, does=go)
         lines.line()
         lines.commands(INTO_LAB, window.lab_view, does=go)
-        first = tr("Open the Lab first.")
-        lines.commands(ANALYSE, window.lab_view, first)
         lines.line()
-        lines.commands(FROM_LAB, window.lab_view, first)
+        first = tr("Open the Lab first.")
+        for title, commands in ((tr("Analyse"), ANALYSE), (tr("Export"), FROM_LAB)):
+            CommandMenu(lines.menu.addMenu(title)).commands(commands, window.lab_view, first)
 
     def _help(self, lines):
         window, menu = self._window, lines.menu

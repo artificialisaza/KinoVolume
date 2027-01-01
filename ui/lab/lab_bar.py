@@ -12,11 +12,11 @@ from utils.language import tr
 
 BACK = (Command("undo", tr("Undo"), "undo"), Command("redo", tr("Redo"), "redo"))
 PANELS = (
-    Command("left", tr("Films and words"), "panel_left",
+    Command("left", tr("Films and Words"), "panel_left",
             tr("Show or hide the panel at the left: films and words"), "", True),
     Command("tables", tr("Tables"), "panel_bottom",
             tr("Show or hide the panel below: tables"), "", True),
-    Command("right", tr("Details and groups"), "panel_right",
+    Command("right", tr("Details and Groups"), "panel_right",
             tr("Show or hide the panel at the right: details and groups"), "", True),
 )
 _PROJECT = Command("project", tr("Project"), "project", tr("New, open, save, import"))

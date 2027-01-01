@@ -474,7 +474,7 @@ class DataTable(QWidget):
             action.setChecked(not self.view.isColumnHidden(index))
             action.toggled.connect(lambda on, name=name: self.show_column(name, on))
         menu.addSeparator()
-        menu.addAction(tr("As at first"), self.reset_columns)
+        menu.addAction(tr("As at First"), self.reset_columns)
         return menu
 
     def show_column(self, name, on):
@@ -588,7 +588,7 @@ class TablesPanel(QTabWidget):
         self.tabBar().setDrawBase(False)
         export = QToolButton()
         export.setObjectName("small")
-        export.setText(tr("Export tables…"))
+        export.setText(tr("Export Tables…"))
         export.setToolTip(tr("Save tables for a spreadsheet or a statistics program"))
         export.clicked.connect(lambda: self.export_wanted.emit())
         self.setCornerWidget(export)

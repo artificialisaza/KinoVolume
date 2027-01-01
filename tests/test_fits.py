@@ -111,7 +111,7 @@ def report():
         above, below = window.mode_selector.geometry(), window.export_controls.geometry()
         gaps[mode] = below.top() - above.bottom() - page.sizeHint().height()
     window.show_lab()
-    for number, name in enumerate(("One film", "Films", "Sections", "Charts", "Pictures")):
+    for number, name in enumerate(("One Film", "Films", "Sections", "Charts", "Pictures")):
         window._lab.show_page(number)
         look(f"Lab, {name}")
     lab = window._lab

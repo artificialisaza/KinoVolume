@@ -211,10 +211,10 @@ class RecordPanel(ViewPanel):
             if recorder.repeated:
                 if recorder.repeated == 1:
                     text += tr(" Drawing was too slow for 1 picture, which repeats the one before. "
-                               "“Render video…” never misses any.")
+                               "“Render Video…” never misses any.")
                 else:
                     text += tr(" Drawing was too slow for {repeated} pictures, which repeat the "
-                               "one before. “Render video…” never misses any.",
+                               "one before. “Render Video…” never misses any.",
                                repeated=recorder.repeated)
             self.text.setText(text)
 

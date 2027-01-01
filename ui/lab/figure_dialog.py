@@ -8,7 +8,7 @@ from functools import partial
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from lab import package
@@ -21,6 +21,7 @@ from ui.lab.volume_drawing import Scene
 from ui.preview.render_video import RATES, SIZES
 from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent)
+from ui.widgets.number_field import NumberField
 from utils.language import tr
 from utils.settings import load_setting, save_setting
 
@@ -240,7 +241,7 @@ class FigureDialog(QDialog):
                                tr("The video goes through the film while one looks at it"), True)
         self.move = self._box([(title, name) for name, title in figure.CAMERA_MOVES.items()],
                               tr("Camera"))
-        self.length = QDoubleSpinBox()
+        self.length = NumberField()
         self.length.setRange(0.5, 600)
         self.length.setDecimals(1)
         self.length.setSuffix(" s")

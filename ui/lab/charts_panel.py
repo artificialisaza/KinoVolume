@@ -326,14 +326,14 @@ class ChartsPanel(QWidget):
         self.style_fields.hide()
         self.styles = QToolButton()
         self.styles.setObjectName("small")
-        self.styles.setText(tr("This style…"))
+        self.styles.setText(tr("This Style…"))
         self.styles.setToolTip(tr("Give this look to other charts"))
         self.styles.setPopupMode(QToolButton.InstantPopup)
         menu = QMenu(self.styles)
-        self.for_all = menu.addAction(tr("Give it to all kept charts"), self.style_all)
-        menu.addAction(tr("Use it for new charts from now on"), self.keep_style)
+        self.for_all = menu.addAction(tr("Give It to All Kept Charts"), self.style_all)
+        menu.addAction(tr("Use It for New Charts from Now On"), self.keep_style)
         menu.addSeparator()
-        menu.addAction(tr("Go back to the plain style"), self.plain_style)
+        menu.addAction(tr("Go Back to the Plain Style"), self.plain_style)
         menu.aboutToShow.connect(lambda: self.for_all.setEnabled(
             bool(self.session.project.charts)))
         self.styles.setMenu(menu)
@@ -386,9 +386,9 @@ class ChartsPanel(QWidget):
             tool_button(tr("About this chart"), "",
                         tr("How this is calculated, and when it misleads"),
                         lambda: self.method_wanted.emit(self.spec["kind"])),
-            tool_button(tr("Copy picture"), "picture",
+            tool_button(tr("Copy Picture"), "picture",
                         tr("Copy the picture, to paste it in a text or on a slide"), self.copy),
-            tool_button(tr("Export charts…"), "export", tr("Save charts and tables as files"),
+            tool_button(tr("Export Charts…"), "export", tr("Save charts and tables as files"),
                         self.export_wanted.emit),
             InfoButton("charts"))
         everything = QVBoxLayout(self)
@@ -493,7 +493,7 @@ class ChartsPanel(QWidget):
             spans.append((tr("{start} to {end}", start=clock(spec["span"][0], fps),
                              end=clock(spec["span"][1], fps)), "kept"))
         if self.session.source is not None:
-            spans.append((tr("The stretch shown in “One film”"), "window"))
+            spans.append((tr("The stretch shown in “One Film”"), "window"))
             spans.append((tr("What is marked now"), "marks"))
         self._put(self.span, spans, "kept" if spec["span"] else "")
         self._put(self.group, [(tr("All of it"), ""), *(

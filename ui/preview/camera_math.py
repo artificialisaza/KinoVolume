@@ -201,12 +201,24 @@ def straighten(pose):
                        view_angle=pose.view_angle, parallel=pose.parallel)
 
 
-def home(dims):
-    """The three-quarter view that every volume starts with."""
+def home(dims, aspect=None):
+    """The three-quarter view that every volume starts with.
+
+    With the *aspect* of the window it is never nearer than what shows the whole box.
+    """
     centre = np.asarray(dims, float) / 2
     away = np.linalg.norm(dims) * np.asarray(HOME)
-    pose = CameraPose(tuple(map(float, centre + away)), tuple(map(float, centre)), (0.0, 1.0, 0.0))
-    return replace(pose, up=tuple(map(float, pose.axes()[1])))
+
+    def seen_from(offset):
+        pose = CameraPose(tuple(map(float, centre + offset)), tuple(map(float, centre)),
+                          (0.0, 1.0, 0.0))
+        return replace(pose, up=tuple(map(float, pose.axes()[1])))
+    pose = seen_from(away)
+    if aspect:
+        farther = fit(dims, pose, aspect).distance / pose.distance
+        if farther > 1:
+            return seen_from(farther * away)
+    return pose
 
 
 def fit(dims, like, aspect, beside=()):

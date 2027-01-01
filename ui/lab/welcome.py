@@ -17,9 +17,9 @@ _WIDE = 560
 ADD, ANALYSE, WORDS = "add_film", "analyse", "words"
 #: What to do first: (name, title, text, button)
 STEPS = (
-    (ADD, tr("Add a film"), tr("Choose one, or drop it on this window."), tr("Add a film…")),
+    (ADD, tr("Add a film"), tr("Choose one, or drop it on this window."), tr("Add a Film…")),
     (ANALYSE, tr("Analyse it"), tr("KinoVolume finds the shots and measures light and colour."),
-     tr("Analyse the film")),
+     tr("Analyse the Film")),
     (WORDS, tr("Say what is there"), tr("Put your own words on shots, and compare films by them."),
      tr("Add a first word")))
 #: What a page is for, while there is no film
@@ -87,7 +87,7 @@ class Welcome(QWidget):
         self.text.setObjectName("aside")
         for label in (self.title, self.text):
             label.setWordWrap(True)
-        self.add = _button(tr("Add a film…"), lambda: self.asked.emit(ADD), "firstButton")
+        self.add = _button(tr("Add a Film…"), lambda: self.asked.emit(ADD), "firstButton")
         self.open_film = _button("", lambda: self.film_wanted.emit(self._film), "firstButton")
         self.steps = QWidget()
         rows = QGridLayout(self.steps)
@@ -118,9 +118,9 @@ class Welcome(QWidget):
         inside.addSpacing(6)
         inside.addWidget(line)
         inside.addLayout(FlowRow(
-            _button(tr("Open a project…"), lambda: self.asked.emit("open"), "linkButton"),
-            _button(tr("Try the example film"), lambda: self.asked.emit("example"), "linkButton"),
-            _button(tr("Show me around"), lambda: self.asked.emit("lab_steps"), "linkButton"),
+            _button(tr("Open a Project…"), lambda: self.asked.emit("open"), "linkButton"),
+            _button(tr("Try the Example Film"), lambda: self.asked.emit("example"), "linkButton"),
+            _button(tr("Show Me Around"), lambda: self.asked.emit("lab_steps"), "linkButton"),
             gap=14))
         across = QHBoxLayout()
         across.addStretch(1)

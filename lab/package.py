@@ -87,7 +87,7 @@ COLUMNS = {
     "member": tr("Number of the section in the group"),
     "member_type": tr("span (a stretch of its own), or what the section refers to"),
     "share_of_film_percent": tr("Length in percent of the whole film"),
-    "kind": tr("track, category or group"), "name": "", "description": tr("What it means"),
+    "kind": tr("track, category or group"), "name": "", "description": tr("What It Means"),
     "label": tr("Short text of the researcher"), "note": tr("Longer text of the researcher"),
     "tags": tr("Words, separated by semicolons"), "created": tr("When, in UTC"),
     "modified": tr("When it was last changed, in UTC"),

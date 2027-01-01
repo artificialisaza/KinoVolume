@@ -7,10 +7,11 @@ import math
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QGridLayout, QLabel, QSlider, QSpinBox, QWidget,
+    QCheckBox, QGridLayout, QLabel, QSlider, QSpinBox, QWidget,
 )
 
 from export.fill_scene import convert_spacing, default_count
+from ui.widgets.number_field import NumberField
 from utils.language import tr
 
 MIN_SPACING, MAX_SPACING = 0.1, 20.0
@@ -55,7 +56,7 @@ class FillSliders(QWidget):
             tr("Distance between the frames. Double-click for 1×."))
         self.spacing_slider.installEventFilter(self)
         grid.addWidget(self.spacing_slider, 2, 1)
-        self.spacing_spin = QDoubleSpinBox()
+        self.spacing_spin = NumberField()
         self.spacing_spin.setRange(MIN_SPACING, MAX_SPACING)
         self.spacing_spin.setDecimals(2)
         self.spacing_spin.setSingleStep(0.1)

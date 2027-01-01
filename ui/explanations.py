@@ -111,9 +111,9 @@ EXPLANATIONS = {
            "which moment of the film you are. Drag it, or press the space bar."),
         "app", "Go through time"),
     "moves": Explanation(
-        tr("Camera moves"),
+        tr("Camera Moves"),
         tr("A video in three steps: choose a ready-made move, or put the camera somewhere and "
-           "press “Add keyframe” as often as you like; drag the points to other times; then "
+           "press “Add Keyframe” as often as you like; drag the points to other times; then "
            "render.\n\n"
            "Not only the camera can change from point to point, also the scan, the spacing and "
            "the opacity."),
@@ -128,7 +128,7 @@ EXPLANATIONS = {
     "record": Explanation(
         tr("Record"),
         tr("Films what you do with the volume, as it happens. For a smooth film with a fixed "
-           "length, use “Camera moves”."),
+           "length, use “Camera Moves”."),
         "app", "A video"),
 
     # -- the Lab ------------------------------------------------------------------------
@@ -142,7 +142,7 @@ EXPLANATIONS = {
            "4. Look at the result in “Films” and “Charts”."),
         "lab", "In five minutes"),
     "one_film": Explanation(
-        tr("One film"),
+        tr("One Film"),
         tr("All views show the same moment: the picture, the volume, two slices through time and "
            "the timeline. Move the crosshair in one of them and the others follow.\n\n"
            "Here you correct cuts, put words on shots, and measure."),
@@ -178,7 +178,7 @@ EXPLANATIONS = {
     "stretch": Explanation(
         tr("The part that is shown"),
         tr("The timeline, the slices and the volume always show the same part of the film. "
-           "“Whole film” and back again is the key W."),
+           "“Whole Film” and back again is the key W."),
         "lab", "See the part or the whole"),
     "tracks": Explanation(
         tr("Tracks and words"),

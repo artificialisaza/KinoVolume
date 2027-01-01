@@ -19,8 +19,8 @@ class TwoColors(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("Background with Two Colours"))
         self._colors = list(backdrop.colors(name))
-        self.buttons = [self._button(tr("Colour at the top…"), 0),
-                        self._button(tr("Colour at the bottom…"), 1)]
+        self.buttons = [self._button(tr("Colour at the Top…"), 0),
+                        self._button(tr("Colour at the Bottom…"), 1)]
         self.swap = QPushButton(tr("Swap"))
         self.swap.setToolTip(tr("What is at the top goes to the bottom"))
         self.swap.clicked.connect(self._swap)

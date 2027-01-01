@@ -10,7 +10,7 @@ from pyvistaqt import QtInteractor
 from vtkmodules.vtkRenderingCore import vtkCellPicker
 from vtkmodules.vtkRenderingOpenGL2 import vtkTextureObject
 
-from PySide6.QtCore import QPoint, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QMenu, QMessageBox, QVBoxLayout, QWidget
 
@@ -229,6 +229,8 @@ class Preview3D(QWidget):
         self.recorder.changed.connect(self._on_recording)
 
         self._dims = None
+        self._opened_at = None       # where the camera was put for a new scene
+        self.plotter.interactor.installEventFilter(self)
         self._mesh_actors = []
         self._surfaces = []          # (name, actor) of those that show a picture
         self._scene_kind = None  # "fill", "orthogonal" or None for the others
@@ -386,6 +388,13 @@ class Preview3D(QWidget):
         if keep:
             save_setting(_COLUMN_SHOWN, on)
         self.stands_changed.emit()
+
+    def eventFilter(self, _watched, event):
+        """A volume that nobody has turned yet stays in sight as a whole."""
+        if event.type() == QEvent.Resize and None not in (self._dims, self._opened_at):
+            if camera_math.is_close(self.camera.goal(), self._opened_at):
+                self._place_home()
+        return False
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1138,7 +1147,8 @@ class Preview3D(QWidget):
         if self._dims is None:
             return
         self.camera.set_dims(self._dims)
-        self.camera.jump(camera_math.home(self._dims), draw=False)
+        self._opened_at = camera_math.home(self._dims, self.aspect())
+        self.camera.jump(self._opened_at, draw=False)
 
     def aspect(self):
         view = self.plotter.interactor

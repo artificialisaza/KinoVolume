@@ -84,7 +84,7 @@ def test_the_menu_of_the_view_offers_them(preview3d):
     actions["Black"].trigger()
     assert preview3d.background() == "#000000"
     flat = BackgroundMenu()                                 # over a flat picture
-    assert not {"Light gradient", "Two colours…"} & {
+    assert not {"Light gradient", "Two Colours…"} & {
         action.text() for action in flat.actions()}
 
 

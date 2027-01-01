@@ -18,6 +18,7 @@ class Command:
     tip: str = ""
     key: str = ""               # which the view itself listens for
     checks: bool = False        # it is on or off
+    line: str = ""              # its text in a menu, where there is more room
 
     @property
     def hint(self):
@@ -40,7 +41,7 @@ LOOK_FROM = (
 )
 VIEWING = (
     Command("fit", tr("Fit"), "fit", tr("The whole volume fills the window"), "F"),
-    Command("parallel", tr("Parallel view"), "",
+    Command("parallel", tr("Parallel View"), "",
             tr("Without perspective: equal lengths look equal wherever they are"), "P", True),
     Command("straighten", tr("Straighten"), "straighten",
             tr("Turn the volume back to its own axes, and stay where you are")),
@@ -49,7 +50,7 @@ TOOLS_3D = (
     Command("spin", tr("Spin"), "spin", tr("Spin the volume"), "", True),
     Command("clip", tr("Cut"), "cut", tr("Cut the volume open"), "", True),
     Command("scan", tr("Scan"), "scan", tr("Scan: one frame travels through the volume"), "", True),
-    Command("moves", tr("Camera moves"), "moves", tr("Camera moves and rendering a video"), "",
+    Command("moves", tr("Camera Moves"), "moves", tr("Camera moves and rendering a video"), "",
             True),
     Command("sound", tr("Sound"), "sound",
             tr("Sound: show how loud and how high the film sounds, beside the volume"), "", True),
@@ -62,17 +63,17 @@ OUT_3D = (
             tr("Record this view as a video, while you use it"), "", True),
 )
 LOOK_3D = (
-    Command("look", tr("Look and time"), "panel_right",
+    Command("look", tr("Look and Time"), "panel_right",
             tr("Show or hide the panel at the right: how the volume looks, and the shape of its "
-               "time"), "", True),
+               "time"), "", True, tr("Look and Time at the Right")),
     Command("wireframe", tr("Wireframe"), "wireframe",
             tr("Only the edges of the volume, or its pictures"), "", True),
-    Command("flip_time", tr("Flip time"), "flip_time",
+    Command("flip_time", tr("Flip Time"), "flip_time",
             tr("Invert time — flip the volume so the last frame\nbecomes the readable front")),
 )
 ZOOM = (
-    Command("zoom_out", tr("Zoom out"), "minus", tr("Zoom out  (–)")),
-    Command("zoom_in", tr("Zoom in"), "plus", tr("Zoom in  (+)")),
+    Command("zoom_out", tr("Zoom Out"), "minus", tr("Zoom out  (–)")),
+    Command("zoom_in", tr("Zoom In"), "plus", tr("Zoom in  (+)")),
 )
 
 # -- a picture ------------------------------------------------------------------------
@@ -80,11 +81,12 @@ ZOOM = (
 PICTURE_2D = (
     Command("fit", tr("Fit"), "fit", tr("The whole picture"), "F", True),
     Command("actual", "1:1", "", tr("One pixel of the picture is one pixel of the screen"), "",
-            True),
+            True, tr("Original Size (1:1)")),
     Command("fill", tr("Fill", sense="view"), "",
-            tr("The picture fills the window; drag to see the rest"), "", True),
-    Command("turn_left", tr("Turn left"), "turn_left", tr("Rotate 90° counter-clockwise")),
-    Command("turn_right", tr("Turn right"), "turn_right", tr("Rotate 90° clockwise")),
+            tr("The picture fills the window; drag to see the rest"), "", True,
+            tr("Fill the Window")),
+    Command("turn_left", tr("Turn Left"), "turn_left", tr("Rotate 90° counter-clockwise")),
+    Command("turn_right", tr("Turn Right"), "turn_right", tr("Rotate 90° clockwise")),
 )
 
 _SIDE = tr("Only this side; click others to add them, or this one again for all four")
@@ -103,7 +105,7 @@ SIDES_2D = (
 
 #: The pages; the number is the one that projects keep
 PAGES = (
-    (0, Command("one_film", tr("One film"), "film", tr("Look at one film and measure it"))),
+    (0, Command("one_film", tr("One Film"), "film", tr("Look at one film and measure it"))),
     (1, Command("films", tr("Films"), "films",
                 tr("All films under each other, with the sections of the groups"))),
     (2, Command("sections", tr("Sections"), "sections",
@@ -115,31 +117,31 @@ PAGES = (
                 tr("Shot lengths, measures, colours and words, drawn for a text or a slide"))),
 )
 PROJECT = (
-    Command("new", tr("New project"), "project"),
-    Command("open", tr("Open project…"), "folder"),
-    Command("save", tr("Save project"), "save"),
-    Command("save_as", tr("Save project as…")),
+    Command("new", tr("New Project"), "project"),
+    Command("open", tr("Open Project…"), "folder"),
+    Command("save", tr("Save Project"), "save"),
+    Command("save_as", tr("Save Project As…")),
 )
 INTO_LAB = (
-    Command("add_film", tr("Add films…"), "plus", tr("Add films to the project")),
-    Command("import", tr("Import tables, shot lists or subtitles…")),
+    Command("add_film", tr("Add Films…"), "plus", tr("Add films to the project")),
+    Command("import", tr("Import Tables, Shot Lists or Subtitles…")),
 )
 ANALYSE = (
-    Command("analyse", tr("Brightness, colour and cuts"), "analyse"),
-    Command("analyse_motion", tr("Also movement (slower)")),
-    Command("analyse_stretch", tr("Only the stretch that is shown")),
-    Command("listen", tr("Loudness and pitch")),
-    Command("find", tr("Find automatically…")),
+    Command("analyse", tr("Brightness, Colour and Cuts"), "analyse"),
+    Command("analyse_motion", tr("Also Movement (Slower)")),
+    Command("analyse_stretch", tr("Only the Stretch That Is Shown")),
+    Command("listen", tr("Loudness and Pitch")),
+    Command("find", tr("Find Automatically…")),
 )
 FROM_LAB = (
     Command("export_charts", tr("Charts…"), "charts"),
     Command("export_tables", tr("Tables…"), "table"),
-    Command("export_pictures", tr("Pictures of the shots…"), "pictures"),
-    Command("export_view", tr("The 3D view as a picture or video…"), "volume"),
-    Command("export_package", tr("Everything as a research package…"), "folder"),
+    Command("export_pictures", tr("Pictures of the Shots…"), "pictures"),
+    Command("export_view", tr("The 3D View as a Picture or Video…"), "volume"),
+    Command("export_package", tr("Everything as a Research Package…"), "folder"),
 )
 LAB_HELP = (
     Command("lab_steps", tr("Show Me Around the Lab"), "info"),
-    Command("numbers", tr("What the numbers mean")),
+    Command("numbers", tr("What the Numbers Mean")),
     Command("keys", tr("Keys of the Lab")),
 )

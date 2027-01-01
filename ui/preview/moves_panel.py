@@ -6,7 +6,7 @@ from dataclasses import replace
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton,
+    QCheckBox, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton,
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -17,6 +17,7 @@ from ui.preview.render_video import VideoSettings
 from ui.widgets.choice import Choice
 from ui.widgets.info_button import InfoButton
 from ui.widgets.move_timeline import MoveTimeline
+from ui.widgets.number_field import NumberField
 from ui.widgets.transport_bar import transport_icon
 from ui.widgets.wrap_row import WrapRow, named
 from utils.language import tr
@@ -74,7 +75,7 @@ class MovesPanel(QWidget):
         self.title = QLabel()
         row.addWidget(self.title)
         row.addStretch(1)
-        self.length = QDoubleSpinBox()
+        self.length = NumberField()
         self.length.setRange(0.5, _LONGEST)
         self.length.setDecimals(1)
         self.length.setSuffix(" s")
@@ -93,7 +94,7 @@ class MovesPanel(QWidget):
         self.frame.setFocusPolicy(Qt.NoFocus)
         self.frame.name_changed.connect(self._on_frame)
         row.addWidget(self.frame)
-        self.render_button = QPushButton(tr("Render video…"))
+        self.render_button = QPushButton(tr("Render Video…"))
         self.render_button.setObjectName("rowButton")
         self.render_button.setFocusPolicy(Qt.NoFocus)
         self.render_button.clicked.connect(lambda: self.open_dialog())
@@ -110,7 +111,7 @@ class MovesPanel(QWidget):
 
         row = WrapRow()
         layout.addLayout(row)
-        self.add_button = self._button(row, tr("Add keyframe"), self.add_keyframe,
+        self.add_button = self._button(row, tr("Add Keyframe"), self.add_keyframe,
                                        tr("Keep the view as it is now"))
         self.easing = Choice(EASINGS)
         for index, text in enumerate(EASINGS.values()):
@@ -176,7 +177,7 @@ class MovesPanel(QWidget):
             menu.addAction(name, lambda n=name: self.load(n))
         if names:
             menu.addSeparator()
-        save = menu.addAction(tr("Save this move…"), self.ask_and_save)
+        save = menu.addAction(tr("Save This Move…"), self.ask_and_save)
         save.setEnabled(bool(self.move_now.keyframes))
         if names:
             remove = menu.addMenu(tr("Delete"))
@@ -499,7 +500,7 @@ class MovesPanel(QWidget):
         if chosen:
             self.easing.setCurrentText(move.keyframes[self._chosen].easing)
         self.add_button.setText(tr("Replace keyframe") if self._keyframe_near(self.t) >= 0
-                                else tr("Add keyframe"))
+                                else tr("Add Keyframe"))
         self.undo_button.setEnabled(bool(self._undo))
         self.render_button.setEnabled(not self._recording)
         self.render_button.setToolTip(

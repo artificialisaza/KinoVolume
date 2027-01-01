@@ -3,7 +3,7 @@
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -15,6 +15,7 @@ from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent,
 )
 from ui.widgets.choice import Choice
+from ui.widgets.number_field import NumberField
 from utils.captures import captures_name
 from utils.language import counted, tr
 from utils.reveal import BUTTON_TEXT, reveal
@@ -97,7 +98,7 @@ class RenderDialog(QDialog):
         moving.setContentsMargins(0, 0, 0, 0)
         self._moving.setLayout(moving)
         form.addRow(tr("Moving:"), self._moving)
-        self.length = QDoubleSpinBox()
+        self.length = NumberField()
         self.length.setRange(0.1, 3600)
         self.length.setDecimals(1)
         self.length.setSuffix(" s")
@@ -153,7 +154,7 @@ class RenderDialog(QDialog):
         self._place.setLayout(shown)
         form.addRow(tr("Show:"), self._place)
         fades = QHBoxLayout()
-        self.fade_in, self.fade_out = QDoubleSpinBox(), QDoubleSpinBox()
+        self.fade_in, self.fade_out = NumberField(), NumberField()
         for text, box, value in ((tr("in"), self.fade_in, captions.fade_in),
                                  (tr("out"), self.fade_out, captions.fade_out)):
             box.setRange(0, 10)
@@ -192,7 +193,7 @@ class RenderDialog(QDialog):
 
         buttons = QHBoxLayout()
         layout.addLayout(buttons)
-        self.test_button = QPushButton(tr("Test 5 pictures"))
+        self.test_button = QPushButton(tr("Test 5 Pictures"))
         self.test_button.clicked.connect(lambda: self.start(test=True))
         buttons.addWidget(self.test_button)
         self.reveal_button = QPushButton(BUTTON_TEXT)

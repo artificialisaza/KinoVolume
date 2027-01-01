@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 _LONG_SIDE = 2400           # of a picture, in pixels
 _MOST_WAITING = 60.0        # seconds for the frames of one volume
 _POLL_MS = 30
-_STEP_BACK = 1.3            # the view that volumes start with cuts off a corner of some
+_STEP_BACK = 1.3            # from the three-quarter view, which alone cuts off a corner of some
 _ROOM = 0.02                # around the volumes, as a part of the picture
 
 OWN, OPEN = "own", "open"
@@ -145,7 +145,7 @@ class SheetViews(QObject):
         finally:
             view.blockSignals(False)
         pose, home = view.camera.goal(), cm.home(view.dims())
-        if cm.is_close(cm.replace(pose, parallel=False), home):
+        if cm.is_close(cm.replace(pose, parallel=False), cm.home(view.dims(), view.aspect())):
             away = np.asarray(home.focal) + _STEP_BACK * np.subtract(home.position, home.focal)
             view.camera.jump(cm.replace(pose, position=tuple(map(float, away))))
 
