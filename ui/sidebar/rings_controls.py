@@ -24,9 +24,9 @@ class RingsControls(Panel):
         rows = Rows()
         self.section(tr("Rings"), about="rings").body.addLayout(rows)
         self.cx_spin = number_box(
-            0, 99, tr("Horizontal center of the ring pattern on the video frame"))
+            0, 99, tr("The middle of the rings, from the left"))
         self.cy_spin = number_box(
-            0, 99, tr("Vertical center of the ring pattern on the video frame"))
+            0, 99, tr("The middle of the rings, from the top"))
         rows.add(tr("Center X, Y:"), self.cx_spin, self.cy_spin,
                  tip=tr("Or drag the middle on the film"))
         self.sampling_combo = Choice([
@@ -35,10 +35,11 @@ class RingsControls(Panel):
             "Equal-area",
         ])
         self.sampling_combo.setToolTip(
-            tr("Fit to frame size: skip frames so rings fit within the max radius.\n"
-               "All frames (scaled): each frame = 1 ring, equal width.\n"
-               "Equal-area: each frame = 1 ring with equal area (inner rings wider, outer rings "
-               "thinner).")
+            tr("All frames (scaled): a ring for every frame, all equally wide.\n"
+               "Equal-area: a ring for every frame, all equally large, so the inner ones are "
+               "wider.\n"
+               "Fit to frame size: as many rings as the frame has room for; the other frames "
+               "are left out.")
         )
         rows.add(tr("Sampling:"), self.sampling_combo)
         # Default to "All frames (scaled)"
@@ -46,17 +47,16 @@ class RingsControls(Panel):
 
         # Not for "Fit to frame size", which the frame limits already
         self.max_res_spin = number_box(
-            256, 32768, tr("Maximum diameter of the output image in pixels.\n"
-                           "Frames beyond this limit are skipped.\n"
-                           "Higher values = larger file, more detail."))
+            256, 32768, tr("How wide the picture may get. Larger shows more detail and makes "
+                           "a larger file.\n"
+                           "What has no room in it is left out."))
         self.max_res_spin.setValue(RINGS_MAX_OUTPUT_DIAMETER)
         self.max_res_spin.setSingleStep(512)
         self._res_row_widgets = rows.add(tr("Largest size:"), self.max_res_spin)
 
         self.reverse_check = rows.wide(QCheckBox(tr("Reverse time")))
         self.reverse_check.setToolTip(
-            tr("Sample the last video frame first (center of the ring)\n"
-               "and the first frame last (outermost ring).")
+            tr("The end of the film is in the middle, and the beginning outside")
         )
 
     def _connect_signals(self):

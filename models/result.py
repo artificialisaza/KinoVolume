@@ -7,6 +7,8 @@ the user is free to select another mode while an older result is open.
 
 import os
 
+from utils.language import tr
+
 RESULT_MODE_KEY = "result_mode"
 
 PLANAR_CUT = "Planar cut (3D)"
@@ -21,6 +23,10 @@ _VIEWS = {
     "slitscan_planar": frozenset({"2d", "3d"}),
     "image": frozenset({"2d"}),
 }
+
+# As the kinds are called in "What to Make"; the others are called like their mode
+KIND_NAMES = {"cuboid_void": tr("Cuboid Void"), "cuboid_fill": tr("Cuboid Fill"),
+              "orthogonal": tr("Slices, crossed")}
 
 
 def tag_result(result, mode):

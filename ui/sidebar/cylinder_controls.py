@@ -24,20 +24,20 @@ class CylinderControls(Panel):
         rows = Rows()
         self.section(tr("Circle"), about="cylinder").body.addLayout(rows)
         self.cx_spin = number_box(
-            0, 99, tr("Horizontal center of the circle on the video frame"))
-        self.cy_spin = number_box(0, 99, tr("Vertical center of the circle on the video frame"))
+            0, 99, tr("The middle of the circle, from the left"))
+        self.cy_spin = number_box(0, 99, tr("The middle of the circle, from the top"))
         rows.add(tr("Center X, Y:"), self.cx_spin, self.cy_spin,
                  tip=tr("Or drag the circle on the film"))
         self.radius_slider = QSlider(Qt.Horizontal)
-        self.radius_slider.setToolTip(tr("Drag to adjust circle radius"))
-        self.radius_spin = number_box(0, 99, tr("Radius of the circular extraction area"))
+        self.radius_slider.setToolTip(tr("Larger takes a wider tube out of the film"))
+        self.radius_spin = number_box(0, 99, tr("From the middle of the circle to its edge"))
         rows.add(tr("Radius:"), self.radius_slider, self.radius_spin)
         self.preview_quality_combo = Choice(
             ["High", "Medium", "Low", "Ultra", "Full", "No preview"])
         self.preview_quality_combo.setToolTip(
-            tr("Quality of the interactive 3D preview after export.\n"
-               "Lower quality = faster.  'No preview' doesn't open 3D by itself.\n"
-               "The same quality is used for every 3D view.")
+            tr("How fine the pictures on the volume are when you turn it. Lower is faster.\n"
+               "“No preview” doesn't open the 3D View by itself.\n"
+               "It counts for every volume, and changes no file.")
         )
         rows.add(tr("3D quality:"), self.preview_quality_combo)
 

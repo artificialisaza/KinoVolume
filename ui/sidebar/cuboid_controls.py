@@ -28,8 +28,8 @@ MIN_MASK_DIM = 10
 # The ways to separate foreground from background, in the order of the box
 _EXTRACTIONS = ("none", "chroma", "edge_detect", "ai_segment")
 _BORDER_TIPS = (
-    tr("Pixels inward from the left frame edge"), tr("Pixels inward from the right frame edge"),
-    tr("Pixels inward from the top frame edge"), tr("Pixels inward from the bottom frame edge"),
+    tr("How much is left out at the left"), tr("How much is left out at the right"),
+    tr("How much is left out at the top"), tr("How much is left out at the bottom"),
 )
 
 
@@ -78,11 +78,11 @@ class CuboidControls(Panel):
         rows = Rows()
         self.extraction_combo = Choice(["None", "Chroma Key", "Edge Detect", "AI Segment"])
         self.extraction_combo.setToolTip(
-            tr("Choose how to separate foreground from background:\n"
-               "• None — keep all pixels as-is\n"
-               "• Chroma Key — make a selected color transparent\n"
-               "• Edge Detect — Canny edge detection (fast, no download)\n"
-               "• AI Segment — U²-Net neural network (best quality)")
+            tr("How the figure is told apart from what is behind it\n"
+               "• None: every picture stays whole\n"
+               "• Chroma Key: everything of one colour goes\n"
+               "• Edge Detect: what has clear outlines stays (fast)\n"
+               "• AI Segment: the main figure is found by itself (slow, best)")
         )
         rows.add(tr("Method:"), self.extraction_combo)
         body.addLayout(rows)
@@ -94,22 +94,21 @@ class CuboidControls(Panel):
             body.addWidget(part)
 
         self.invert_check = QCheckBox(tr("Invert mask"))
-        self.invert_check.setToolTip(tr("Swap foreground and background."))
+        self.invert_check.setToolTip(tr("Keep what would be cut out, and cut out the rest"))
         body.addWidget(self.invert_check)
 
-        self.prompt_btn = QPushButton(tr("Select object"))
+        self.prompt_btn = QPushButton(tr("Select Object"))
         self.prompt_btn.setToolTip(
-            tr("Click on the video frame to select a specific object.\n"
-               "Only the object at the clicked point will be extracted.\n"
-               "Without this, all detected foreground is extracted.")
+            tr("Then click on something in the film: only that stays.\n"
+               "Without a point, everything that was found stays.")
         )
-        self.clear_prompt_btn = QPushButton(tr("Clear point"))
-        self.clear_prompt_btn.setToolTip(tr("Remove the point prompt and return to auto mode."))
+        self.clear_prompt_btn = QPushButton(tr("Clear Point"))
+        self.clear_prompt_btn.setToolTip(
+            tr("Forget the point: everything that was found stays again"))
         self.clear_prompt_btn.setEnabled(False)
         self.preview_mask_btn = QPushButton(tr("Preview Mask"))
         self.preview_mask_btn.setToolTip(
-            tr("Run extraction on the current frame and show the mask overlay.\n"
-               "This does NOT process all frames — just a quick preview.")
+            tr("Try it on the frame you see, before all the others")
         )
         for button in (self.prompt_btn, self.clear_prompt_btn, self.preview_mask_btn):
             button.setObjectName("secondaryButton")
@@ -152,53 +151,52 @@ class CuboidControls(Panel):
         self._show_chroma_color()
         self.chroma_pick_btn = QPushButton(tr("Pick"))
         self.chroma_pick_btn.setObjectName("secondaryButton")
-        self.chroma_pick_btn.setToolTip(tr("Click on the video frame to sample a color."))
+        self.chroma_pick_btn.setToolTip(tr("Then click on the colour in the film"))
         rows.add(tr("Color:"), self.chroma_swatch, self.chroma_color_label, self.chroma_pick_btn)
         self.chroma_tolerance, self.chroma_tol_label = self._slider(
-            0, 100, 10, tr("How similar a pixel must be to become transparent.\n"
-                           "0 = exact match only, 100 = everything."), "10%")
+            0, 100, 10, tr("How far a colour may be from the chosen one and still go.\n"
+                           "0 takes only that colour, 100 takes everything."), "10%")
         rows.add(tr("Tolerance:"), self.chroma_tolerance, self.chroma_tol_label)
         self.chroma_fade, self.chroma_fade_label = self._slider(
-            0, 100, 5, tr("Smoothness of the transparency edge.\n"
-                          "0 = hard edge, higher = softer gradient."), "5%")
+            0, 100, 5, tr("How softly the border ends. 0 is a hard edge."), "5%")
         rows.add(tr("Fade:"), self.chroma_fade, self.chroma_fade_label)
         return widget
 
     def _build_edge_panel(self):
         widget, rows = self._part()
         self.edge_canny_low, self.edge_low_label = self._slider(
-            1, 255, 50, tr("Lower threshold for Canny edge detector.\n"
-                           "Lower = more edges detected."), "50")
-        rows.add(tr("Canny Low:"), self.edge_canny_low, self.edge_low_label)
+            1, 255, 50, tr("How faint an outline may be where it goes on from a strong one.\n"
+                           "Lower finds longer outlines, and more noise. (Canny, low threshold)"),
+            "50")
+        rows.add(tr("Faint outlines:"), self.edge_canny_low, self.edge_low_label)
         self.edge_canny_high, self.edge_high_label = self._slider(
-            1, 255, 150, tr("Upper threshold for Canny edge detector.\n"
-                            "Higher = fewer, stronger edges."), "150")
-        rows.add(tr("Canny High:"), self.edge_canny_high, self.edge_high_label)
+            1, 255, 150, tr("How strong an outline must be to count by itself.\n"
+                            "Higher finds fewer and clearer ones. (Canny, high threshold)"), "150")
+        rows.add(tr("Strong outlines:"), self.edge_canny_high, self.edge_high_label)
         self.edge_dilate, self.edge_dilate_label = self._slider(
-            0, 10, 2, tr("Morphological closing iterations.\n"
-                         "Higher = larger gaps filled."), "2")
+            0, 10, 2, tr("Joins outlines that are broken. Higher joins over larger gaps."), "2")
         rows.add(tr("Close gaps:"), self.edge_dilate, self.edge_dilate_label)
         self.edge_min_area = number_box(
-            0, 100000, tr("Ignore contours smaller than this.\n"
-                          "Filters noise and small artifacts."), " px²")
+            0, 100000, tr("Anything smaller is left out, such as grain and spots"), " px²")
         self.edge_min_area.setValue(500)
-        rows.add(tr("Min area:"), self.edge_min_area)
+        rows.add(tr("Smallest area:"), self.edge_min_area)
         return widget
 
     def _build_ai_panel(self):
         widget, rows = self._part()
         self.ai_model_combo = Choice(["u2netp (fast, 5 MB)", "u2net (quality, 176 MB)"])
         self.ai_model_combo.setToolTip(
-            tr("u2netp: Fast, small model — good for most cases.\n"
-               "u2net: Higher quality but larger download and slower.")
+            tr("u2netp is small and fast, and enough most of the time.\n"
+               "u2net is finer, but much larger and slower.")
         )
         rows.add(tr("Model:"), self.ai_model_combo)
         self.ai_download_btn = rows.wide(QPushButton(tr("Download Model")))
-        self.ai_download_btn.setToolTip(tr("Download the selected AI model (~5–176 MB)."))
+        self.ai_download_btn.setToolTip(
+            tr("Fetch the chosen model from the internet, once (5 or 176 MB)"))
         self.ai_status_label = rows.wide(note())
         self.ai_confidence, self.ai_conf_label = self._slider(
-            1, 99, 50, tr("Threshold for the segmentation probability map.\n"
-                          "Lower = more pixels included, higher = stricter selection."), "0.50")
+            1, 99, 50, tr("How sure the program must be that a point belongs to the figure.\n"
+                          "Lower keeps more of the picture."), "0.50")
         rows.add(tr("Confidence:"), self.ai_confidence, self.ai_conf_label)
         self._update_ai_status()
         return widget
@@ -400,8 +398,8 @@ class CuboidControls(Panel):
         """Update the AI panel status label and download button visibility."""
         if not is_onnxruntime_available():
             self.ai_status_label.setText(
-                tr("⚠ onnxruntime not installed.\n"
-                   "Run: pip install onnxruntime")
+                tr("A part of the program that this needs is missing.\n"
+                   "In a terminal: pip install onnxruntime")
             )
             self.ai_download_btn.setVisible(False)
             self.ai_confidence.setEnabled(False)
@@ -410,11 +408,11 @@ class CuboidControls(Panel):
         model_name = "u2netp" if self.ai_model_combo.currentIndex() == 0 else "u2net"
         if is_model_available(model_name):
             self.ai_status_label.setText(
-                tr("✓ Model ready ({model_name})", model_name=model_name))
+                tr("The model is here ({model_name})", model_name=model_name))
             self.ai_download_btn.setVisible(False)
             self.ai_confidence.setEnabled(True)
         else:
-            self.ai_status_label.setText(tr("Model not downloaded yet."))
+            self.ai_status_label.setText(tr("The model has to be fetched once."))
             self.ai_download_btn.setVisible(True)
             self.ai_confidence.setEnabled(False)
 
@@ -447,7 +445,7 @@ class CuboidControls(Panel):
         point = self._state.extraction_prompt_point
         self.clear_prompt_btn.setEnabled(point is not None)
         self.prompt_btn.setText(
-            tr("Select object") if point is None
+            tr("Select Object") if point is None
             else tr("Point: ({point}, {point2})", point=point[0], point2=point[1]))
 
     def _on_preview_mask_clicked(self):
