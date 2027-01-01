@@ -384,11 +384,18 @@ class LabWorkspace(QWidget):
         if self._guide is None:
             self._guide = GuideWindow(self)
             self._guide.show_wanted.connect(self._show_from_guide)
+        self._guide.open_guide("lab")
         self._guide.show()
         self._guide.raise_()
         self._guide.activateWindow()
         if heading:
             self._guide.show_heading(heading)
+
+    def show_guide_part(self, name, english):
+        """What a small “i” leads to: a part, by its heading in the English guide."""
+        self.show_guide()
+        self._guide.open_guide(name)
+        self._guide.show_part(english)
 
     def _show_from_guide(self, name):
         pages = ("one-film", "films", "sections", "charts", "pictures")

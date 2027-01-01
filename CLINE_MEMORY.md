@@ -47,6 +47,11 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/settings_history.py`, `models/presets.py`, `ui/settings_desk.py` | undo; presets; the only place that puts a recipe into the window |
 | `models/session_file.py`, `ui/session_desk.py`, `utils/recent.py`, `ui/start_page.py` | sessions, the File menu, recent files, the first page |
 | `ui/tour.py`, `resources/example/`, `scripts/example_film.py` | the first steps: a strip, a frame around the place, ten `Step`s; its film |
+| `ui/commands.py` | what one can do in each view and in the Lab, by name; the bars and the menus are made from it |
+| `ui/icons.py`, `scripts/theme_icons.py` | the line icons, as SVG in code; the few that the style sheet needs as files |
+| `ui/widgets/view_bar.py`, `section.py`, `info_button.py` | the bar above a view; a part of a panel that folds; the small "i" |
+| `ui/explanations.py` | what is behind each "i": a few sentences and the part of the guide |
+| `ui/garbage.py` | Python's garbage is collected in the thread of the interface only |
 | `models/job.py`, `processing/generation.py` | one volume to be made, with all it needs; a processor for it, and its result |
 | `processing/generation_queue.py` | makes jobs one after another; never asks, says why one failed |
 | `processing/estimates.py` | memory and disk a result needs |
@@ -374,6 +379,10 @@ A worker that often calls something that briefly releases Python's lock (a Qt si
 enough) can keep the interface from ever getting a turn. `ExportJob._report` limits its
 reports and sleeps 1 ms for this reason. Do the same in any new worker made of Python
 loops. The processors were measured (11 runs): longest wait 24 ms, so they're left alone.
+
+Python's automatic garbage collection is off (`ui/garbage.py`): it ran in whatever thread was at
+work, and when that one drew a chart while closed windows lay around, Qt crashed. A timer of the
+interface collects instead; in tests, the end of each test does.
 
 ## Known faults at this commit
 

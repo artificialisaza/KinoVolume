@@ -43,7 +43,7 @@ avanza. Un doble clic entre dos cortes toma el plano entero.
 “Paso” toma solo un fotograma de cada dos, tres o diez. Así las partes largas quedan más pequeñas y
 más rápidas.
 
-## Los seis modos
+## Los siete tipos
 
 ![El mismo baile en seis modos](../pictures/es/modes.png)
 

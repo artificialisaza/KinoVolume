@@ -51,6 +51,7 @@ def main():
     crash_log.install()
     fonts.keep_the_list()
     _choose_language()
+    from ui.garbage import GarbageCollector
     from ui.main_window import MainWindow
 
     logging.basicConfig(
@@ -60,6 +61,7 @@ def main():
     _configure_opengl()
     app = QApplication(sys.argv)
     _translate_qt(app)
+    GarbageCollector(app)
     window = MainWindow()
     window.show()
     QTimer.singleShot(0, lambda: window.session_desk.begin(restart.GO_ON in sys.argv))

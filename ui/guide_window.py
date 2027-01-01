@@ -24,6 +24,13 @@ def folder(code=None):
     return found if os.path.isdir(found) else os.path.join(here, "en")
 
 
+def headings_of(path):
+    """The headings of a guide that are in its contents, in their order."""
+    with open(path, encoding="utf-8") as file:
+        return [line.lstrip("#").strip() for line in file
+                if re.match(rf"#{{1,{_LEVELS}}} ", line)]
+
+
 def slug(title):
     """The name of a heading in links, as GitHub makes it."""
     return re.sub(r"[^\w\- ]", "", title.lower()).strip().replace(" ", "-")
@@ -190,6 +197,20 @@ class GuideWindow(QDialog):
                 self.contents.setCurrentItem(entry)
                 self._go(entry)
                 return True
+        return False
+
+    def show_part(self, english):
+        """Go to the part with an English heading, in whatever language the guide is.
+
+        The guides have the same parts in the same order.
+        """
+        path = os.path.join(folder("en"), f"{self.name}.md")
+        for number, title in enumerate(headings_of(path)):
+            if title == english:
+                for entry in list(self._entries())[number:number + 1]:
+                    self.contents.setCurrentItem(entry)
+                    self._go(entry)
+                    return True
         return False
 
     def _on_link(self, link):

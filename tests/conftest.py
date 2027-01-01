@@ -40,6 +40,20 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
+@pytest.fixture(scope="session", autouse=True)
+def garbage(qapp):
+    """As in the program: no thread in the background takes windows apart."""
+    from ui.garbage import GarbageCollector
+
+    return GarbageCollector(qapp)
+
+
+@pytest.fixture(autouse=True)
+def tidy_up(garbage):
+    yield
+    garbage.check()
+
+
 @pytest.fixture(autouse=True)
 def isolated_user_files(tmp_path, monkeypatch):
     """Send anything written to the home folder to a temporary one."""

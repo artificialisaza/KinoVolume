@@ -537,6 +537,11 @@ class MainWindow(QMainWindow):
         if heading:
             self._guide.show_heading(heading)
 
+    def show_guide_part(self, name, english):
+        """What a small “i” leads to: a part, by its heading in the English guide."""
+        self.show_guide(name)
+        self._guide.show_part(english)
+
     def _show_from_guide(self, place):
         if place == "first-steps":
             self.session_desk.first_steps()

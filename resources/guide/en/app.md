@@ -42,7 +42,7 @@ double click between two cuts takes the whole shot.
 
 “Skip” takes only every second, third or tenth frame. Long parts get smaller and faster by it.
 
-## The six modes
+## The seven kinds
 
 ![The same dance in six modes](../pictures/modes.png)
 
@@ -55,7 +55,7 @@ double click between two cuts takes the whole shot.
 | “Slit-scan” | A slanted cut: every place shows another moment | Bodies and places that bend |
 | “Slit-tear” | The lines that you draw, through time | One detail, or one path |
 
-### Cuboid: empty or filled
+### Cuboid: Void or Fill
 
 “Void (edges only)” takes the border of the picture through time: six sides, light and quick,
 and good for paper models. “Fill (all pixels)” keeps every picture, so you can look inside. It
