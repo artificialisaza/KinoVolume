@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFrame, QGridLayout, QLabel, QPushButton, QSlider, QSpinBox, QWidget,
 )
@@ -12,6 +12,8 @@ from export.time_shape import (
     KINDS, MOST_WAVES, PATH, TWIST, USUAL_PATH, WAVE, TimeShape, drawn,
 )
 from utils.language import tr
+
+_LINE = "#a05050"  # the red of the stylesheet that can still be seen as a thin line
 
 
 class ShapeControls(QWidget):
@@ -226,7 +228,7 @@ class LinePad(QWidget):
             painter.drawLine(QPointF(0, place), QPointF(self._SIDE, place))
         painter.drawRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5))
         points = self._mouse or self._pixels()
-        accent = palette.highlight().color()
+        accent = QColor(_LINE)
         painter.setPen(QPen(accent, 3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         painter.drawPolyline(QPolygonF(points))
         painter.setPen(Qt.NoPen)

@@ -154,6 +154,7 @@ class MovesPanel(QWidget):
     def _menu_button(self, row, text, fill):
         button = QPushButton(text)
         button.setObjectName("rowButton")
+        button.setProperty("menu", True)  # the theme leaves room for the arrow
         button.setFocusPolicy(Qt.TabFocus)
         menu = QMenu(button)
         menu.setToolTipsVisible(True)

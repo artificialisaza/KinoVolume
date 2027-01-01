@@ -3,7 +3,7 @@
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QKeySequence
 
-from ui.command_menu import CommandMenu
+from ui.command_menu import CommandMenu, StaysHere
 from ui.commands import (
     ANALYSE, FROM_LAB, INTO_LAB, LAB_HELP, LOOK_3D, LOOK_FROM, PAGES, PICTURE_2D, PROJECT,
     TOOLS_3D, VIEWING, ZOOM,
@@ -20,6 +20,7 @@ class Menus(QObject):
         super().__init__(window)
         self._window = window
         self.named = {}                 # "view" -> its menu
+        stays = StaysHere(self)
         for name, build, title in (
                 ("file", self._file, tr("&File")), ("edit", self._edit, tr("&Edit")),
                 ("view", self._view, tr("&View")), ("make", self._make, tr("&Make")),
@@ -27,6 +28,7 @@ class Menus(QObject):
                 ("help", self._help, tr("&Help"))):
             lines = CommandMenu(window.menuBar().addMenu(title))
             self.named[name] = lines.menu
+            stays.watch(lines.menu)
             build(lines)
             lines.refresh()
             lines.free_keys()
