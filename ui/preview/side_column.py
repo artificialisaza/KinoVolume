@@ -247,7 +247,8 @@ class SideColumn(QScrollArea):
 
     def show_loading(self, comparing):
         """Put the progress below what causes it: “Show” compares frames, the rest reads them."""
-        section, above = (self.look, self.visible) if comparing else (self.time, self.planes)
+        section, above = ((self.look, self.visible) if comparing and self.look.is_open()
+                          else (self.time, self.planes))
         if section.body.indexOf(self.loading) < 0:
             section.body.insertWidget(section.body.indexOf(above) + 1, self.loading)
 

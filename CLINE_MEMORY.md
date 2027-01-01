@@ -1,6 +1,6 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2027-01-01, plan 045.
+> Read this first. Last checked against the code: 2027-01-01, plan 046.
 > Trust the code over this file, and correct this file when they differ.
 > The roadmap is in `plans/README.md`. "Development Manual" (no longer here) and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.

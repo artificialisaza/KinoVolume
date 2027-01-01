@@ -60,7 +60,7 @@ handed to an agent that has never seen this project.
 | 043 (in 040) | The 3D and 2D view: a bar with names and one column for how it looks | P1 | L | MED | 041 | DONE |
 | 044 (in 040) | The Lab: tools as a menu that says what to do, a panel for each page, first steps | P1 | L | MED | 041 | DONE |
 | 045 (in 040) | Guides, first steps, README and all pictures | P1 | L | LOW | 042, 043, 044 | DONE |
-| 046 (in 040) | A second look with fresh eyes, and what could come next | P1 | M | LOW | 045 | TODO |
+| [046](046-second-look.md) | A second look with fresh eyes: what was mended, the old and new places, and what could come next | P1 | M | LOW | 045 | DONE |
 
 Effort: S under half a session, M about one, L one to two, XL several.
 
