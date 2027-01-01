@@ -425,6 +425,8 @@ class _Canvas(QWidget):
             self._preview.do("zoom_in")
         elif event.key() == Qt.Key_Minus:
             self._preview.do("zoom_out")
+        elif event.key() == Qt.Key_F:                       # as in the 3D View
+            self._preview.do("fit")
         else:
             super().keyPressEvent(event)
 

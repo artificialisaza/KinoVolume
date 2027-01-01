@@ -78,7 +78,7 @@ ZOOM = (
 # -- a picture ------------------------------------------------------------------------
 
 PICTURE_2D = (
-    Command("fit", tr("Fit"), "fit", tr("The whole picture"), "", True),
+    Command("fit", tr("Fit"), "fit", tr("The whole picture"), "F", True),
     Command("actual", "1:1", "", tr("One pixel of the picture is one pixel of the screen"), "",
             True),
     Command("fill", tr("Fill", sense="view"), "",

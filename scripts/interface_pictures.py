@@ -122,7 +122,7 @@ def volumes(atlas, window):
                 button.click()
                 atlas.window(window, f"2{number}-made-{name}-{which}", 0.8)
                 if (name, which) == ("slice", "2d"):
-                    menus(atlas, window, "29")
+                    menus(atlas, window, "28")
 
 
 def panels(atlas, window):
@@ -157,7 +157,6 @@ def panels(atlas, window):
         section.set_open(False)
     view.column.about.set_open(True)
     atlas.window(window, "36-column-sections-folded", 0.6)
-    menus(atlas, window, "37")
 
 
 def lists(atlas, window):

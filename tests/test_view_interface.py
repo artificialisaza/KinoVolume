@@ -256,7 +256,7 @@ def test_a_picture_has_no_sides(flat, tmp_path):
     before = QPointF(flat._offset)
     QTest.keyClick(flat._canvas, Qt.Key_Left)
     assert flat._offset != before
-    flat.do("fit")
+    QTest.keyClick(flat._canvas, Qt.Key_F)
     assert flat.is_on("fit") and flat.bar.buttons["fit"].isChecked()
 
 
