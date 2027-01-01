@@ -33,11 +33,13 @@ class Tools(QObject):
     """Which tool is in hand, and whether places snap.  Shared by all views."""
 
     changed = Signal()
+    stepped = Signal()                  # a point was given, or what was begun is over
     hidden_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.current = TOOLS["select"]
+        self.given = 0                  # how many points of a measurement there are already
         self.snapping = True
         self.hidden = frozenset()       # ids of tracks, words, groups, measurements
         self.shows = EVERYTHING         # kinds of marks in the volumes
@@ -46,8 +48,20 @@ class Tools(QObject):
 
     def take(self, name):
         if TOOLS[name] is not self.current:
-            self.current = TOOLS[name]
+            self.current, self.given = TOOLS[name], 0
             self.changed.emit()
+            self.stepped.emit()
+
+    def waits_for(self):
+        """What the tool in hand needs next, in words."""
+        steps = self.current.steps
+        return steps[min(self.given, len(steps) - 1)]
+
+    def step(self, given):
+        """A view got a point, or ends with 0."""
+        if given != self.given:
+            self.given = given
+            self.stepped.emit()
 
     def set_snapping(self, on):
         self.snapping = on
@@ -244,6 +258,8 @@ class FilmView(QWidget):
     def cancel(self):
         """Forget what was begun.  Returns whether there was something."""
         begun = bool(self._points) or self._drag is not None
+        if self._points:
+            self.tools.step(0)
         self._points, self._snaps, self._drag, self._dragging = [], [], None, False
         self._hint = self._pressed = None
         self.update()
@@ -390,10 +406,12 @@ class FilmView(QWidget):
         self._here = place
         tool = self.tool()
         if len(self._points) < tool.points:
+            self.tools.step(len(self._points))
             self.update()
             return
         points, snaps = self._points, self._snaps
         self._points, self._snaps, self._hint = [], [], None
+        self.tools.step(0)
         shape = geometry(tool, self.view, points, self.session.place())
         if shape is not None:
             self.session.measure(tool.kind, self._with_step(shape, snaps))

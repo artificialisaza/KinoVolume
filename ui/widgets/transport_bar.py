@@ -65,17 +65,27 @@ def transport_icon(name):
 
 class _Readout(QLabel):
     """Keeps the room of the longest text so far: nothing is cut, and the buttons beside it
-    don't move with every digit."""
+    don't move with every digit.  Where that room isn't there, it says the short text."""
 
     def __init__(self):
         super().__init__("")
-        self._room = 0
+        self._texts = "", ""
+        self._rooms = [0, 0]
 
-    def setText(self, text):
-        super().setText(text)
-        if self.sizeHint().width() > self._room:
-            self._room = self.sizeHint().width()
-            self.setMinimumWidth(self._room)
+    def setText(self, text, short=""):
+        self._texts = text, short or text
+        for number, said in enumerate(self._texts):
+            super().setText(said)
+            self._rooms[number] = max(self._rooms[number], super().sizeHint().width())
+        self.setMinimumWidth(self._rooms[1])
+        self._choose()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._choose()
+
+    def _choose(self):
+        super().setText(self._texts[self.width() < self._rooms[0]])
 
 
 class TransportBar(QWidget):
@@ -113,8 +123,9 @@ class TransportBar(QWidget):
         row.addWidget(self.readout, 1)
         row.addSpacing(8)
 
-        # The theme's padding would leave a few pixels for the icon
-        self.setStyleSheet("QToolButton { padding: 0px; }")
+        # The theme's padding would leave a few pixels for the icon; the list is as high
+        # as the buttons beside it
+        self.setStyleSheet("QToolButton { padding: 0px; } QComboBox { min-height: 16px; }")
         self.buttons = {}
         for name, text, key in buttons or self._BUTTONS:
             button = QToolButton()
@@ -122,7 +133,7 @@ class TransportBar(QWidget):
             button.setIconSize(QSize(16, 16))
             button.setFixedSize(30, 26)
             # Space would otherwise press the button that was clicked last.
-            button.setFocusPolicy(Qt.NoFocus)
+            button.setFocusPolicy(Qt.TabFocus)
             button.setAccessibleName(text)
             button.setToolTip(f"{text} ({key})" if key else text)
             if name in ("loop", "sound"):
@@ -143,7 +154,7 @@ class TransportBar(QWidget):
         for speed in SPEEDS:
             self.speed_box.addItem(f"{speed:g}×", speed)
         self.speed_box.setCurrentIndex(SPEEDS.index(1.0))
-        self.speed_box.setFocusPolicy(Qt.NoFocus)
+        self.speed_box.setFocusPolicy(Qt.TabFocus)
         self.speed_box.setToolTip(tr("Playback speed (press J or L again for faster)"))
         self.speed_box.setAccessibleName(tr("Playback speed"))
         self.speed_box.currentIndexChanged.connect(

@@ -7,10 +7,11 @@ import math
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QGridLayout, QLabel, QSlider, QSpinBox, QWidget,
+    QCheckBox, QGridLayout, QLabel, QSlider, QSpinBox, QWidget,
 )
 
 from export.fill_scene import convert_spacing, default_count
+from ui.widgets.number_field import NumberField
 from utils.language import tr
 
 MIN_SPACING, MAX_SPACING = 0.1, 20.0
@@ -43,7 +44,11 @@ class FillSliders(QWidget):
         self.count_spin.setFixedWidth(76)
         self.count_spin.setKeyboardTracking(False)
         grid.addWidget(self.count_spin, 0, 2)
+        for box in (self.count_slider, self.count_spin):
+            box.setAccessibleName(tr("Frames"))
         self.count_label = QLabel()
+        self.count_label.setObjectName("infoLabel")
+        self.count_label.setWordWrap(True)
         grid.addWidget(self.count_label, 1, 1, 1, 2)
 
         grid.addWidget(QLabel(tr("Spacing:")), 2, 0)
@@ -53,7 +58,7 @@ class FillSliders(QWidget):
             tr("Distance between the frames. Double-click for 1×."))
         self.spacing_slider.installEventFilter(self)
         grid.addWidget(self.spacing_slider, 2, 1)
-        self.spacing_spin = QDoubleSpinBox()
+        self.spacing_spin = NumberField()
         self.spacing_spin.setRange(MIN_SPACING, MAX_SPACING)
         self.spacing_spin.setDecimals(2)
         self.spacing_spin.setSingleStep(0.1)
@@ -61,12 +66,14 @@ class FillSliders(QWidget):
         self.spacing_spin.setFixedWidth(76)
         self.spacing_spin.setKeyboardTracking(False)
         grid.addWidget(self.spacing_spin, 2, 2)
+        for box in (self.spacing_slider, self.spacing_spin):
+            box.setAccessibleName(tr("Spacing"))
         self.lock_check = QCheckBox(tr("Keep total length"))
         self.lock_check.setChecked(True)
         self.lock_check.setToolTip(
             tr("On: more frames fill the same volume more densely.\n"
                "Off: the gap between frames stays the same, so more frames make a longer volume."))
-        grid.addWidget(self.lock_check, 3, 1, 1, 2)
+        grid.addWidget(self.lock_check, 3, 0, 1, 3)
         grid.setColumnStretch(1, 1)
 
         self.count_slider.valueChanged.connect(self._on_count)

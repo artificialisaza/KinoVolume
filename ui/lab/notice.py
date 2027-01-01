@@ -1,5 +1,6 @@
 """A line above the views that offers something without stopping the work."""
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from utils.language import tr
@@ -9,7 +10,7 @@ class Notice(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("notice")
-        self.setStyleSheet("#notice { background: #4a2828 }")
+        self.setAttribute(Qt.WA_StyledBackground)
         self.words = QLabel()
         self.words.setWordWrap(True)
         self._row = QHBoxLayout(self)

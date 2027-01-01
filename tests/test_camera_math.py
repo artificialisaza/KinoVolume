@@ -38,6 +38,17 @@ def test_home_is_the_view_that_volumes_always_had():
     assert pose.focal == (80, 45, 100) and pose.view_angle == 30
 
 
+@pytest.mark.parametrize("dims", [DIMS, (480, 360, 200), (480, 360, 20), (64, 48, 500)])
+@pytest.mark.parametrize("aspect", [0.5, 1.35, 1.8, 3])
+def test_a_volume_opens_as_a_whole(dims, aspect):
+    near, pose = cm.home(dims), cm.home(dims, aspect)
+    assert pose.distance >= near.distance and pose.focal == pytest.approx(near.focal)
+    assert np.allclose(pose.axes()[2], near.axes()[2])
+    for corner in np.array(np.meshgrid(*[(0, d) for d in dims])).reshape(3, -1).T:
+        away = np.abs(on_screen(pose, corner) - (400, 300)) / (300 * aspect, 300)
+        assert away.max() < 1
+
+
 def test_zooming_keeps_the_lens_and_comes_back():
     pose = cm.home(DIMS)
     closer = cm.dolly(pose, 1.3)

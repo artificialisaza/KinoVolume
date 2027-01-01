@@ -17,6 +17,7 @@ from models.presets import BUILT_IN
 from processing import estimates
 from processing.generation import reason_against
 from ui.results_list import readable_size
+from ui.widgets.allow import allow
 from utils.language import counted, tr
 
 EVERY, MOST = "every", "most"
@@ -97,6 +98,7 @@ class BatchDialog(QDialog):
         layout.addWidget(head)
 
         self.table = QTableWidget(0, 5)
+        self.table.setTabKeyNavigation(False)
         self.table.setHorizontalHeaderLabels(
             [tr("Film"), tr("Length"), tr("Part"), tr("Frames taken"), tr("To know")])
         self.table.verticalHeader().setVisible(False)
@@ -116,6 +118,7 @@ class BatchDialog(QDialog):
         self.folder_btn = QPushButton(tr("Add Folder…"))
         self.folder_btn.clicked.connect(self._ask_folder)
         self.lab_btn = QPushButton(tr("From the Lab"))
+        self.lab_btn.setProperty("menu", True)
         self.lab_menu = QMenu(self.lab_btn)
         self.lab_menu.aboutToShow.connect(self.fill_lab_menu)
         self.lab_btn.setMenu(self.lab_menu)
@@ -134,7 +137,7 @@ class BatchDialog(QDialog):
 
         self.recipe_combo = QComboBox()
         if self._marked is not None:
-            self.recipe_combo.addItem(tr("As in the sidebar ({made})",
+            self.recipe_combo.addItem(tr("As set at the left ({made})",
                                          made=tr(self._made["mode"])), self._made)
         for mode in BUILT_IN:
             if self.recipe_combo.count():
@@ -357,7 +360,8 @@ class BatchDialog(QDialog):
                 row.error = str(error)
         self.every_spin.setVisible(self.frames_combo.currentData() == EVERY)
         self.most_spin.setVisible(self.frames_combo.currentData() == MOST)
-        self.part_combo.setEnabled(any(row.own is None for row in self._rows) or not self._rows)
+        allow(self.part_combo, any(row.own is None for row in self._rows) or not self._rows,
+              tr("The films of this list have their own parts"))
         self._fill_table()
         self._refresh_summary()
         self._refresh_buttons()
@@ -415,10 +419,12 @@ class BatchDialog(QDialog):
         self.summary.setStyleSheet(f"color: {_BAD};" if size > free else "color: #b0b0b0;")
         self.accept_btn.setText(
             counted(len(jobs), "Make 1 Volume", "Make {n} Volumes"))
-        self.accept_btn.setEnabled(bool(jobs) and not waiting)
+        allow(self.accept_btn, jobs and not waiting,
+              tr("The films are still being read") if waiting else text)
 
     def _refresh_buttons(self):
-        self.remove_btn.setEnabled(self.table.selectionModel().hasSelection())
+        allow(self.remove_btn, self.table.selectionModel().hasSelection(),
+              tr("Choose films in the list first"))
 
     def done(self, code):
         self._reader.stop()

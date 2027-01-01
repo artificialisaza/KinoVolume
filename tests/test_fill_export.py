@@ -268,7 +268,7 @@ def _export_view(window, monkeypatch, path, **choices):
     monkeypatch.setattr(FillExportDialog, "exec", accept)
     monkeypatch.setattr("PySide6.QtWidgets.QFileDialog.getSaveFileName",
                         lambda *args: (str(path), ""))
-    window._preview_3d._export_btn.click()
+    window._preview_3d.do("export_view")
     finish_exports(window)
 
 

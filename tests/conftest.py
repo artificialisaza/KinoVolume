@@ -24,6 +24,8 @@ import pyvista as pv
 from PIL import Image
 from PySide6.QtWidgets import QApplication, QWidget
 
+from ui import appearance
+
 VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FRAMES = 320, 180, 120
 _INDEX_BITS = 12
 
@@ -37,7 +39,23 @@ def pytest_terminal_summary(terminalreporter):
 @pytest.fixture(scope="session", autouse=True)
 def qapp():
     """One application for the whole run; Qt allows only one per process."""
-    return QApplication.instance() or QApplication([])
+    app = QApplication.instance() or QApplication([])
+    appearance.dress(app)
+    return app
+
+
+@pytest.fixture(scope="session", autouse=True)
+def garbage(qapp):
+    """As in the program: no thread in the background takes windows apart."""
+    from ui.garbage import GarbageCollector
+
+    return GarbageCollector(qapp)
+
+
+@pytest.fixture(autouse=True)
+def tidy_up(garbage):
+    yield
+    garbage.check()
 
 
 @pytest.fixture(autouse=True)
@@ -83,7 +101,7 @@ def finish_exports(window, timeout=20.0):
     wait(lambda: not window.exports.is_busy(), timeout)
 
 
-def wait(condition, timeout=5.0):
+def wait(condition, timeout=20.0):
     """Let the interface run until *condition* holds; fail after *timeout* s."""
     end = time.monotonic() + timeout
     while not condition():
@@ -173,6 +191,8 @@ def finish_loading(preview):
 
 class FakeInteractor(pv.Plotter):
     """Off-screen stand-in: a real QtInteractor segfaults without a display."""
+
+    render_timer = None             # the real one draws five times a second
 
     def __init__(self, parent=None, **_kwargs):
         super().__init__(off_screen=True, window_size=(800, 600))

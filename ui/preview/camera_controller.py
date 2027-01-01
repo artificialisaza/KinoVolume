@@ -154,7 +154,7 @@ class CameraController(QObject):
         """
         now = self.goal()
         if name == "home":
-            self.move_to(cm.home(self._dims))
+            self.move_to(cm.home(self._dims, aspect))
         elif name == "fit":
             self.move_to(cm.fit(self._dims, now, aspect, beside))
         else:

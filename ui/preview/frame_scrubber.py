@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -10,8 +10,9 @@ from PySide6.QtWidgets import (
 
 from ui.widgets.frame_spin_box import FrameSpinBox
 from ui.widgets.range_slider import RangeSlider
+from ui.widgets.short_label import ShortLabel
 from ui.widgets.transport_bar import TransportBar
-from utils.language import tr
+from utils.language import counted, tr
 
 NOTE_MS = 5000  # how long an explanation stays on screen
 
@@ -73,11 +74,16 @@ class FrameScrubber(QWidget):
         info_row = QHBoxLayout()
         info_row.setSpacing(8)
 
+        # How much of the film that is.  A note takes its place for some seconds
+        self.range_label = ShortLabel()
+        self.range_label.setObjectName("infoLabel")
+        info_row.addWidget(self.range_label, 1)
+
         # Explains a corrected entry.  Takes only the free space, so a long
         # text never widens the window.
         self.note_label = QLabel("")
         self.note_label.setStyleSheet("color: #d4a017;")
-        self.note_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.note_label.setVisible(False)
         self.note_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         info_row.addWidget(self.note_label, 1)
 
@@ -87,6 +93,7 @@ class FrameScrubber(QWidget):
         info_row.addWidget(start_label)
         self.initial_spin = FrameSpinBox()
         self.initial_spin.setFixedWidth(100)
+        self.initial_spin.setAccessibleName(tr("First frame"))
         self.initial_spin.setToolTip(
             tr("First frame to include in generation.\n"
                "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF.")
@@ -106,6 +113,7 @@ class FrameScrubber(QWidget):
         info_row.addWidget(end_label)
         self.last_spin = FrameSpinBox()
         self.last_spin.setFixedWidth(100)
+        self.last_spin.setAccessibleName(tr("Last frame"))
         self.last_spin.setToolTip(
             tr("Last frame to include in generation.\n"
                "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF.")
@@ -131,6 +139,7 @@ class FrameScrubber(QWidget):
         self.sampling_spin.setRange(1, 1000)
         self.sampling_spin.setValue(1)
         self.sampling_spin.setFixedWidth(80)
+        self.sampling_spin.setAccessibleName(tr("Skip:").rstrip(":"))
         self.sampling_spin.setToolTip(
             tr("Process every Nth frame. 1 = all frames, 2 = every other frame, 10 = every 10th "
                "frame.\n"
@@ -139,6 +148,7 @@ class FrameScrubber(QWidget):
         self.sampling_spin.valueChanged.connect(
             lambda v: self.sampling_changed.emit(v)
         )
+        self.sampling_spin.valueChanged.connect(lambda _: self._tell_range())
         info_row.addWidget(self.sampling_spin)
 
         layout.addLayout(info_row)
@@ -170,11 +180,27 @@ class FrameScrubber(QWidget):
         self.initial_spin.setValue(start)
         self.last_spin.setValue(end)
         self._syncing = False
+        self._tell_range()
         if (start, end) != self._committed:
             self._committed = (start, end)
             self.range_changed.emit(start, end)
             return True
         return False
+
+    def _tell_range(self):
+        """In words: how many frames are used, and how long that is."""
+        if not self._frame_count:
+            self.range_label.setText("")
+            return
+        length = self.slider.high() - self.slider.low() + 1
+        skip = self.sampling_spin.value()
+        used = len(range(0, length, skip))
+        words = [counted(used, "{n} frame is used", "{n} frames are used")]
+        if skip > 1:
+            words.append(tr("one of every {skip}", skip=skip))
+        words.append(tr("{seconds:.1f} s of {whole:.1f} s", seconds=length / self._fps,
+                        whole=self._frame_count / self._fps))
+        self.range_label.setText("  ·  ".join(words))
 
     def show_range(self, start, end, skip=1):
         """Show marks that come from a file or from undo; the picture stays."""
@@ -196,6 +222,8 @@ class FrameScrubber(QWidget):
         """Explain something in the bottom row for a few seconds."""
         self.note_label.setText(text)
         self.note_label.setToolTip(text)
+        self.note_label.setVisible(bool(text))
+        self.range_label.setVisible(not text)
         if text:
             self._note_timer.start()
 
@@ -251,9 +279,10 @@ class FrameScrubber(QWidget):
         """Move the playhead to the frame that is already on screen."""
         self.slider.set_playhead(frame)
         frame = self.playhead()
-        self.transport.readout.setText(
-            tr("Frame {frame} / {max}    {timecode}", frame=frame,
-               max=max(0, self._frame_count - 1), timecode=timecode(frame, self._fps)))
+        said = {"frame": frame, "max": max(0, self._frame_count - 1),
+                "timecode": timecode(frame, self._fps)}
+        self.transport.readout.setText(tr("Frame {frame} / {max}    {timecode}", **said),
+                                       "{frame} / {max}    {timecode}".format(**said))
 
     def mark_in(self):
         """Put In at the playhead.  Out moves to the end if it's in the way."""

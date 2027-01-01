@@ -5,16 +5,25 @@
 
 Both films are in the public domain (archive.org: ChelovekskinoapparatomManWithAMovieCamera and
 Designfo1956).  Of the first, only 5:50 to 16:20 is used.  Run it again when the Lab looks
-different, and look at the pictures before you commit them.
+different, and look at the pictures before you commit them.  PICTURES_HOME=FOLDER keeps the
+analysis of the films there, so that the next run is much quicker.
 """
 
 import os
+import shutil
 import sys
 import tempfile
 import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-HOME = tempfile.mkdtemp()
+HOME = os.environ.get("PICTURES_HOME") or tempfile.mkdtemp()
+if os.path.exists(HOME) and os.path.samefile(HOME, os.path.expanduser("~")):
+    sys.exit("PICTURES_HOME has to be a folder of its own")
+os.makedirs(HOME, exist_ok=True)
+for left in (".kinovolume_autosave", "KinoVolume"):     # else the app asks about the last run
+    shutil.rmtree(os.path.join(HOME, left), ignore_errors=True)
+if os.path.exists(os.path.join(HOME, ".kinovolume_settings.json")):
+    os.remove(os.path.join(HOME, ".kinovolume_settings.json"))
 os.environ["HOME"] = HOME                       # the settings of the user stay as they are
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -52,6 +61,7 @@ _SAID = {"es": {
     "Street": "Calle", "Waking up": "Despertar", "The city begins": "La ciudad empieza",
     "The show": "El espectáculo", "The kitchen": "La cocina", "The road": "La carretera",
     "Themes": "Temas", "Sequences": "Secuencias",
+    "The film": "La película",
     "Man with a Movie Camera (part)": "El hombre de la cámara (parte)"}}
 
 
@@ -64,7 +74,10 @@ def excerpt(path, folder):
     film = cv2.VideoCapture(path)
     fps, size = film.get(cv2.CAP_PROP_FPS), (int(film.get(3)), int(film.get(4)))
     target = os.path.join(folder, "Man with a Movie Camera.mp4")
-    writer = cv2.VideoWriter(target, cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+    if os.path.exists(target):                  # from the run before
+        return target
+    unfinished = target + ".part.mp4"
+    writer = cv2.VideoWriter(unfinished, cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
     film.set(cv2.CAP_PROP_POS_MSEC, 1000 * _BEGIN)
     for _ in range(round((_END - _BEGIN) * fps)):
         ok, picture = film.read()
@@ -72,6 +85,7 @@ def excerpt(path, folder):
             break
         writer.write(picture)
     writer.release()
+    os.replace(unfinished, target)
     return target
 
 
@@ -119,20 +133,17 @@ def save(picture, name):
     print(path, os.path.getsize(path) // 1024, "KB", image.shape[1], "x", image.shape[0])
 
 
-def main(first, second):
-    from ui.lab.workspace import LabWorkspace
-    app = QApplication([])
-    with open(os.path.join(ROOT, "resources", "styles", "theme.qss"), encoding="utf-8") as file:
-        app.setStyleSheet(file.read())
+def studied(app, lab, first, second):
+    """Both films in the Lab, analysed, with words on them: the films and the two tracks."""
     named = os.path.join(HOME, "Design for Dreaming.mp4")
-    os.symlink(os.path.abspath(second), named)
-    lab = LabWorkspace()
-    lab.resize(1280, 860)
-    lab.show()
+    if not os.path.lexists(named):
+        os.symlink(os.path.abspath(second), named)
     session, history = lab.session, lab.session.history
     films = [session.add_film(path) for path in (excerpt(first, HOME), named)]
-    for film, title in zip(films, ("Man with a Movie Camera (part)", "Design for Dreaming")):
-        history.change(film, label=said(title))
+    for film, title, director, year in zip(
+            films, ("Man with a Movie Camera (part)", "Design for Dreaming"),
+            ("Dziga Vertov", "William Beaudine"), (1929, 1956)):
+        history.change(film, label=said(title), director=director, year=year)
         session.show_film(film)
         lab.analyse()
         until(app, lambda: not session.is_analysing())
@@ -152,6 +163,22 @@ def main(first, second):
                 items += [Annotation(source=film, track=track.id, category=word.id, start=start,
                                      end=end) for start, end in dict.fromkeys(spans)]
     history.add(*items, text="Words")
+    return films, themes, parts
+
+
+def main(first, second):
+    from ui.lab.on_volume import FIT
+    from ui.lab.workspace import LabWorkspace
+    from ui import appearance
+    app = QApplication([])
+    appearance.dress(app)
+    with open(os.path.join(ROOT, "resources", "styles", "theme.qss"), encoding="utf-8") as file:
+        app.setStyleSheet(file.read())
+    lab = LabWorkspace()
+    lab.resize(1280, 860)
+    lab.show()
+    session = lab.session
+    films, themes, parts = studied(app, lab, first, second)
 
     session.show_film(films[1])
     fps = float(session.source.fps)
@@ -185,7 +212,7 @@ def main(first, second):
     view.show_key(next(view.what.itemData(row) for row in range(view.what.count())
                        if car in str(view.what.itemData(row))))
     run(app, 6)
-    view._on_view(view.view.findText("Fit"))
+    view._on_view(FIT)
     run(app, 1)
     save(view.grab().toImage(), "sections")
 

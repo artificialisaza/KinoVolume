@@ -42,7 +42,7 @@ def choices(session, with_films=False):
 def kinds(session):
     """``(title, key)`` of what the page Sections can show, in all films or some of them."""
     project = session.project
-    result = [(tr("Whole films"), FILMS)]
+    result = [(tr("Whole Films"), FILMS)]
     if project.shots:
         result.append((tr("Shots"), SHOTS))
     result += [(tr("What is chosen"), CHOSEN), (tr("The marked stretch"), MARKED)]
@@ -128,6 +128,7 @@ class FilmsButton(QToolButton):
     def __init__(self, session, parent=None):
         super().__init__(parent)
         self.session, self.without = session, frozenset()
+        self.setObjectName("choice")
         self.setToolTip(tr("Choose the films to show here: one, some or all"))
         self.setPopupMode(QToolButton.InstantPopup)
         self._quiet = False
@@ -136,7 +137,7 @@ class FilmsButton(QToolButton):
         self.list.setAccessibleName(tr("Films to show"))
         self.list.itemChanged.connect(lambda _: self._use())
         self.list.itemDoubleClicked.connect(lambda entry: self.only(entry.data(Qt.UserRole)))
-        every, this = QPushButton(tr("All")), QPushButton(tr("Only the open film"))
+        every, this = QPushButton(tr("All")), QPushButton(tr("Only the Open Film"))
         every.clicked.connect(lambda: self.leave_out(()))
         this.clicked.connect(lambda: self.only(self.session.source_id))
         hint = QLabel(tr("Double-click a film to see it alone"))

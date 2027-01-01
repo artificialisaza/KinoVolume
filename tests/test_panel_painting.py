@@ -1,4 +1,4 @@
-"""Floating panels must paint every pixel they claim, or old pictures show through."""
+"""The parts around a picture must paint every pixel they claim, or old pictures show through."""
 
 import pytest
 from PySide6.QtCore import QPoint, QRect
@@ -24,13 +24,12 @@ def stale_pixels(image, area=None):
             if image.pixelColor(x, y) == STALE]
 
 
-@pytest.mark.parametrize("collapsed", [False, True])
-@pytest.mark.parametrize("name", ["_toolbar", "_overlay"])
-def test_3d_panels_paint_all_their_pixels(preview3d, name, collapsed):
+@pytest.mark.parametrize("folded", [False, True])
+@pytest.mark.parametrize("name", ["bar", "column"])
+def test_3d_panels_paint_all_their_pixels(preview3d, name, folded):
+    for section in (preview3d.column.look, preview3d.column.time):
+        section.set_open(not folded)
     panel = getattr(preview3d, name)
-    if collapsed:
-        (panel._toggle_collapse if name == "_toolbar"
-         else preview3d._toggle_overlay_collapse)()
     panel.adjustSize()
     assert stale_pixels(draw_over_stale(panel)) == []
 
@@ -44,7 +43,5 @@ def test_empty_2d_view_paints_its_background(background):
     view._set_bg_color(background)
     image = draw_over_stale(view._canvas)
     assert stale_pixels(image) == []
-    # The rounded corner of the toolbar shows the canvas behind it.
-    corner = view._toolbar_widget.geometry().topLeft()
-    assert image.pixelColor(corner) == view._bg_color
+    assert image.pixelColor(0, 0) == view._bg_color
     view.close()

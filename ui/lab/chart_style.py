@@ -7,11 +7,14 @@ itself.  ``TickButton`` chooses several of a list, such as films.
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit,
-    QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+    QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel,
+    QLineEdit, QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from lab import charts
-from ui.lab.side_panel import ask_for_color, heading, swatch
+from ui.lab.parts import form
+from ui.lab.side_panel import ask_for_color, swatch
+from ui.widgets.number_field import NumberField
+from ui.widgets.popup_button import SideMenuButton
 from utils.language import tr
 
 _OWN = "own"                    # in the box of the background: ask for a colour
@@ -37,21 +40,18 @@ class _StaysOpen(QMenu):
         super().keyPressEvent(event)
 
 
-class TickButton(QToolButton):
+class TickButton(SideMenuButton):
     """Says how many of a list are chosen, and opens the list."""
 
     ticked = Signal(object)             # the ids, in the order of the list
 
     def __init__(self, name, every, some, parent=None):
         """*every*: what it says if all are chosen; *some*: “films” in “2 of 5 films”."""
-        super().__init__(parent)
+        super().__init__("", parent)
         self._every, self._some = every, some
         self._entries, self._chosen = [], set()
         self.setAccessibleName(name)
-        self.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.setPopupMode(QToolButton.InstantPopup)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        self.setStyleSheet("color: #e0e0e0")            # it is a choice like those around it
         self.setMenu(_StaysOpen(self))
         self.menu().aboutToShow.connect(self._list)
 
@@ -94,15 +94,6 @@ class TickButton(QToolButton):
             self._chosen = chosen
             self._say()
             self.ticked.emit([key for _, key in self._entries if key in chosen])
-
-
-def _form():
-    form = QFormLayout()
-    form.setContentsMargins(0, 0, 0, 0)
-    form.setVerticalSpacing(5)
-    form.setLabelAlignment(Qt.AlignLeft)
-    form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-    return form
 
 
 class StyleFields(QWidget):
@@ -153,9 +144,10 @@ class StyleFields(QWidget):
 
         self.colors = QGridLayout()
         self.colors.setSpacing(3)
-        self.colors_title = heading(tr("COLOURS IN THIS CHART"))
+        self.colors_title = QLabel(tr("Colours in this chart"))
+        self.colors_title.setObjectName("panelHead")
         self.colors_title.setToolTip(tr("Click one to change it in this chart only"))
-        form = _form()
+        fields = form()
         self._size = self._pair(self.across, self.up)
         for text, widget in ((tr("Colours"), self.palette_box), (tr("Background"), self.ground),
                              (tr("Font"), self.font_box), (tr("Letters"), self.letters),
@@ -163,8 +155,8 @@ class StyleFields(QWidget):
                              (tr("Legend"), self.legend), (tr("Across"), self.x_title),
                              (tr("Up"), self.y_title), (tr("Numbers"), self._pair(self.low,
                                                                                   self.high))):
-            form.addRow(text, widget)
-        self.form = form
+            fields.addRow(text, widget)
+        self.form = fields
         ticks = QGridLayout()
         ticks.setSpacing(4)
         for place, field in enumerate(self.ticks.values()):
@@ -172,7 +164,7 @@ class StyleFields(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(6)
-        column.addLayout(form)
+        column.addLayout(fields)
         column.addLayout(ticks)
         column.addWidget(self.note)
         column.addWidget(self.colors_title)
@@ -207,13 +199,13 @@ class StyleFields(QWidget):
         return field
 
     def _centimetres(self, about):
-        field = QDoubleSpinBox()
+        field = NumberField()
         field.setAccessibleName(tr("{about} in centimetres", about=about))
         field.setToolTip(tr("{about} in centimetres", about=about))
         field.setRange(*charts.CENTIMETRES)
         field.setDecimals(1)
         field.setSuffix(" cm")
-        field.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        field.setButtonSymbols(NumberField.NoButtons)
         field.setKeyboardTracking(False)
         field.valueChanged.connect(
             lambda _: self._say(cm=[self.across.value(), self.up.value()], size="own"))

@@ -12,7 +12,7 @@ comparing them, there is the [guide to the Lab](lab.md).
 1. Choose “Open Film…”, or drop a film on the window.
 2. Choose a short part with the two red marks below the picture. A shot of 5 to 20 seconds is
    good to begin with.
-3. Choose a “Mode” at the left. “Cuboid” is the block itself.
+3. Choose what to make at the left. “Cuboid Void” is the outside of the block.
 4. Press “Generate”. The result opens by itself.
 5. Turn it with the mouse. If you like it, press “Save Result”.
 
@@ -23,15 +23,19 @@ comparing them, there is the [guide to the Lab](lab.md).
 ![The main window](../pictures/window.png)
 
 1. Your film, and how long and large it is.
-2. The mode: what is made of the film. Below it are its settings.
+2. What is made of the film: one of seven kinds. Below it are its settings.
 3. “Generate” makes it. “Add to Queue” makes it later, in the background.
-4. The four views: “Mask Selection” shows the film and where it is cut, “2D Preview” and
-   “3D Preview” the result, “Lab” is for studying.
+4. The four places: “Set Up” shows the film and where it is cut, “2D View” and “3D View” show
+   the result, “Lab” is for studying.
 5. The film. Frames and points on it can be dragged.
 6. The part that is used, from In to Out.
 7. Play, go to the next cut, set In and Out.
 
-The gear at the top right opens the [settings](#settings). The language is there, too.
+At the top right are “Results” with everything that you made, “Save Result”, “Export” to take it
+with you, and the gear with the [settings](#settings). The language is there, too.
+
+A small “i” beside a heading explains what is below it. At the end of this guide is a list of
+[all menus](#the-menus), in case you look for something.
 
 ### Choose a part of the film
 
@@ -42,30 +46,32 @@ double click between two cuts takes the whole shot.
 
 “Skip” takes only every second, third or tenth frame. Long parts get smaller and faster by it.
 
-## The six modes
+## The seven kinds
 
-![The same dance in six modes](../pictures/modes.png)
+![The same dance in seven kinds](../pictures/modes.png)
 
-| Mode | What you get | Good for |
+| Kind | What you get | Good for |
 | --- | --- | --- |
-| “Cuboid” | The block: only its outside, or filled with all pictures | Going around and into a scene |
+| “Cuboid Void” | The outside of the block: what happens at the border of the picture | Going around a scene; paper models |
+| “Cuboid Fill” | The block with all pictures in it, one behind the other | Going into a scene; only what moves |
 | “Cylinder” | A tube: a circle of the picture through time | A simple form to print and fold |
 | “Rings” | A disc, like the rings of a tree: the beginning in the middle | A whole film in one picture |
 | “Slice” | One line of the picture through time | Rhythm, camera moves, people who pass |
 | “Slit-scan” | A slanted cut: every place shows another moment | Bodies and places that bend |
 | “Slit-tear” | The lines that you draw, through time | One detail, or one path |
 
-### Cuboid: empty or filled
+### Void or fill
 
-“Void (edges only)” takes the border of the picture through time: six sides, light and quick,
-and good for paper models. “Fill (all pixels)” keeps every picture, so you can look inside. It
-needs far more room on the disk; the line above “Generate” says how much.
+“Cuboid Void” takes the border of the picture through time: six sides, light and quick, and good
+for paper models. “Cuboid Fill” keeps every picture, so you can look inside. It needs far more
+room on the disk; the line above “Generate” says how much.
 
-To have only a part of the picture, drag its red frame inwards.
+To have only a part of the picture, drag its red frame inwards, or write numbers at “Area”.
 
 ### Cut something out
 
-With “Fill (all pixels)” you can take the background away before the volume is made:
+With “Cuboid Fill” you can take the background away before the volume is made. Open “Cut
+Something Out” at the left:
 
 - “Chroma Key”: everything of one colour goes.
 - “Edge Detect”: quick, finds clear outlines.
@@ -95,11 +101,33 @@ adds one.
 | See it from the front, back, left, right, top, bottom | `1` `2` `3` `4` `5` `6` |
 | See all of it | `F` |
 
-In the panel at the bottom right:
+The bar above the volume has what you do with it:
 
+| Button | What it does |
+| --- | --- |
+| “Views” | Fixed sides, such as front and top, and how the mouse turns |
+| “Fit” | Brings everything into sight |
+| “Spin” | Turns the volume by itself |
+| “Cut” | Opens it along a plane, as with a knife |
+| “Scan” | Sends one frame through it, see [Go through time](#go-through-time) |
+| “Camera Moves” | Plans a video, see [A video](#a-video) |
+| “Sound” | Puts the sound of the film beside it |
+| “Picture”, “Record” | Save what you see as a picture, or what you do as a video |
+| “Look and Time” | Shows or hides the panel at the right |
+
+The panel at the right has how it looks. In the part “Look”:
+
+- “Show” chooses what stays visible, see [Only what moves](#only-what-moves).
+- “Opacity” makes the frames see-through, and “Blend” is how they mix.
+- “Background” is what is behind the volume.
+
+In the part “Time”:
+
+- “Shape” is the line along which the frames stand, see [Bend time](#bend-time).
 - “Frames” is how many pictures of the volume are shown. More make it denser and slower.
 - “Spacing” pulls them apart.
-- “Opacity” makes them see-through, and “Blend” is how they mix.
+
+None of this changes the result, only how you see it.
 
 ### Only what moves
 
@@ -111,13 +139,13 @@ become ribbons and walls disappear. Nothing has to be generated again.
 - “What stands out”: parts that differ from the background.
 - “Bright parts”, “Dark parts”, “Strong colours”: by light and colour.
 
-“From” says how strong it must be. The button with three dots has more, such as “Ignore the
-camera's movement”.
+“From” says how strong it must be. “More…” has finer settings, such as “Ignore the camera's
+movement”.
 
 ### Bend time
 
-In a filled volume the frames stand in a straight row. “Time”, below “Show”, puts them along
-another line:
+In a filled volume the frames stand in a straight row. “Shape”, in the part “Time” beside the
+volume, puts them along another line:
 
 ![Six lines of time](../pictures/shapes.png)
 
@@ -126,24 +154,24 @@ another line:
 - “Spiral staircase”: time goes round and climbs.
 - “Snail”: time goes round, and the film begins in the middle.
 - “Wave”: time swings from side to side.
-- “Drawn line”: open the button with three dots and draw it with the mouse.
+- “Drawn line”: open “More…” and draw it with the mouse.
 
-“Bend” says how much. The button with three dots also has “Turn upwards” and “The other way
-round”. More “Frames” make the line dense. “Spacing” makes the line longer and gives the frames
-more room. The scan follows the line, and so do the 3D files, Blender and the 3D printer. In a
-video, the ready-made move “Roll up” bends the straight volume into its shape.
+“Bend” says how much. “More…” also has “Turn upwards” and “The other way round”. More “Frames”
+make the line dense. “Spacing” makes the line longer and gives the frames more room. The scan
+follows the line, and so do the 3D files, Blender and the 3D printer. In a video, the ready-made
+move “Roll up” bends the straight volume into its shape.
 
 ### Go through time
 
-The scan sends one frame through the volume, a little like in a hospital. Its button is in the
-bar at the top right. Drag the frame, or press the space bar. “Spotlight” makes all other
-frames faint, “Build” lets the volume grow, “Trail” leaves a tail behind the frame.
+The scan sends one frame through the volume, a little like in a hospital. It is the button “Scan”
+above the volume. Drag the frame, or press the space bar. “Spotlight” makes all other frames
+faint, “Build” lets the volume grow, “Trail” leaves a tail behind the frame.
 
 ### Hear the film
 
-An extra that stays off until you ask for it. The button with the small bars, at the top right,
-puts the sound of the film beside the volume. The sound of a moment lies beside the frame of that
-moment, also when time is bent.
+An extra that stays off until you ask for it. The button “Sound”, above the volume, puts the sound
+of the film beside the volume. The sound of a moment lies beside the frame of that moment, also
+when time is bent.
 
 ![The tones of a film beside its volume](../pictures/sound.png)
 
@@ -160,9 +188,9 @@ here, as something to look at: videos have no sound track. It isn't in 3D files,
 
 ### Looks
 
-The button with three coloured circles changes how a volume is shown, all at once: camera,
-background, opacity, and what stays visible. “Save This Look…” keeps yours, for any other
-film. “Same Look for Every Volume” is for comparing.
+“Choose or Save”, in the part “Look” beside the volume, changes how a volume is shown, all at
+once: camera, background, opacity, and what stays visible. “Save This Look…” keeps yours, for any
+other film. “Same Look for Every Volume” is for comparing.
 
 Every result comes back as you left it.
 
@@ -173,28 +201,27 @@ folder that you choose in the settings.
 
 ### A picture
 
-The camera in the bar at the top right saves what you see. The button for the background beside
-it changes what is behind the volume: one colour, nothing at all (“Transparent”), or a gradient.
-“Two colours…” makes one of your own. For print, the settings have a larger size.
+“Picture”, above the volume, saves what you see. “Background”, in the part “Look”, changes what is
+behind the volume: one colour, nothing at all (“Transparent”), or a gradient. “Two Colours…” makes
+one of your own. For print, the settings have a larger size.
 
 ### A video
 
-- The red button records what you do, until you press it again.
-- The button with the red curve plans a film: choose a ready-made move such as “Turntable” or
-  “Fly through time”, or set keyframes of your own. “Render video…” then draws it picture by
-  picture, up to 4K. PNG frames can have a transparent background.
+- “Record” records what you do, until you press it again.
+- “Camera Moves” plans a film: choose a ready-made move such as “Turntable” or “Fly through time”,
+  or set keyframes of your own. “Render Video…” then draws it picture by picture, up to 4K. PNG
+  frames can have a transparent background.
 
 ### Other 3D programs
 
-Beside every result with sides is a 3D file, GLB or OBJ. “Export this view…” saves a filled
-volume as it is shown. “Save for Blender…” in the menu “File” also takes the camera move
-with it.
+Beside every result with sides is a 3D file, GLB or OBJ. In the menu “Export”, “3D File of This
+View…” saves a filled volume as it is shown, and “For Blender…” also takes the camera move with it.
 
 ### An object
 
-- On paper: “Export PDF” makes a sheet to cut out and fold, for “Void (edges only)” and
-  “Cylinder”.
-- With a 3D printer: “Save for 3D Printing…” in the menu “File” turns what moves in a filled
+- On paper: “Paper Model (PDF)…” in the menu “Export” makes a sheet to cut out and fold, for
+  “Cuboid Void” and “Cylinder”.
+- With a 3D printer: “For 3D Printing…” in the menu “Export” turns what moves in a filled
   volume into one solid body, on a floor that holds it.
 
 ## Keep, undo, go on
@@ -208,7 +235,8 @@ Trash, and can be taken back from there.
 “Results” at the top right lists all of this session. Click one to go back to it. Several can be
 open like this at the same time, and “Use Its Settings” brings back how it was made.
 
-If you'd rather save everything, or be asked before each new one, choose it at “Unsaved results”.
+If you'd rather save everything, or be asked before each new one, open the settings,
+choose “Saving” and then “Unsaved results”.
 
 ### Undo and presets
 
@@ -227,7 +255,7 @@ go on where you were.
 - “Many Films…” makes the same volume of every film in a list: of the whole film, of the same
   time, of the same part, of every shot, or of every stretch that has a certain word in the Lab.
   Shots and words are behind the button “From the Lab”.
-- “Comparison Sheet…”, in the list of results, puts them on one page. “One scale for all” shows
+- “Comparison Sheet…”, in the menu “Export”, puts them on one page. “One scale for all” shows
   a second equally long in every film; “All equally long” puts the middle of one under the
   middle of the other.
 
@@ -240,23 +268,46 @@ go on where you were.
 | --- | --- |
 | “General” | The language, and whether the app begins with the first page or with what was open the last time |
 | “Saving” | The folders for results and for pictures and videos, what happens to results that you didn't save, the kinds of file |
-| “3D view” | The look that a new volume begins with, its quality, the size of the pictures of the camera button, how the mouse zooms |
+| “3D View” | The look that a new volume begins with, its quality, the size of the pictures you take, how the mouse zooms |
 | “Video” | What “Render video” begins with |
 | “Lab” | Whether a new film is analysed by itself |
 | “Storage” | What the app keeps on this computer, how much it is, and buttons that delete it |
 
-![The page “3D view” of the settings](../pictures/settings.png)
+![The page “3D View” of the settings](../pictures/settings.png)
 
 To change the language, choose it on the first page or at “General”. The app opens again, and what
 was open comes back. [Show me the settings](#show-settings)
 
 “As at the Beginning” takes back everything but the language and the folders.
 
+## The menus
+
+Everything that the program can do is also in the menus. A line that is grey says why, when you hold
+the mouse over it.
+
+| Menu | What is there |
+| --- | --- |
+| File | Films and sessions: open, save, go on |
+| Edit | Undo, presets and settings |
+| View | The four places, the sides of a volume, and how large it is |
+| Make | The seven kinds, and the buttons that make them |
+| Result | Save it, look into it, and take it with you |
+| Lab | The five pages, the project, analysis and export |
+| Help | The first steps, both guides and the keys |
+
+While the Lab is open, undo and redo work on its project.
+
+You can also work without the mouse. Tab goes to the next control and draws a light ring around it.
+The space bar presses it, and the arrows choose within a group, such as the seven kinds.
+
+If Tab skips the buttons on a Mac, turn on keyboard navigation in the keyboard settings of the
+Mac.
+
 ## If something doesn't work
 
 | What you see | What to do |
 | --- | --- |
-| It takes very long, or the disk gets full | Take a shorter part, a higher “Skip”, a smaller frame, or “Void (edges only)” |
+| It takes very long, or the disk gets full | Take a shorter part, a higher “Skip”, a smaller area, or “Cuboid Void” |
 | The volume is slow to turn | Fewer “Frames”, or a lower “Quality” |
 | The app speaks the wrong language | Both languages are at the bottom of the first page |
 | It is only a black block | Lower the “Opacity”, or choose “What moves” or “Bright parts” under “Show” |

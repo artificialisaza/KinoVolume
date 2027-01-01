@@ -3,7 +3,7 @@
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -14,7 +14,9 @@ from ui.preview.render_video import RATES, SIZES, SpinAndScan, VideoJob, VideoSe
 from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent,
 )
+from ui.widgets.allow import allow, hold
 from ui.widgets.choice import Choice
+from ui.widgets.number_field import NumberField
 from utils.captures import captures_name
 from utils.language import counted, tr
 from utils.reveal import BUTTON_TEXT, reveal
@@ -78,7 +80,7 @@ class RenderDialog(QDialog):
         columns.addWidget(self._options)
         form = QFormLayout(self._options)
         form.setContentsMargins(0, 0, 0, 0)
-        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
 
         self.what = QComboBox()
         self._fill_what()
@@ -88,8 +90,8 @@ class RenderDialog(QDialog):
         self.spin.setChecked(spinning)
         self.scan = QCheckBox(tr("Scan"))
         self.scan.setChecked(scanning)
-        self.scan.setEnabled(view.scan.on)
         self.scan.setToolTip(tr("Let the frame travel, from the start of its way"))
+        allow(self.scan, view.scan.on, tr("Switch on “Scan” in the 3D View first"))
         moving.addWidget(self.spin)
         moving.addWidget(self.scan)
         moving.addStretch()
@@ -97,7 +99,7 @@ class RenderDialog(QDialog):
         moving.setContentsMargins(0, 0, 0, 0)
         self._moving.setLayout(moving)
         form.addRow(tr("Moving:"), self._moving)
-        self.length = QDoubleSpinBox()
+        self.length = NumberField()
         self.length.setRange(0.1, 3600)
         self.length.setDecimals(1)
         self.length.setSuffix(" s")
@@ -153,7 +155,7 @@ class RenderDialog(QDialog):
         self._place.setLayout(shown)
         form.addRow(tr("Show:"), self._place)
         fades = QHBoxLayout()
-        self.fade_in, self.fade_out = QDoubleSpinBox(), QDoubleSpinBox()
+        self.fade_in, self.fade_out = NumberField(), NumberField()
         for text, box, value in ((tr("in"), self.fade_in, captions.fade_in),
                                  (tr("out"), self.fade_out, captions.fade_out)):
             box.setRange(0, 10)
@@ -192,7 +194,7 @@ class RenderDialog(QDialog):
 
         buttons = QHBoxLayout()
         layout.addLayout(buttons)
-        self.test_button = QPushButton(tr("Test 5 pictures"))
+        self.test_button = QPushButton(tr("Test 5 Pictures"))
         self.test_button.clicked.connect(lambda: self.start(test=True))
         buttons.addWidget(self.test_button)
         self.reveal_button = QPushButton(BUTTON_TEXT)
@@ -271,8 +273,8 @@ class RenderDialog(QDialog):
 
     def _on_what(self, *_):
         as_set = self.what.currentData() == "set"
-        self._moving.setEnabled(as_set)
-        self.length.setEnabled(as_set)
+        hold(self._moving, as_set, tr("A camera move brings its own"))
+        allow(self.length, as_set, tr("A camera move has its own length"))
         films = self.films()
         if as_set:
             self._usual_length()
@@ -290,7 +292,8 @@ class RenderDialog(QDialog):
 
     def _on_kind(self, *_):
         blender = self._for_blender()
-        self.background.setEnabled(not is_transparent(self.kind.currentText()))
+        allow(self.background, not is_transparent(self.kind.currentText()),
+              tr("This kind of file has no background: it is see-through"))
         for box in (self.title, self.credit, self._fades):
             box.setEnabled(not blender)
             box.setToolTip(tr("Not part of a Blender scene") if blender else "")
@@ -353,10 +356,11 @@ class RenderDialog(QDialog):
         self.job.start()
 
     def _show_running(self, running):
-        self._options.setEnabled(not running)
+        wait = tr("Wait until the video is finished, or cancel it.")
+        hold(self._options, not running, wait)
         self.progress.setVisible(running)
-        self.test_button.setEnabled(not running)
-        self.render_button.setEnabled(not running)
+        for button in (self.test_button, self.render_button):
+            allow(button, not running, wait)
         self.close_button.setText(tr("Cancel") if running else tr("Close"))
 
     def _on_progress(self):

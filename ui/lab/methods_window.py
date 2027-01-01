@@ -31,7 +31,7 @@ class MethodsWindow(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("What the numbers mean"))
+        self.setWindowTitle(tr("What the Numbers Mean"))
         self.resize(760, 520)
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr("Find a word"))

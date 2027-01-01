@@ -1,8 +1,8 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-29, plan 025.
+> Read this first. Last checked against the code: 2027-01-01, plan 046.
 > Trust the code over this file, and correct this file when they differ.
-> The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
+> The roadmap is in `plans/README.md`. "Development Manual" (no longer here) and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
 
 ## What it is
@@ -47,6 +47,14 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/settings_history.py`, `models/presets.py`, `ui/settings_desk.py` | undo; presets; the only place that puts a recipe into the window |
 | `models/session_file.py`, `ui/session_desk.py`, `utils/recent.py`, `ui/start_page.py` | sessions, the File menu, recent files, the first page |
 | `ui/tour.py`, `resources/example/`, `scripts/example_film.py` | the first steps: a strip, a frame around the place, ten `Step`s; its film |
+| `ui/commands.py` | what one can do in each view and in the Lab, by name; the bars and the menus are made from it |
+| `ui/top_bar.py`, `ui/widgets/popup_button.py` | the four places, and at the right what comes out: queue, results, save, export, settings |
+| `ui/menus.py`, `ui/command_menu.py` | the menu bar, the index of everything; a menu that asks the views each time it opens |
+| `ui/export_desk.py`, `ui/paper_dialog.py` | the Export menu and why something can't be exported; the paper box, its size and folder |
+| `ui/icons.py`, `scripts/theme_icons.py` | the line icons, as SVG in code; the few that the style sheet needs as files |
+| `ui/widgets/view_bar.py`, `section.py`, `info_button.py` | the bar above a view; a part of a panel that folds; the small "i" |
+| `ui/explanations.py` | what is behind each "i": a few sentences and the part of the guide |
+| `ui/garbage.py` | Python's garbage is collected in the thread of the interface only |
 | `models/job.py`, `processing/generation.py` | one volume to be made, with all it needs; a processor for it, and its result |
 | `processing/generation_queue.py` | makes jobs one after another; never asks, says why one failed |
 | `processing/estimates.py` | memory and disk a result needs |
@@ -85,7 +93,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `export/backdrop.py`, `ui/preview/two_colors.py` | the background as one word (`#top-#bottom`, one colour, "clear", None): read, drawn, asked for |
 | `ui/preview/blender_job.py`, `export/blender_scene.py`, `resources/blender/open_in_blender.py` | asks the view for every moment of a film; writes pictures and `scene.json` and starts Blender; builds the scene inside Blender |
 | `export/print_solid.py`, `print_file.py`, `print_picture.py` | a Fill as one closed body; STL and 3MF; a picture of it without a graphics card |
-| `ui/print_dialog.py`, `ui/print_preview.py` | "Save for 3D Printing…"; the body that turns, made on a thread |
+| `ui/print_dialog.py`, `ui/print_preview.py` | "For 3D Printing…" in Export; the body that turns, made on a thread |
 | `ui/preview/record_panel.py` | records the view live |
 | `ui/preview/captions.py` | title, credit, timecode, time ruler and fades, drawn on a picture |
 | `ui/preview/moves_panel.py`, `safe_frame.py`, `ui/widgets/move_timeline.py` | the strip for camera moves, and the frame of the video |
@@ -118,12 +126,12 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `utils/find_video.py` | describes a film in metadata and finds it again |
 | `ui/widgets/fill_sliders.py` | Frames, Spacing and "Keep total length"; sidebar and 3D view |
 | `ui/preview/texture_tiles.py` | splits very large pictures into tiles the graphics card accepts |
-| `ui/preview/frame_viewer.py` | the Mask Selection view: overlays and dragging |
+| `ui/preview/frame_viewer.py` | the film in Set Up: overlays and dragging |
 | `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py`, `ui/widgets/transport_bar.py` | timeline: playhead, In/Out marks, buttons, boxes |
 | `ui/preview/playback.py` | play, step, mark, shortcuts, cut search |
 | `models/frame_service.py` | background decoder; newest request wins, late pictures are skipped |
 | `ui/preview/slice_preview.py` | the 2D result view |
-| `ui/widgets/preview_toolbar.py` | floating toolbar |
+| `ui/widgets/number_field.py` | every field with decimals: a point in all languages, a comma is understood |
 | `ui/fill_export_dialog.py` | choices for "Export this view…" |
 | `utils/export_metadata.py` | `metadata.json`, with `SCHEMA_VERSION` |
 
@@ -140,6 +148,25 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | Slit-scan, planar cut | yes | yes | no | `sampling_mode` |
 | Slit-scan, other | no | no | no | `image_path` |
 | Slit-tear | yes | yes | no | `rasterized_lines` |
+
+## The window
+
+Left is what will be made, above a picture is how one looks at it, at its right how it looks, below
+it time, and at the top right what comes out of it. Plan 040 says why. The rules:
+
+- The four places are "frame" (Set Up), "2d", "3d" and "lab" (`PLACES`). The code still says
+  `_btn_mask`, `_btn_2d`, `_btn_3d`, `_btn_lab`.
+- The sidebar shows **kinds** (`KINDS` in `ui/sidebar/mode_selector.py`). Cuboid Void and Cuboid Fill
+  are two kinds and one mode: results, metadata, presets and sessions keep mode "Cuboid"
+  with `cuboid_fill_mode`.
+- What can't be used stays in its place, is grey and says why in its tooltip. Nothing disappears
+  because something else was chosen, except settings that belong to another kind.
+- A command has one name and one entry in `ui/commands.py`. Views answer `can(name)`,
+  `why_not(name)`, `is_on(name)` and carry out `do(name)`; bars and menus only ask.
+- What is rarely needed is in a `Section` that folds, with a line that says what it is set to.
+- An "i" (`InfoButton`) needs an entry in `ui/explanations.py` and a part of a guide.
+- `CommandMenu` lets go of the greyness when a menu closes: otherwise a key of the menu would stay
+  dead after things changed. The button behind it refuses what can't be done.
 
 ## Coordinates (easy to get wrong)
 
@@ -251,6 +278,8 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   3D view that isn't a setting of the sidebar needs a line in `_READERS`, in `take` and in `put`.
 - Everything in a look is relative to the volume. The camera holds the `dims` it was made for;
   `camera_math.fitted` moves it to other ones, for looks and for moves.
+- A new volume is seen from `camera_math.home(dims, aspect)`, never nearer than what shows all of it. As
+  long as nobody turns it, a window of another size places it again (`Preview3D.eventFilter`).
 - `begin_scene` tells `LookDesk.left` how the old scene looked and asks `wanted` for the new one;
   `_finish_scene` applies it. While `LookDesk.paused`, neither happens: `SheetViews` uses the view.
   Empty the view *before* ending the pause, or the last picture's look is kept for that result.
@@ -326,6 +355,10 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
   times look equal, and it can be tested off screen. Column 0 is on the left there; in the
   main 3D view it's at x = W.
 - Under 1200 px the Lab shows one view and the right panel lies over it as a drawer.
+- Each page of the Lab remembers its own panels (`page_panels` in `view_state`; `panels` stays for
+  older versions). Lower than 700 px (a window of 800) the tables begin closed.
+- What the Lab can do has a name in `ui/commands.py`; its bar, menus and keys call
+  `LabWorkspace.do/can/is_on/why_not`. `ui/lab/parts.py` has the rows, forms and heads of all pages.
 - A result says which frames it holds in `result["sampling"]` (`sampling_of`; `end` is the
   last frame). `lab/results.py` turns a result into a volume of a project.
 - Corrected cuts of the Lab win over the calculated ones on the main timeline
@@ -363,7 +396,14 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 - The guides are `resources/guide/<language>/lab.md` and `app.md`, shown by `ui/guide_window.py`.
   A test finds every “name” of a guide in the code, so rename buttons in both. Links `#show-films`
   open a page. `scripts/guide_pictures.py` (Lab, two films) and `scripts/guide_pictures_app.py`
-  (the example film) make the pictures anew.
+  (the example film) make the pictures anew, `scripts/readme_pictures.py` the still ones of the
+  README and `scripts/readme_movies.py` its moving ones. `PICTURES_HOME=folder` keeps the analysis
+  of the long film between runs. They draw without a screen; never photograph the real one.
+- The README is the way in, `docs/reference.md` has every detail. `tests/test_readme.py` checks
+  links, alt texts, “names” on the screen, unused pictures and that they stay under 15 MB.
+- The small "i" beside a head shows a text of `ui/explanations.py`: what it is, when it helps and
+  at most one tip. The guide says the rest.
+- Spanish in the Lab: a film has “cortes”, a picture through time is a “rebanada”. Never mix them.
 - `StripsCanvas._fill_height`: few films use the whole page. Buttons in a narrow bar: hide the
   slider before letting text be cut.
 - `tests/lab_ui/test_worked_example.py` is the acceptance test of the Lab.
@@ -374,6 +414,14 @@ A worker that often calls something that briefly releases Python's lock (a Qt si
 enough) can keep the interface from ever getting a turn. `ExportJob._report` limits its
 reports and sleeps 1 ms for this reason. Do the same in any new worker made of Python
 loops. The processors were measured (11 runs): longest wait 24 ms, so they're left alone.
+
+Python's automatic garbage collection is off (`ui/garbage.py`): it ran in whatever thread was at
+work, and when that one drew a chart while closed windows lay around, Qt crashed. A timer of the
+interface collects instead; in tests, the end of each test does.
+
+`sizeHint` and its relatives never change a widget, not even for a moment: each change asks for a
+new layout, which asks for the size again. Everything looks right then and one core is busy until
+the end. It happened to `ViewBar`; `tests/test_rest.py` finds it.
 
 ## Known faults at this commit
 
@@ -476,6 +524,16 @@ Only `RangeSlider.set_values` and `FrameScrubber._set_range` may move the marks.
   end in one of the signals in `SettingsDesk.watch`, or undo doesn't see it.
 - ⌘O, ⌘S and ⌘Z also belong to the Lab. While it is open the window's own keys are *removed*:
   a disabled action still keeps its key in a native Mac menu.
+- macOS moves menu lines that begin with "Settings", "About" or "Quit" to the program's own menu and
+  gives "Cut" the job of cutting text. `StaysHere` (`ui/command_menu.py`) prevents it: add new
+  menus through it.
+- `ui/appearance.py` sets the style "Fusion" and a dark palette before the first window. The
+  native Mac style draws other edges and arrows than the offscreen pictures; with one style, what
+  the tests and `scripts/interface_pictures.py` show is what people see. Call `appearance.dress`
+  in each new script that makes windows.
+- A `QPushButton` with a menu and its text on the left loses its padding: use `SideMenuButton`.
+- Never photograph the screen (`QScreen.grabWindow`): macOS asks the user for permission and the
+  picture shows whatever is on it. `widget.grab()` is enough.
 - Unused: `_show_slitscan_3d_preview`, `_show_slitscan_void_3d_preview`,
   `_show_slitscan_mask_selector`, `SLITSCAN_MAX_OUTPUT`. Confirm before deleting.
 - `testing_vid/` and the output folder may hold private material. Don't upload it.

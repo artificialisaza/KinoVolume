@@ -68,8 +68,6 @@ class PreferencesDesk(QObject):
             from ui.preview.navigation import NavigationSettings
 
             NavigationSettings.follow()
-            if view is not None:
-                view.show_navigation()
         elif name == "fill_memory" and view is not None:
             view.set_memory()
         elif name in _VIDEO and view is not None:

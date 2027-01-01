@@ -2,16 +2,21 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QSlider,
-    QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QLabel, QPushButton, QSlider, QVBoxLayout,
+    QWidget,
 )
 
 from ui.preview.scan_model import DEFAULT_POLICY, MODES, POLICIES, REPEATS
+from ui.widgets.allow import hold
 from ui.widgets.choice import Choice
+from ui.widgets.info_button import InfoButton
+from ui.widgets.number_field import NumberField
 from ui.widgets.transport_bar import TransportBar
+from ui.widgets.wrap_row import WrapRow, named
 from utils.language import tr
 
 _STEPS = 10  # of the position slider, between two planes
+_FADING = ("Falloff", "Trail")          # looks that reach a number of frames far
 _BUTTONS = [
     ("go_in", tr("Go to the first frame"), "Home"),
     ("previous", tr("One frame back"), "Left"),
@@ -37,7 +42,11 @@ class ScanPanel(QWidget):
 
         self.position = self._slider(0, 1, tr("Position of the travelling frame"),
                                      tr("Where the frame is; it can also be dragged in the volume"))
-        layout.addWidget(self.position)
+        self.duration = QLabel()
+        self.duration.setObjectName("infoLabel")
+        row = self._row(layout)
+        row.addWidget(self.position, 1)
+        row.addWidget(self.duration)
 
         row = self._row(layout)
         self.transport = TransportBar(buttons=_BUTTONS, speeds=False)
@@ -45,18 +54,14 @@ class ScanPanel(QWidget):
         self.repeat = self._combo(Choice(REPEATS), tr("Repeat"), tr("What happens at the end"))
         self.repeat.setCurrentText(self._player.repeat)
         row.addWidget(self.repeat)
-        row.addSpacing(8)
-        self.speed = QDoubleSpinBox()
+        self.speed = NumberField()
         self.speed.setRange(0.1, 9999.0)
         self.speed.setDecimals(1)
         self.speed.setSuffix(tr(" frames/s"))
-        self.speed.setStepType(QDoubleSpinBox.AdaptiveDecimalStepType)
+        self.speed.setStepType(NumberField.AdaptiveDecimalStepType)
         self.speed.setKeyboardTracking(False)
         self.speed.setAccessibleName(tr("Speed of the scan"))
         row.addWidget(self.speed)
-        self.duration = QLabel()
-        self.duration.setMinimumWidth(110)
-        row.addWidget(self.duration)
 
         self.loading = QLabel()
         self.loading.setObjectName("infoLabel")
@@ -102,12 +107,14 @@ class ScanPanel(QWidget):
         for box in (self.outline, self.number, self.whole):
             box.setFocusPolicy(Qt.TabFocus)
             row.addWidget(box)
-        row.addStretch(1)
+        row.addStretch()
+        row.addWidget(InfoButton("scan"))
         self.note = QLabel()
         self.note.setObjectName("infoLabel")
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
-        self.locate_button = QPushButton(tr("Locate video…"))
+        self.locate_button = QPushButton(tr("Locate Video…"))
+        self.locate_button.setObjectName("rowButton")
         self.locate_button.clicked.connect(self.locate_clicked)
         layout.addWidget(self.locate_button, alignment=Qt.AlignLeft)
         self._show_note("", False)
@@ -134,8 +141,7 @@ class ScanPanel(QWidget):
 
     @staticmethod
     def _row(layout):
-        row = QHBoxLayout()
-        row.setSpacing(8)
+        row = WrapRow()
         layout.addLayout(row)
         return row
 
@@ -153,18 +159,13 @@ class ScanPanel(QWidget):
     def _combo(combo, name, tip=""):
         combo.setAccessibleName(name)
         combo.setToolTip(tip or name)
-        combo.setFocusPolicy(Qt.NoFocus)  # Space plays
+        combo.setFocusPolicy(Qt.TabFocus)  # after a click Space still plays
         return combo
 
     @staticmethod
     def _labelled(row, text, widget):
         """Both in one box, which can be hidden."""
-        box = QWidget()
-        inner = QHBoxLayout(box)
-        inner.setContentsMargins(0, 0, 0, 0)
-        inner.setSpacing(4)
-        inner.addWidget(QLabel(text))
-        inner.addWidget(widget, 1)
+        box = named(text, widget)
         row.addWidget(box, 1 if isinstance(widget, QSlider) else 0)
         return box
 
@@ -199,9 +200,12 @@ class ScanPanel(QWidget):
             self.loading.setText(tr("Loading {}/{}").format(*loading))
         self.mode.setCurrentText(look.mode)
         self.front.setCurrentIndex(self.front.findData(look.policy()))
-        self.front_box.setEnabled(look.mode in DEFAULT_POLICY)
-        self.ghost_box.setEnabled(look.mode in DEFAULT_POLICY)
-        self.radius_box.setEnabled(look.mode in ("Falloff", "Trail"))
+        why = tr("Another look of the scan has this: {names}")
+        faint = why.format(names=", ".join(tr(mode) for mode in DEFAULT_POLICY))
+        hold(self.front_box, look.mode in DEFAULT_POLICY, faint)
+        hold(self.ghost_box, look.mode in DEFAULT_POLICY, faint)
+        hold(self.radius_box, look.mode in _FADING,
+             why.format(names=", ".join(tr(mode) for mode in _FADING)))
         self.radius.setRange(1, max(1, player.n - 1))
         self.radius.setValue(round(look.radius))
         self.radius_note.setText(str(round(look.radius)))

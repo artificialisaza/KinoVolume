@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from itertools import count
 
 from models import recipe
+from models.result import KIND_NAMES
 from models.video_source import VideoSource
 from utils.language import tr
 
@@ -115,11 +116,12 @@ class Job:
 def kind_of(made):
     """What a recipe makes, as a person says it."""
     settings = made["settings"]
-    if made["mode"] == "Cuboid" and settings.get("cuboid_fill_mode") == "Fill":
-        return tr("Cuboid, filled")
-    if made["mode"] == "Slice" and settings.get("orthogonal_enabled"):
-        return tr("Slices, crossed")
-    return tr(made["mode"])
+    name = None
+    if made["mode"] == "Cuboid":
+        name = "cuboid_fill" if settings.get("cuboid_fill_mode") == "Fill" else "cuboid_void"
+    elif made["mode"] == "Slice" and settings.get("orthogonal_enabled"):
+        name = "orthogonal"
+    return KIND_NAMES.get(name) or tr(made["mode"])
 
 
 def frames_of(marks):

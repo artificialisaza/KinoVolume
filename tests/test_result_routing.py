@@ -136,6 +136,7 @@ def test_pdf_uses_the_result(window, monkeypatch, tmp_path, kind, exporter):
               "output_dir": str(tmp_path)}
     window._last_result = tag_result(result, mode)
     window.state.current_mode = "Cylinder" if mode == "Cuboid" else "Cuboid"
+    monkeypatch.setattr("ui.paper_dialog.PaperDialog.exec", lambda dialog: 1)
     window._on_export_pdf()
     finish_exports(window)
     assert calls == [exporter]

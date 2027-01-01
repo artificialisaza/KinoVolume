@@ -92,7 +92,7 @@ def test_a_view_takes_its_time_and_input_takes_over(rig):
 
 
 def test_reset_restores_everything(rig):
-    home = rig.camera
+    home = cm.home(DIMS, 1.0)
     rig.control.set_parallel(True)
     rig.control.orbit(100, 70)
     rig.control.zoom_by(3)

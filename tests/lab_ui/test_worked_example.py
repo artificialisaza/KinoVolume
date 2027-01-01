@@ -54,7 +54,8 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     assert len(session.project.volumes) == 1
 
     # 2. Shots, and three cuts that a person corrects
-    lab.notice.buttons[0].click()
+    run_interface(0.05)
+    lab.next_step.button.click()
     settle(session)
     wait(lambda: len(session.project.shots) == 8)
     page.picture.setFocus()
@@ -98,7 +99,7 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     run_interface(0.05)
     session.set_marks((0, 120))
     next(button for button in lab.inspector.findChildren(QPushButton)
-         if button.text() == "Through time").click()
+         if button.text() == "Through Time").click()
     region, = session.selected()
     assert (region.kind, region.start, region.end) == ("region_time", 0, 120)
     wait(lambda: session.curve_of(region) is not None)
@@ -155,8 +156,7 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     # 9. Save, close, open again
     path = str(tmp_path / "work.kvlab")
     monkeypatch.setattr("ui.lab.workspace.QFileDialog.getSaveFileName", lambda *_: (path, ""))
-    QTest.mouseClick(next(button for button in lab.findChildren(type(window._btn_lab))
-                          if button.text() == "Save"), Qt.LeftButton)
+    lab.do("save")
     counts = {name: len(getattr(session.project, name)) for name in
               ("shots", "annotations", "measurements", "groups", "sources", "charts")}
     assert counts["charts"] == 1

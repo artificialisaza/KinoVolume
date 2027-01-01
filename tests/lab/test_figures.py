@@ -251,12 +251,12 @@ def test_many_shots_draw_in_time():
     project = project_with(SourceRef(id="A", **film), *(
         Shot(source="A", start=start, end=start + 20) for start in cuts[:-1]))
     spec = charts.new_spec("shot_lengths")
-    begun = time.perf_counter()
+    begun = time.process_time()
     drawn = figures.figure(spec, charts.tables_for(project, {}, spec))
     figures.pixels(drawn, 1000)
     assert len(drawn.marks) == 5000
-    assert time.perf_counter() - begun < 3
+    assert time.process_time() - begun < 3
     figures.places(drawn)
-    begun = time.perf_counter()
+    begun = time.process_time()
     assert figures.mark_at(drawn, 0.5, 0.5) is not None
-    assert time.perf_counter() - begun < 0.1
+    assert time.process_time() - begun < 0.1

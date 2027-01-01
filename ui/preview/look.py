@@ -270,7 +270,7 @@ def _pose(view, camera):
         return cm.fitted(pose, camera["dims"], dims)
     like = cm.CameraPose((0, 0, 1), (0, 0, 0), (0, 1, 0), parallel=camera.get("parallel", False))
     if name == "home":
-        return cm.replace(cm.home(dims), parallel=like.parallel)
+        return cm.replace(cm.home(dims, view.aspect()), parallel=like.parallel)
     return cm.view(name, dims, like, view.aspect(), view.pictures())
 
 

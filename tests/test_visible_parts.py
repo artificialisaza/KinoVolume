@@ -183,11 +183,22 @@ def test_only_the_ball_is_left(view):
     assert yellow.mean() > 0.02
 
 
+def test_the_progress_is_below_what_causes_it(preview3d):
+    column = preview3d.column
+    assert column.time.body.indexOf(column.loading) >= 0
+    column.show_loading(comparing=True)
+    assert column.look.body.indexOf(column.loading) == column.look.body.indexOf(column.visible) + 1
+    column.show_loading(comparing=False)
+    assert column.look.body.indexOf(column.loading) < 0
+    assert column.time.body.indexOf(column.loading) == column.time.body.indexOf(column.planes) + 1
+
+
 def test_the_slider_reads_nothing_again(view):
+    look_straight(view)
+    finish_loading(view)  # a new distance may ask for sharper pictures
     reads = []
     read = view._fill._read
     view._fill._read = lambda path, limit: reads.append(path) or read(path, limit)
-    look_straight(view)
     on_white(view, Show.of("moves"))
     assert len(reads) == N
     reads.clear()

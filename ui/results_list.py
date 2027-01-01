@@ -1,13 +1,14 @@
 """The results of this session: a button with their list, and the question what to keep."""
 
-
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-    QPushButton, QToolButton, QVBoxLayout,
+    QPushButton, QVBoxLayout,
 )
 
+from ui.widgets.allow import allow
+from ui.widgets.popup_button import PopupButton
 from utils.language import language, moment, tr
 
 THUMBNAIL = QSize(96, 60)
@@ -79,7 +80,14 @@ def _fill(widget, items):
     widget.setFixedHeight(_ROW * max(1, min(_MOST_ROWS, len(items))) + 6)
 
 
-class ResultsButton(QToolButton):
+def fit_popup(popup, width):
+    """Wide enough for the words on its buttons, which are longer in some languages."""
+    popup.ensurePolished()              # the frame, too, takes room
+    popup.setFixedWidth(max(width, popup.sizeHint().width()))
+    popup.adjustSize()
+
+
+class ResultsButton(PopupButton):
     """Opens the list.  What is asked for goes out as a signal; the window does it."""
 
     chosen = Signal(object)
@@ -93,13 +101,10 @@ class ResultsButton(QToolButton):
     def __init__(self, shelf, parent=None):
         super().__init__(parent)
         self._shelf = shelf
-        self.setToolTip(tr("All results of this session: go back to one, save it or delete it"))
-        self.setVisible(False)
 
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
         self.popup.setStyleSheet(POPUP_STYLE)
-        self.popup.setFixedWidth(620)
         layout = QVBoxLayout(self.popup)
         layout.setContentsMargins(10, 10, 10, 10)
         self.hint = QLabel()
@@ -116,7 +121,7 @@ class ResultsButton(QToolButton):
         self.rename_btn = self._button(tr("Rename…"), self.rename_wanted.emit)
         self.reveal_btn = self._button(tr("Show in Folder"), self.reveal_wanted.emit)
         self.settings_btn = self._button(tr("Use Its Settings"), self.settings_wanted.emit)
-        self.settings_btn.setToolTip(tr("Put the settings of this result into the sidebar"))
+        self.settings_btn.setToolTip(tr("Put the settings of this result at the left"))
         self.discard_btn = self._button(
             tr("Move to Trash"), lambda item: self.discard_wanted.emit([item]))
         row = QHBoxLayout()
@@ -166,7 +171,7 @@ class ResultsButton(QToolButton):
     def open(self):
         """Show the list under the button, inside the screen."""
         self._shelf.measure()
-        self.popup.adjustSize()
+        fit_popup(self.popup, 620)
         corner = self.mapToGlobal(QPoint(self.width() - self.popup.width(), self.height() + 4))
         area = self.screen().availableGeometry()
         corner.setX(max(area.left() + 4, corner.x()))
@@ -182,11 +187,16 @@ class ResultsButton(QToolButton):
     def _refresh(self):
         shelf = self._shelf
         waiting = len(shelf.unsaved())
-        self.setVisible(bool(shelf.items))
-        self.setText(tr("Results: {items} ▾", items=len(shelf.items)))
+        self.setEnabled(bool(shelf.items))
+        self.setToolTip(
+            tr("All results of this session: go back to one, save it or delete it") if shelf.items
+            else tr("There is no result yet."))
+        self.setText(tr("Results: {items}", items=len(shelf.items)) if shelf.items
+                     else tr("Results"))
         self.hint.setText(
-            tr("{waiting} not saved yet. Click a result to see it.", waiting=waiting) if waiting
-            else tr("All are saved. Click a result to see it."))
+            tr("There is no result yet.") if not shelf.items
+            else tr("{waiting} not saved yet. Click a result to see it.", waiting=waiting)
+            if waiting else tr("All are saved. Click a result to see it."))
         chosen = shelf.current or self.selected()
         self.list.blockSignals(True)
         shown = shelf.items[::-1]  # the newest first
@@ -201,11 +211,12 @@ class ResultsButton(QToolButton):
         self._refresh_buttons()
 
     def _refresh_buttons(self, *_):
-        item = self.selected()
+        item, first = self.selected(), tr("Choose a result first")
         for button in (self.rename_btn, self.reveal_btn, self.settings_btn):
-            button.setEnabled(item is not None)
+            allow(button, item is not None, first)
         for button in (self.save_btn, self.discard_btn):
-            button.setEnabled(item is not None and not item.saved)
+            allow(button, item is not None and not item.saved,
+                  first if item is None else tr("This result is saved."))
 
 
 class KeepDialog(QDialog):

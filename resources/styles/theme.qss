@@ -57,6 +57,18 @@ QPushButton:disabled {
     border-color: #333333;
 }
 
+QPushButton::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 12px;
+    height: 12px;
+    subcontrol-position: right center;
+    subcontrol-origin: padding;
+    right: 6px;
+}
+QPushButton[menu="true"] {
+    padding-right: 24px;
+}
+
 /* Accent button style (used for Generate) */
 QPushButton#generateButton {
     background-color: #703030;
@@ -72,8 +84,8 @@ QPushButton#generateButton:pressed {
     background-color: #602525;
 }
 QPushButton#generateButton:disabled {
-    background-color: #555555;
-    color: #888888;
+    background-color: #2f2f2f;
+    color: #7d7d7d;
 }
 
 /* Cancel button */
@@ -128,10 +140,17 @@ QComboBox::drop-down {
     width: 20px;
 }
 QComboBox::down-arrow {
-    image: url(resources/icons/circle-indicator.png);
-    width: 8px;
-    height: 8px;
+    image: url(resources/icons/chevron.png);
+    width: 12px;
+    height: 12px;
     margin-right: 6px;
+}
+QComboBox::down-arrow:disabled {
+    image: url(resources/icons/chevron-off.png);
+}
+QComboBox:disabled {
+    color: #666666;
+    background-color: #2b2b2b;
 }
 QComboBox QAbstractItemView {
     background-color: #333333;
@@ -279,15 +298,19 @@ QCheckBox {
     background: transparent;
 }
 QCheckBox::indicator {
-    width: 16px;
-    height: 16px;
-    border: 1px solid #3c3c3c;
+    width: 14px;
+    height: 14px;
+    border: 1px solid #585858;
     border-radius: 3px;
     background-color: #333333;
 }
 QCheckBox::indicator:checked {
     background-color: #703030;
-    border-color: #703030;
+    border-color: #8a4444;
+    image: url(resources/icons/tick.png);
+}
+QCheckBox::indicator:checked:disabled {
+    image: url(resources/icons/tick-off.png);
 }
 QCheckBox::indicator:hover {
     border-color: #703030;
@@ -380,73 +403,496 @@ QToolButton:disabled {
     border-color: #333333;
 }
 
-/* === Floating Zoom Buttons (overlay on 2D preview) === */
-QPushButton#floatingBtn {
-    background-color: rgba(30, 30, 30, 180);
-    border: 1px solid #3c3c3c;
-    border-radius: 4px;
-    padding: 0px;
-}
-QPushButton#floatingBtn:hover {
-    background-color: rgba(60, 60, 60, 200);
-    border-color: #555555;
-}
-QPushButton#floatingBtn:pressed {
-    background-color: rgba(80, 80, 80, 220);
+/* === Lists and tables: what is chosen has the colour of the app === */
+QListView, QTreeView, QTableView {
+    selection-background-color: #4a2828;
+    selection-color: #ffffff;
+    outline: none;
 }
 
-/* === Preview Bar Buttons (Fit/1:1/Fill) === */
-QPushButton#previewBarBtn {
+/* === Menus === */
+QMenu {
     background-color: #2b2b2b;
-    color: #999999;
-    border: 1px solid #3c3c3c;
+    color: #e0e0e0;
+    border: 1px solid #484848;
+    padding: 4px;
+}
+QMenu::item {
+    padding: 5px 24px 5px 10px;
     border-radius: 3px;
-    padding: 2px 6px;
-    min-height: 18px;
-    font-size: 11px;
 }
-QPushButton#previewBarBtn:hover {
-    color: #e0e0e0;
-    border-color: #703030;
+QMenu::item:selected {
+    background-color: #703030;
+    color: #ffffff;
 }
-QPushButton#previewBarBtn:pressed {
-    background-color: #4a2828;
-    color: #e0e0e0;
-}
-
-/* === Face Toggle Buttons (R/T/L/B) === */
-QPushButton#faceToggleBtn {
-    background-color: #2b2b2b;
-    color: #777777;
-    border: 1px solid #3c3c3c;
-    border-radius: 3px;
-    padding: 2px 4px;
-    min-height: 18px;
-    font-size: 11px;
-    font-weight: bold;
-}
-QPushButton#faceToggleBtn:hover {
-    color: #e0e0e0;
-    border-color: #703030;
-}
-QPushButton#faceToggleBtn:checked {
-    background-color: #4a2828;
-    color: #e0e0e0;
-    border-color: #703030;
-}
-
-/* === Preview Toolbar (floating top-right overlay) === */
-/* The toolbar widget itself uses inline stylesheet in Python for
-   RGBA transparency.  Only child buttons need global rules. */
-QPushButton#previewToolbarBtn {
+QMenu::item:disabled {
+    color: #6a6a6a;
     background-color: transparent;
+}
+QMenu::separator {
+    height: 1px;
+    background: #3c3c3c;
+    margin: 4px 6px;
+}
+QMenu::icon {
+    padding-left: 8px;
+}
+
+/* === Sections: a title that folds what is below it (ui/widgets/section.py) === */
+QWidget#section, QWidget#sectionBody, QWidget#loadingRow {
+    background: transparent;
+}
+QPushButton#sectionTitle {
+    background: transparent;
     border: none;
-    border-radius: 4px;
+    border-radius: 3px;
+    color: #c4b4b4;
+    font-weight: bold;
+    text-align: left;
+    padding: 1px 4px 1px 1px;
+    min-height: 18px;
+}
+QPushButton#sectionTitle:hover {
+    color: #ffffff;
+}
+QPushButton#sectionTitle:focus {
+    color: #ffffff;
+}
+QLabel#sectionSummary {
+    color: #8a8a8a;
+    font-size: 12px;
+}
+QFrame#sectionLine {
+    background-color: #383838;
+    border: none;
+    max-height: 1px;
+    min-height: 1px;
+}
+
+/* === The small "i" and what it opens (ui/widgets/info_button.py) === */
+QToolButton#infoButton {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
     padding: 0;
 }
-QPushButton#previewToolbarBtn:hover {
-    background-color: rgba(80, 80, 80, 180);
+QToolButton#infoButton:hover, QToolButton#infoButton:focus {
+    background-color: #454545;
 }
-QPushButton#previewToolbarBtn:pressed {
-    background-color: rgba(100, 100, 100, 220);
+QFrame#bubble {
+    background-color: #303030;
+    border: 1px solid #5a5a5a;
+    border-radius: 6px;
+}
+QLabel#bubbleTitle {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 14px;
+}
+QLabel#bubbleText {
+    color: #d8d8d8;
+}
+QPushButton#linkButton {
+    background: transparent;
+    border: none;
+    color: #f0a0a0;
+    padding: 2px 0;
+    min-height: 16px;
+}
+QPushButton#linkButton:hover {
+    color: #ffffff;
+    text-decoration: underline;
+}
+
+/* === The bar above a view (ui/widgets/view_bar.py) === */
+QWidget#viewBar {
+    background-color: #262626;
+    border-bottom: 1px solid #363636;
+}
+QFrame#viewBarLine {
+    background-color: #444444;
+    border: none;
+}
+QToolButton#viewTool {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: #c8c8c8;
+    padding: 3px 7px;
+    font-size: 12px;
+}
+QToolButton#viewTool:hover {
+    background-color: #383838;
+    color: #ffffff;
+}
+QToolButton#viewTool:checked {
+    background-color: #4a2828;
+    border-color: #703030;
+    color: #ffffff;
+    font-weight: normal;
+}
+QToolButton#viewTool:disabled {
+    color: #5c5c5c;
+}
+QToolButton#viewTool::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 3px;
+}
+QToolButton#viewTool[popupMode="2"] {
+    padding-right: 17px;
+}
+
+/* === The kinds of volume (ui/sidebar/mode_selector.py) === */
+QToolButton#kindTile {
+    background-color: #333333;
+    border: 1px solid #3c3c3c;
+    border-radius: 5px;
+    color: #b8b8b8;
+    font-size: 12px;
+    padding: 5px 2px 4px 2px;
+}
+QToolButton#kindTile:hover {
+    border-color: #8a4444;
+    color: #ffffff;
+}
+QToolButton#kindTile:focus {
+    border-color: #a05050;
+}
+QToolButton#kindTile:checked {
+    background-color: #4a2828;
+    border-color: #8a4444;
+    color: #ffffff;
+    font-weight: bold;
+}
+QLabel#groupLabel {
+    color: #8a8a8a;
+    font-size: 11px;
+}
+
+/* === The four places of the window === */
+QToolButton#place {
+    background-color: #2b2b2b;
+    border: 1px solid #3c3c3c;
+    border-radius: 0;
+    color: #b0b0b0;
+    padding: 5px 13px;
+    font-size: 13px;
+}
+QToolButton#place:hover {
+    color: #ffffff;
+    background-color: #363636;
+}
+QToolButton#place:checked {
+    background-color: #703030;
+    border-color: #703030;
+    color: #ffffff;
+    font-weight: normal;
+}
+QToolButton#place:disabled {
+    color: #5c5c5c;
+}
+QToolButton#place[end="left"] {
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+QToolButton#place[end="right"] {
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+
+/* === The line at the top (ui/top_bar.py) === */
+QWidget#topBar {
+    background-color: #262626;
+    border-bottom: 1px solid #363636;
+}
+QToolButton#topTool {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: #d0d0d0;
+    padding: 5px 9px;
+    font-size: 13px;
+}
+QToolButton#topTool:hover {
+    background-color: #383838;
+    color: #ffffff;
+}
+QToolButton#topTool:checked {
+    background-color: transparent;
+    border-color: transparent;
+    font-weight: normal;
+}
+QToolButton#topTool:disabled {
+    color: #5c5c5c;
+}
+QToolButton#topTool::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 5px;
+}
+QToolButton#topTool[popupMode="2"] {
+    padding-right: 21px;
+}
+
+/* === The settings at the left === */
+QWidget#sidebar, QScrollArea#sidebarScroll, QWidget#sidebarFoot,
+QWidget#sidebar QStackedWidget, QWidget#sidebar QStackedWidget > QWidget, QWidget#generatePanel {
+    background-color: #232323;
+}
+QScrollArea#sidebarScroll {
+    border: none;
+}
+QWidget#sidebarFoot {
+    border-top: 1px solid #363636;
+}
+QWidget#sidebar QLabel, QWidget#sidebar QCheckBox {
+    background: transparent;
+}
+QLabel#filmName {
+    color: #ffffff;
+    font-weight: bold;
+}
+QLabel#resultLine {
+    color: #c8c8c8;
+    font-size: 12px;
+}
+QLabel#warningLabel {
+    color: #d4a017;
+    font-size: 12px;
+}
+
+/* === The line at the bottom: what was saved, what is being exported === */
+QStatusBar {
+    background-color: #262626;
+    border-top: 1px solid #363636;
+    color: #c8c8c8;
+}
+QStatusBar QWidget {
+    background: transparent;
+}
+QStatusBar::item {
+    border: none;
+}
+
+/* === The column beside a volume (ui/preview/side_column.py) === */
+QScrollArea#sideColumn {
+    border: none;
+    border-left: 1px solid #3c3c3c;
+}
+QScrollArea#sideColumn, QWidget#sideColumnBody {
+    background-color: #2b2b2b;
+}
+QPushButton#sideMenu {
+    text-align: left;
+    background-image: url(resources/icons/chevron.png);
+    background-position: right center;
+    background-repeat: no-repeat;
+    background-origin: content;
+}
+QPushButton#sideMenu:disabled {
+    background-image: url(resources/icons/chevron-off.png);
+}
+QPushButton#rowButton, QPushButton#sideMenu {
+    padding: 3px 10px;
+    min-height: 24px;
+    font-weight: normal;
+}
+QPushButton#rowButton[menu="true"] {
+    padding-right: 24px;
+}
+QPushButton#sideMenu {
+    padding: 3px 6px 3px 8px;
+}
+QLabel#rowNote {
+    color: #999999;
+}
+/* === The Lab: one joined switch for its pages, and small things (ui/lab) === */
+QToolButton#page {
+    background-color: #2b2b2b;
+    border: 1px solid #444444;
+    border-left: none;
+    border-radius: 0;
+    color: #c8c8c8;
+    padding: 4px 10px;
+    font-size: 13px;
+}
+QToolButton#page[end="first"] {
+    border-left: 1px solid #444444;
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+QToolButton#page[end="last"] {
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+QToolButton#page:hover {
+    background-color: #383838;
+    color: #ffffff;
+}
+QToolButton#page:checked {
+    background-color: #4a2828;
+    color: #ffffff;
+    font-weight: normal;
+}
+QLabel#projectTitle {
+    color: #e0e0e0;
+    font-weight: bold;
+    padding: 0 2px 0 4px;
+}
+QLabel#aside {
+    color: #999999;
+}
+QLabel#quiet {
+    color: #999999;
+    font-size: 12px;
+    padding: 0 4px 0 2px;
+}
+QLabel#panelHead {
+    color: #c4b4b4;
+    font-weight: bold;
+    font-size: 13px;
+}
+QLabel#controlName {
+    color: #999999;
+    padding-left: 2px;
+}
+QWidget#controls {
+    background-color: #262626;
+    border-bottom: 1px solid #363636;
+}
+QWidget#controlsBelow {
+    background-color: #262626;
+    border-top: 1px solid #363636;
+}
+QWidget#controls QComboBox, QWidget#controlsBelow QComboBox {
+    min-height: 18px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+QToolButton#toolInHand {
+    background-color: #333333;
+    border: 1px solid #4a4a4a;
+    border-radius: 4px;
+    color: #ffffff;
+    padding: 4px 18px 4px 7px;
+    font-size: 13px;
+}
+QToolButton#toolInHand:hover {
+    border-color: #8a4444;
+}
+QToolButton#toolInHand:checked {
+    background-color: #4a2828;
+    border-color: #703030;
+    font-weight: normal;
+}
+QToolButton#toolInHand::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 5px;
+}
+QToolButton#choice {
+    background-color: #333333;
+    border: 1px solid #3c3c3c;
+    border-radius: 4px;
+    color: #e0e0e0;
+    padding: 4px 22px 4px 8px;
+    font-size: 13px;
+}
+QToolButton#choice:hover {
+    border-color: #703030;
+}
+QToolButton#choice::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 12px;
+    height: 12px;
+    subcontrol-position: right center;
+    right: 6px;
+}
+QPushButton#small {
+    padding: 3px 8px;
+    min-height: 17px;
+}
+QPushButton#small:focus {
+    border-color: #703030;
+}
+QPushButton#small::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    subcontrol-origin: padding;
+    right: 5px;
+}
+QPushButton#small[menu="true"] {
+    padding-right: 20px;
+}
+QWidget#notice {
+    background-color: #4a2828;
+}
+
+/* === The Lab: the first minutes (ui/lab/welcome.py) === */
+QLabel#welcomeTitle {
+    font-size: 20px;
+    font-weight: 600;
+    color: #e0e0e0;
+}
+QLabel#stepTitle {
+    color: #e0e0e0;
+    font-weight: 600;
+}
+QLabel#stepNumber, QLabel#stepDone {
+    background-color: #333333;
+    border: 1px solid #3c3c3c;
+    border-radius: 12px;
+    color: #e0e0e0;
+}
+QLabel#stepDone {
+    background-color: #4a2828;
+    border-color: #703030;
+}
+QPushButton#firstButton {
+    background-color: #703030;
+    border-color: #703030;
+    color: #ffffff;
+}
+QFrame#thinLine {
+    background-color: #333333;
+    border: none;
+}
+QWidget#nextStep {
+    background-color: #2b2b2b;
+    border-bottom: 1px solid #3c3c3c;
+}
+
+/* === The Lab: small buttons of panels === */
+QToolButton#small {
+    background-color: #333333;
+    color: #e0e0e0;
+    border-radius: 4px;
+    padding: 4px 9px;
+    font-size: 13px;
+}
+QToolButton#small:disabled {
+    background-color: #2b2b2b;
+    color: #666666;
+}
+QToolButton#small:checked {
+    font-weight: normal;
+}
+QToolButton#small[popupMode="2"] {
+    padding-right: 22px;
+}
+QToolButton#small::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 6px;
 }

@@ -304,12 +304,12 @@ def _done(window):
 
 
 def test_changing_everything_while_a_job_runs_changes_nothing_in_it(window, tmp_path):
-    window.mode_selector.combo.setCurrentText("Slice")
+    window.mode_selector.choose("Slice")
     window.slice_controls.position_spin.setValue(20)
     window.state.initial_frame, window.state.last_frame = 4, 50
     job = window.queue_desk.add_current()
     window.slice_controls.position_spin.setValue(70)
-    window.mode_selector.combo.setCurrentText("Rings")
+    window.mode_selector.choose("Rings")
     window.video_panel.open_path(film(tmp_path / "another.mp4", 64, 48))
     _done(window)
     assert job.state == DONE
@@ -385,7 +385,7 @@ def test_the_queue_waits_while_the_window_makes_a_result(window):
 def test_nothing_is_added_without_lines(window, monkeypatch):
     said = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: said.append(args[2]))
-    window.mode_selector.combo.setCurrentText("Slit-tear")
+    window.mode_selector.choose("Slit-tear")
     assert window.queue_desk.add_current() is None
     assert "lines" in said[0] and not window.queue_desk.queue.jobs
 
@@ -875,4 +875,4 @@ def test_every_state_of_a_job_has_words():
     for state in (WAITING, RUNNING, DONE, FAILED, CANCELLED):
         job.state = state
         assert describe(job).count("\n") == 1
-    assert jobs_of.kind_of(a_recipe("Cuboid", cuboid_fill_mode="Fill")) == "Cuboid, filled"
+    assert jobs_of.kind_of(a_recipe("Cuboid", cuboid_fill_mode="Fill")) == "Cuboid Fill"

@@ -263,7 +263,7 @@ class Tour(QObject):
 
     def _steps(self):
         window = self._window
-        scrubber, cuboid = window.frame_scrubber, window.cuboid_controls
+        scrubber, picker = window.frame_scrubber, window.mode_selector
         return (
             Step(tr("A film is a stack of pictures"),
                  tr("This short film comes with KinoVolume: four moments, filmed between 1894 and "
@@ -278,12 +278,11 @@ class Tour(QObject):
                     "press O. Or write 199 at “End”."),
                  "frame", lambda: scrubber.slider, self._is_part, self._choose_part),
             Step(tr("Choose how to cut it"),
-                 tr("“Mode” is what KinoVolume makes of the film. Take “Cuboid”, and as “Fill "
-                    "Mode” take “Fill (all pixels)”: all pictures of the part are put one behind "
-                    "the other. The other modes are for later."),
-                 "frame", lambda: cuboid.fill_combo if self._mode() == "Cuboid"
-                 else window.mode_selector.combo,
-                 lambda: self._mode() == "Cuboid" and window.state.cuboid_fill_mode == "Fill",
+                 tr("“What to make” has seven kinds. Take “Cuboid Fill”: all pictures of the part "
+                    "are put one behind the other. The others are for later. The small “i” beside "
+                    "a heading always explains what is below it."),
+                 "frame", lambda: picker.tiles["cuboid_fill"],
+                 lambda: picker.kind() == "cuboid_fill",
                  self._choose_fill),
             Step(tr("Make the volume"),
                  tr("“Generate” does the work. It takes a moment. The film itself is never "
@@ -292,9 +291,9 @@ class Tour(QObject):
                  window._on_generate, must=True),
             Step(tr("Go around it"),
                  tr("This is the dance as a body. Its depth is time. Drag with the mouse to turn "
-                    "it, use the wheel to come closer. The small buttons at the top right have "
-                    "fixed views, colours, scans through time and videos."),
-                 "3d", None, self._is_turned, self._turn),
+                    "it, use the wheel to come closer. The bar above the volume has fixed views, "
+                    "a cut, a scan through time and videos."),
+                 "3d", lambda: window._preview_3d.bar, self._is_turned, self._turn),
             Step(tr("Show only the light"),
                  tr("The black background hides the inside. Choose “Bright parts” under “Show”, "
                     "and only the veils stay. With other films “What moves” often works best. "
@@ -303,8 +302,8 @@ class Tour(QObject):
                  lambda: window._preview_3d.visible_parts().on, self._show_light),
             Step(tr("Keep what you like"),
                  tr("Results don't pile up by themselves. “Save Result” keeps this one; about the "
-                    "others you are asked before they go. The camera at the top right makes a "
-                    "picture of the view, in the folder “Captures”."),
+                    "others you are asked before they go. “Picture”, above the volume, saves what "
+                    "you see in the folder “Captures”."),
                  "3d", lambda: window._btn_save, self._is_kept,
                  lambda: window._save_results([window.shelf.current])),
             Step(tr("Look closer"),
@@ -314,7 +313,7 @@ class Tour(QObject):
                  None, lambda: window._btn_lab, lambda: window.current_view() == "lab",
                  lambda: window._btn_lab.click()),
             Step(tr("Find the shots"),
-                 tr("Choose “Analyse”, then “Brightness, colour and cuts”. “Whole film”, above the "
+                 tr("Choose “Analyse”, then “Brightness, Colour and Cuts”. “Whole Film”, above the "
                     "line below the picture, then shows all four shots. The Lab has a guide of its "
                     "own, under its “Help”."),
                  "lab", lambda: window._lab.analyse_button if window._lab else None,
@@ -322,13 +321,10 @@ class Tour(QObject):
                  lambda: window._lab.analyse()),
             Step(tr("Now your own film"),
                  tr("Choose “Open Film…”, or drop a film on the window, and begin with a short "
-                    "part. “Presets” are good beginnings for each mode, and settings can be "
+                    "part. “Presets” are good beginnings for each kind, and settings can be "
                     "undone. The guide explains everything; it is in the menu “Help”."),
                  None),
         )
-
-    def _mode(self):
-        return self._window.state.current_mode
 
     def _is_part(self):
         film, state = self._window.state.video_source, self._window.state
@@ -343,8 +339,7 @@ class Tour(QObject):
         scrubber.mark_out()
 
     def _choose_fill(self):
-        self._window.mode_selector.combo.setCurrentText("Cuboid")
-        self._window.cuboid_controls.fill_combo.setCurrentIndex(1)
+        self._window.mode_selector.choose("cuboid_fill")
 
     def _is_made(self):
         result = self._window._last_result

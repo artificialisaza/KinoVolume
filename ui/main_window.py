@@ -5,19 +5,15 @@ from functools import partial
 
 import numpy as np
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
-    QButtonGroup,
-    QHBoxLayout,
-    QLabel,
     QLineEdit,
     QMainWindow,
     QScrollArea,
     QSizePolicy,
     QSplitter,
     QStackedWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -81,16 +77,19 @@ from models.result import (
 from models import recipe
 from models.result_shelf import ResultShelf
 from models.time_map import TimeMap
+from ui.export_desk import ExportDesk
 from ui.locate_video import ask_for_video
 from ui.look_desk import LookDesk
+from ui.menus import Menus
 from ui.preferences_desk import PreferencesDesk
 from ui.preferences_window import LAB
 from ui.queue_desk import QueueDesk
 from ui.session_desk import SessionDesk
 from ui.settings_desk import SettingsDesk
 from ui.start_page import StartPage
+from ui.top_bar import TopBar
 from ui.tour import Tour, TourStrip
-from ui.results_list import THUMBNAIL, KeepDialog, ResultsButton, readable_size
+from ui.results_list import THUMBNAIL, KeepDialog, readable_size
 from ui.sidebar.video_panel import VideoPanel
 from ui.sidebar.mode_selector import ModeSelector
 from ui.sidebar.slice_controls import SliceControls
@@ -104,8 +103,10 @@ from ui.sidebar.generate_panel import GeneratePanel
 from ui.preview.frame_viewer import FrameViewer
 from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
+from ui.widgets.allow import hold
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
+from ui.widgets.focus_ring import FocusRings
 from utils import recent, unsaved
 from utils.captures import capture_name, captures_dir, captures_name, default_output
 from utils.crash_log import log_dir
@@ -113,7 +114,6 @@ from processing import object_detector
 from processing.export_job import ExportJob, ExportQueue
 from processing.generation import complete, prepare
 from utils.language import tr
-from utils.paths import resource_path
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +124,7 @@ _MANY_BYTES = 5_000_000_000
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        FocusRings.begin()              # before the players, which ask who has the keyboard
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
 
@@ -148,13 +149,13 @@ class MainWindow(QMainWindow):
         self.look_desk = LookDesk(self)
         self.session_desk = SessionDesk(self)
         self.queue_desk = QueueDesk(self)
-        self._preview_toolbar.insertWidget(
-            self._preview_toolbar.indexOf(self._btn_results), self.queue_desk.button)
+        self.top_bar.add_queue(self.queue_desk.button)
+        self.export_desk = ExportDesk(self)
         self.preferences_desk = PreferencesDesk(self)
         self._btn_settings.clicked.connect(lambda: self.preferences_desk.open())
         self.tour = Tour(self, self._tour_strip)
         self._guide = None
-        self._build_menus()
+        self.menus = Menus(self)
         self._connect_signals()
         self.setAcceptDrops(True)
 
@@ -180,18 +181,27 @@ class MainWindow(QMainWindow):
             self.setStyleSheet(qss)
 
     def _build_ui(self):
+        self.top_bar = TopBar(self.shelf)
+        self._btn_sidebar = self.top_bar.sidebar
+        self._btn_mask, self._btn_2d, self._btn_3d, self._btn_lab = (
+            self.top_bar.places.values())
+        self._preview_btn_group = self.top_bar.group
+        self._btn_results, self._btn_save = self.top_bar.results, self.top_bar.save
+        self._btn_settings = self.top_bar.settings
+
         # --- Sidebar (left) ---
         self.sidebar_widget = QWidget()
+        self.sidebar_widget.setObjectName("sidebar")
         self.sidebar_layout = QVBoxLayout(self.sidebar_widget)
-        self.sidebar_layout.setContentsMargins(10, 8, 10, 8)
-        self.sidebar_layout.setSpacing(6)
+        self.sidebar_layout.setContentsMargins(12, 4, 12, 8)
+        self.sidebar_layout.setSpacing(0)
 
         # Video panel
         self.video_panel = VideoPanel()
         self.sidebar_layout.addWidget(self.video_panel)
 
         # Mode selector
-        self.mode_selector = ModeSelector()
+        self.mode_selector = ModeSelector(self.state)
         self.sidebar_layout.addWidget(self.mode_selector)
 
         # Stacked widget for mode-specific control panels
@@ -219,10 +229,13 @@ class MainWindow(QMainWindow):
         self.sidebar_layout.addStretch()
 
         sidebar_scroll = QScrollArea()
+        sidebar_scroll.setObjectName("sidebarScroll")
         sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setFocusPolicy(Qt.NoFocus)       # the keyboard goes to what is in it
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sidebar_scroll.setWidget(self.sidebar_widget)
         self._sidebar_scroll = sidebar_scroll
+        sidebar_scroll.verticalScrollBar().rangeChanged.connect(self._make_room)
 
         # Below the settings, always in sight however many there are
         self.generate_panel = GeneratePanel(self.state)
@@ -231,10 +244,12 @@ class MainWindow(QMainWindow):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
         column.addWidget(sidebar_scroll, 1)
-        foot = QVBoxLayout()
-        foot.setContentsMargins(10, 6, 10, 8)
-        foot.addWidget(self.generate_panel)
-        column.addLayout(foot)
+        foot = QWidget()
+        foot.setObjectName("sidebarFoot")
+        inside = QVBoxLayout(foot)
+        inside.setContentsMargins(12, 9, 12, 7)
+        inside.addWidget(self.generate_panel)
+        column.addWidget(foot)
         self._sidebar.setMaximumWidth(500)
         self.sidebar_widget.installEventFilter(self)    # see _fit_sidebar
         self._sidebar.resize(SIDEBAR_WIDTH, 0)
@@ -245,81 +260,6 @@ class MainWindow(QMainWindow):
         preview_layout.setContentsMargins(0, 0, 0, 0)
         preview_layout.setSpacing(0)
 
-        # Preview toggle toolbar (top-left of preview area)
-        self._preview_toolbar = QHBoxLayout()
-        self._preview_toolbar.setContentsMargins(8, 4, 8, 4)
-        self._preview_toolbar.setSpacing(4)
-
-        self._btn_mask = QToolButton()
-        self._btn_mask.setText(tr("Mask Selection"))
-        self._btn_mask.setCheckable(True)
-        self._btn_mask.setChecked(True)
-        self._btn_mask.setToolTip(tr("Show the video frame with mask overlay and frame range "
-                                     "controls"))
-
-        self._btn_2d = QToolButton()
-        self._btn_2d.setText(tr("2D Preview"))
-        self._btn_2d.setCheckable(True)
-        self._btn_2d.setToolTip(tr("Show generated textures laid out flat (time on horizontal "
-                                   "axis)"))
-        self._btn_2d.setEnabled(False)
-
-        self._btn_3d = QToolButton()
-        self._btn_3d.setText(tr("3D Preview"))
-        self._btn_3d.setCheckable(True)
-        self._btn_3d.setToolTip(tr("Show the 3D cuboid preview (Cuboid mode only)"))
-        self._btn_3d.setEnabled(False)
-        self._btn_3d.setVisible(False)
-
-        self._btn_lab = QToolButton()
-        self._btn_lab.setText(tr("Lab"))
-        self._btn_lab.setCheckable(True)
-        self._btn_lab.setToolTip(tr("Measure films, describe them and compare them"))
-
-        self._preview_btn_group = QButtonGroup(self)
-        self._preview_btn_group.setExclusive(True)
-        self._preview_btn_group.addButton(self._btn_mask, 0)
-        self._preview_btn_group.addButton(self._btn_2d, 1)
-        self._preview_btn_group.addButton(self._btn_3d, 2)
-        self._preview_btn_group.addButton(self._btn_lab, 3)
-
-        # Sidebar toggle button (hamburger icon, left of preview tabs)
-        self._btn_sidebar = QToolButton()
-        self._btn_sidebar.setIcon(
-            QIcon(
-                os.path.join(
-                    os.path.dirname(os.path.dirname(__file__)),
-                    "resources", "icons", "hamburger.png",
-                )
-            )
-        )
-        self._btn_sidebar.setToolTip(tr("Toggle sidebar"))
-        self._btn_sidebar.setCheckable(True)
-        self._btn_sidebar.setChecked(True)
-        self._preview_toolbar.addWidget(self._btn_sidebar)
-        self._preview_toolbar.addSpacing(8)
-        self._preview_toolbar.addWidget(self._btn_mask)
-        self._preview_toolbar.addWidget(self._btn_2d)
-        self._preview_toolbar.addWidget(self._btn_3d)
-        self._preview_toolbar.addWidget(self._btn_lab)
-        self._preview_toolbar.addStretch()
-
-        self._btn_save = QToolButton()
-        self._btn_save.setText(tr("Save Result"))
-        self._btn_save.setToolTip(
-            tr("Keep this result. Otherwise you are asked about it later, and it can go to the "
-               "Trash"))
-        self._btn_save.setVisible(False)
-        self._btn_results = ResultsButton(self.shelf)
-        self._preview_toolbar.addWidget(self._btn_save)
-        self._preview_toolbar.addWidget(self._btn_results)
-        self._btn_settings = QToolButton()
-        self._btn_settings.setIcon(QIcon(resource_path("icons", "settings.png")))
-        self._btn_settings.setToolTip(tr("Settings: language, folders, 3D view, video, storage"))
-        self._btn_settings.setAccessibleName(tr("Settings"))
-        self._preview_toolbar.addWidget(self._btn_settings)
-
-        preview_layout.addLayout(self._preview_toolbar)
         self._tour_strip = TourStrip()
         preview_layout.addWidget(self._tour_strip)
 
@@ -357,7 +297,14 @@ class MainWindow(QMainWindow):
         self._splitter.setCollapsible(1, False)
         self._splitter.setSizes([SIDEBAR_WIDTH, self.width() - SIDEBAR_WIDTH])
 
-        self.setCentralWidget(self._splitter)
+        # Above both, so that nothing in it moves when the sidebar goes
+        whole = QWidget()
+        column = QVBoxLayout(whole)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(self.top_bar)
+        column.addWidget(self._splitter, 1)
+        self.setCentralWidget(whole)
 
     def _connect_signals(self):
         self.statusBar().addPermanentWidget(ExportStatus(self.exports, self))
@@ -373,6 +320,8 @@ class MainWindow(QMainWindow):
         self.playback.frame_shown.connect(self._on_frame_shown)
         self.preview_stack.currentChanged.connect(self._on_view_changed)
         self._on_view_changed()
+        self._refresh_result_buttons()
+        self.frame_scrubber.setVisible(False)       # until there is a film
         for box in self.findChildren(QAbstractSpinBox):
             # After Enter, the keyboard belongs to the picture again.
             box.findChild(QLineEdit).returnPressed.connect(
@@ -382,6 +331,12 @@ class MainWindow(QMainWindow):
 
         # Mode changed → update state and swap control panels
         self.mode_selector.mode_changed.connect(self._on_mode_changed)
+        self.mode_selector.fill_chosen.connect(self.cuboid_controls.set_fill)
+        self.mode_selector.picked.connect(self._btn_mask.click)
+        for index in range(self.mode_controls_stack.count()):
+            self.mode_controls_stack.widget(index).result_told.connect(self._tell_result)
+        self.mode_controls_stack.currentChanged.connect(lambda _: self._tell_result())
+        self._tell_result()
 
         # Update export panel visibility based on mode
         self.export_controls.set_mode(self.state.current_mode)
@@ -439,9 +394,6 @@ class MainWindow(QMainWindow):
         # Orthogonal toggle → show/hide 3D button
         self.slice_controls.orthogonal_toggled.connect(self._on_orthogonal_toggled)
 
-        # PDF export
-        self.export_controls.export_pdf_clicked.connect(self._on_export_pdf)
-
         # Generate pipeline
         self.generate_panel.generate_btn.clicked.connect(self._on_generate)
         self.generate_panel.generation_finished.connect(self._on_generation_finished)
@@ -451,7 +403,7 @@ class MainWindow(QMainWindow):
         # The results of the session
         self.shelf.changed.connect(self._refresh_save_button)
         self.shelf.changed.connect(self.session_desk.refresh_title)
-        self._btn_save.clicked.connect(lambda: self._save_results([self.shelf.current]))
+        self._btn_save.clicked.connect(self._save)
         self._btn_results.chosen.connect(self._open_shelved)
         self._btn_results.save_wanted.connect(self._save_results)
         self._btn_results.rename_wanted.connect(self._rename_result)
@@ -469,31 +421,28 @@ class MainWindow(QMainWindow):
         # Load preview
         self.video_panel.preview_loaded.connect(self._on_preview_loaded)
 
-    def _build_menus(self):
-        file_menu = self.menuBar().addMenu(tr("&File"))
-        self.session_desk.build_menu(file_menu)
-        file_menu.addSeparator()
-        file_menu.addAction(tr("Save for Blender…"), self._save_for_blender)
-        file_menu.addAction(tr("Save for 3D Printing…"), self._save_for_printing)
-        edit_menu = self.menuBar().addMenu(tr("&Edit"))
-        edit_menu.addAction(self.settings_desk.undo_action)
-        edit_menu.addAction(self.settings_desk.redo_action)
-        edit_menu.addSeparator()
-        edit_menu.addAction(self.preferences_desk.action)
-        help_menu = self.menuBar().addMenu(tr("&Help"))
-        help_menu.addAction(tr("First Steps with an Example Film"), self.session_desk.first_steps)
-        help_menu.addAction(tr("Guide to KinoVolume"), lambda: self.show_guide("app"))
-        help_menu.addAction(tr("Guide to the Lab"), self._show_lab_guide)
-        help_menu.addSeparator()
-        self.preferences_desk.build_menu(help_menu)
-        help_menu.addAction(tr("Open Log Folder"), self._open_log_folder)
+    def volume_view(self):
+        """The 3D view while it is on screen, otherwise None."""
+        return self._preview_3d if self.current_view() == "3d" else None
+
+    def picture_view(self):
+        """The 2D view while it is on screen, otherwise None."""
+        return self._slice_preview if self.current_view() == "2d" else None
+
+    def lab_view(self):
+        """The Lab while it is on screen, otherwise None."""
+        return self._lab if self.current_view() == "lab" else None
+
+    def _tell_result(self):
+        """Above “Generate”: what the settings of the chosen kind make."""
+        self.generate_panel.show_result(*self.mode_controls_stack.currentWidget().result)
 
     def _save_for_blender(self):
         """The volume on screen and its camera move as a Blender scene."""
         view = self._preview_3d
         if self.current_view() != "3d" or view is None or view.scene() is None:
             self.statusBar().showMessage(
-                tr("First open a result as a volume, with “3D Preview”."), 6000)
+                tr("First open a result as a volume, with “3D View”."), 6000)
             return
         from ui.preview.blender_job import BLENDER
 
@@ -506,7 +455,7 @@ class MainWindow(QMainWindow):
         if (self.current_view() != "3d" or view is None or not result
                 or result_kind(result) != "cuboid_fill"):
             self.statusBar().showMessage(
-                tr("First open a Cuboid Fill as a volume, with “3D Preview”. Only its frames can "
+                tr("First open a Cuboid Fill as a volume, with “3D View”. Only its frames can "
                    "become a solid body."), 8000)
             return
         from export.print_picture import side_of
@@ -536,6 +485,11 @@ class MainWindow(QMainWindow):
         self._guide.activateWindow()
         if heading:
             self._guide.show_heading(heading)
+
+    def show_guide_part(self, name, english):
+        """What a small “i” leads to: a part, by its heading in the English guide."""
+        self.show_guide(name)
+        self._guide.show_part(english)
 
     def _show_from_guide(self, place):
         if place == "first-steps":
@@ -587,6 +541,9 @@ class MainWindow(QMainWindow):
         in_lab = self._lab is not None and shown is self._lab
         self.settings_desk.set_keys(not in_lab)
         self.session_desk.set_keys(not in_lab)
+        self.top_bar.show_place(self.current_view())
+        self._refresh_save_button()
+        self.export_desk.refresh()
 
     def is_closing(self):
         """Whether it closes by itself, as soon as the exports are finished."""
@@ -640,8 +597,6 @@ class MainWindow(QMainWindow):
             self.frame_viewer.set_drawing_canvas(None)
         # Show/hide 3D format option
         self.export_controls.set_mode(mode)
-        if mode == "Slice":
-            self.export_controls.mesh_row.setVisible(self.state.orthogonal_enabled)
         # An open result stays viewable while another mode is being set up
         self._refresh_result_buttons()
         # Switch to Mask Preview when mode changes
@@ -778,21 +733,20 @@ class MainWindow(QMainWindow):
     def _refresh_result_buttons(self):
         """Offer the views of the open result, whichever mode is selected."""
         views = result_views(self._last_result)
-        mode = self.state.current_mode
-        mode_has_3d = (
-            mode in ("Cuboid", "Cylinder", "Slit-scan", "Slit-tear")
-            or (mode == "Slice" and self.state.orthogonal_enabled)
-        )
-        self._btn_2d.setEnabled("2d" in views)
-        self._btn_3d.setEnabled("3d" in views)
-        self._btn_3d.setVisible("3d" in views or mode_has_3d)
-        self.export_controls.set_pdf_enabled("pdf" in views)
-
         source = result_mode(self._last_result)
         shown = tr("\nShowing: {source} result", source=tr(source)) if source else ""
-        self._btn_2d.setToolTip(
-            tr("Show generated textures laid out flat (time on horizontal axis)") + shown)
-        self._btn_3d.setToolTip(tr("Show the result as a 3D volume") + shown)
+        nothing = tr("There is no result yet. “Generate” makes one.")
+        self._btn_2d.setEnabled("2d" in views)
+        self._btn_3d.setEnabled("3d" in views)
+        for name, tip, reason in (
+                ("2d", tr("Show generated textures laid out flat (time on horizontal axis)"),
+                 tr("A filled volume has no flat pictures. Turn it in the 3D View.")),
+                ("3d", tr("Show the result as a 3D volume"), self.export_desk.flat_reason())):
+            if name in views:
+                self.top_bar.say(name, tip, shown)
+            else:
+                self.top_bar.places[name].setToolTip(
+                    nothing if self._last_result is None else reason)
 
     def _ensure_preview_3d(self):
         """Return the 3D widget, creating it on first use (it is slow to start)."""
@@ -870,13 +824,21 @@ class MainWindow(QMainWindow):
             self._fit_sidebar()
         return super().eventFilter(watched, event)
 
+    def _make_room(self, _least, most):
+        """The scroll bar takes the margin, so that the controls stay as wide as they are."""
+        left, top, _, bottom = self.sidebar_layout.getContentsMargins()
+        bar = self._sidebar_scroll.verticalScrollBar().sizeHint().width() if most else 0
+        self.sidebar_layout.setContentsMargins(left, top, left - bar, bottom)
+
     def _fit_sidebar(self):
         """Never narrower than its texts, which are longer in some languages than in others."""
         edges = self.sidebar_layout.contentsMargins()
+        bar = self._sidebar_scroll.verticalScrollBar()
         needed = max(self.sidebar_widget.minimumSizeHint().width(),
                      self.mode_controls_stack.width_needed() + edges.left() + edges.right())
-        bar = self._sidebar_scroll.verticalScrollBar().sizeHint().width()
-        self._sidebar.setMinimumWidth(min(needed + bar, self._sidebar.maximumWidth()))
+        if edges.right() < edges.left():            # see _make_room
+            needed += bar.sizeHint().width()
+        self._sidebar.setMinimumWidth(min(needed, self._sidebar.maximumWidth()))
 
     def closeEvent(self, event):
         if (self._lab is not None and not self._lab.may_leave()) or (
@@ -959,8 +921,26 @@ class MainWindow(QMainWindow):
             logger.warning("No small picture of %s", path)
 
     def _refresh_save_button(self):
+        in_lab = self.current_view() == "lab"
+        able, reason = (True, tr("Save the project of the Lab")) if in_lab else self.may_save()
+        self._btn_save.setEnabled(able)
+        self._btn_save.setToolTip(
+            tr("Keep this result. Otherwise you are asked about it later, and it can go to the "
+               "Trash") if able and not in_lab else reason)
+
+    def may_save(self):
+        """Whether the open result waits to be saved, and why not."""
         item = self.shelf.current
-        self._btn_save.setVisible(item is not None and not item.saved)
+        if item is None:
+            return False, tr("There is no result yet.")
+        return not item.saved, tr("This result is saved.")
+
+    def _save(self):
+        """The one button: the result, or the project while the Lab is open."""
+        if self.current_view() == "lab":
+            self._lab.do("save")
+        else:
+            self._save_results([self.shelf.current])
 
     def compare_results(self, ticked=()):
         """Put results side by side on one page."""
@@ -1004,7 +984,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, tr("Settings not used"), str(error))
             return
         self._btn_mask.click()
-        self.statusBar().showMessage(tr("The settings of {name} are in the sidebar.",
+        self.statusBar().showMessage(tr("The settings of {name} are at the left now.",
                                         name=item.name), 6000)
 
     def _open_shelved(self, item, view=None):
@@ -1309,13 +1289,14 @@ class MainWindow(QMainWindow):
     def _on_preview_toggle(self, btn_id):
         """Switch between Mask(0), 2D(1) and 3D(2) previews and the Lab(3)."""
         if btn_id == 0:
-            # Mask preview = frame viewer + scrubber visible; auto-show sidebar
-            self.frame_scrubber.setVisible(True)
-            self._set_sidebar_visible(True)
+            # Mask preview = frame viewer + scrubber visible; auto-show sidebar, last, so that
+            # the view that is left isn't made narrow first
+            self.frame_scrubber.setVisible(self.state.video_source is not None)
             if self.state.video_source is not None:
                 self.preview_stack.setCurrentWidget(self.frame_viewer)
             else:
                 self.preview_stack.setCurrentIndex(0)
+            self._set_sidebar_visible(True)
         elif btn_id == 1:
             # 2D preview — hide scrubber, auto-hide sidebar
             self.frame_scrubber.setVisible(False)
@@ -1366,6 +1347,7 @@ class MainWindow(QMainWindow):
         self._btn_sidebar.blockSignals(True)
         self._btn_sidebar.setChecked(visible)
         self._btn_sidebar.blockSignals(False)
+        self._splitter.refresh()    # now, or the next view is laid out twice: first too narrow
 
     def _on_sidebar_toggle(self, checked):
         """Manual sidebar toggle via hamburger button."""
@@ -1564,7 +1546,7 @@ class MainWindow(QMainWindow):
         """Show/hide 3D button when orthogonal checkbox is toggled."""
         if self.state.current_mode == "Slice":
             self._refresh_result_buttons()
-            self.export_controls.mesh_row.setVisible(checked)
+            self.export_controls.set_mode("Slice")
 
     def _export_orthogonal_view(self):
         """Save the frames shown now, and a 3D file with them."""
@@ -1669,11 +1651,14 @@ class MainWindow(QMainWindow):
             )
             return
 
-        controls = self.export_controls
+        from ui.paper_dialog import PaperDialog
+
+        dialog = PaperDialog(self)
+        if not dialog.exec():
+            return
         self.exports.add(
             "PDF", partial(export_result, dict(result), "pdf", self._pictures,
-                           paper_size=controls.paper_combo.currentText(),
-                           scale_mode=controls.scale_combo.currentText().lower()),
+                           **dialog.chosen()),
             saved=self._report_export_done,
             failed=lambda error: self._report_export_failure(
                 error, result.get("output_dir", ""), "PDF"),
@@ -1691,6 +1676,7 @@ class MainWindow(QMainWindow):
     def _on_slittear_lines_changed(self):
         """Called when the DrawingCanvas model's lines change."""
         self.slittear_controls.update_line_list(self._drawing_canvas)
+        self.generate_panel.refresh()
         self.frame_viewer.update()
 
     def _show_slittear_3d_preview(self, result):
@@ -1848,10 +1834,8 @@ class MainWindow(QMainWindow):
         # 3D is only enabled after generation — do nothing here
 
     def _set_controls_enabled(self, enabled):
-        self.video_panel.setEnabled(enabled)
-        self.mode_selector.setEnabled(enabled)
-        self.mode_controls_stack.setEnabled(enabled)
-        self.export_controls.setEnabled(enabled)
-        self.frame_scrubber.setEnabled(enabled)
+        for panel in (self.video_panel, self.mode_selector, self.mode_controls_stack,
+                      self.export_controls, self.frame_scrubber):
+            hold(panel, enabled, tr("Wait until the result is finished, or cancel it."))
         self.playback.update_shortcuts()
         self.settings_desk.refresh()

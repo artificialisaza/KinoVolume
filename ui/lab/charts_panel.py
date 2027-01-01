@@ -5,10 +5,10 @@ is kept is part of the project; its settings are changed with undo, its numbers 
 """
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QApplication, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QScrollArea, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from lab import charts, topics
@@ -16,16 +16,22 @@ from lab.model import Shot
 from lab.sound import MEASURES
 from lab.units import clock, seconds
 from lab.wording import with_unit
+from ui import icons
 from ui.lab import style
 from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
-from ui.lab.side_panel import heading, row_of_buttons
+from ui.lab.parts import ControlRow, form, label, line_up, tool_button
+from ui.lab.side_panel import row_of_buttons, small_button
+from ui.widgets.allow import allow, hold
+from ui.widgets.info_button import InfoButton
+from ui.widgets.section import Section as Fold
+from ui.widgets.short_label import ShortLabel
 from utils import fonts
 from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
 _DELAY = 80                     # ms after a change
-_SIDE = 286
+_SIDE = 300
 _MARGIN = 12
 _DOT = 5.0
 _LEAST = 2.5                    # a chosen bar is never thinner
@@ -41,6 +47,11 @@ def image_of(figure, width):
     picture = np.ascontiguousarray(figures.pixels(figure, width))
     height, width = picture.shape[:2]
     return QImage(picture.data, width, height, 4 * width, QImage.Format_RGBA8888).copy()
+
+
+def _arrow(is_open):
+    """The one that stands before the title of a part that folds."""
+    return icons.icon("down" if is_open else "right", "#8a8a8a", 11)
 
 
 class ChartCanvas(QWidget):
@@ -288,13 +299,11 @@ class ChartsPanel(QWidget):
         self.kind.setAccessibleName(tr("Kind of chart"))
         for name, kind in charts.KINDS.items():
             self.kind.addItem(kind.title, name)
-        self.kind.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.kind.view().setTextElideMode(Qt.ElideNone)
         self.kind.view().setMinimumWidth(self.kind.view().sizeHintForColumn(0) + 24)
         self.kind.activated.connect(lambda _: self._on_kind(self.kind.currentData()))
-        self.question = QLabel()
-        self.question.setWordWrap(True)
-        self.question.setStyleSheet("color: #999999")
+        self.question = ShortLabel()
+        self.question.setObjectName("quiet")
         self.title = QLineEdit()
         self.title.setAccessibleName(tr("Title of the chart"))
         self.title.editingFinished.connect(
@@ -312,67 +321,68 @@ class ChartsPanel(QWidget):
         self.words = TickButton(tr("Words in the chart"), tr("All of them"), tr("words"))
         self.words.ticked.connect(self._on_words)
         self.more = QToolButton()
+        self.more.setObjectName("small")
         self.more.setText(tr("More"))
         self.more.setToolTip(tr("Colours, font, size, names of the axes, background …"))
         self.more.setCheckable(True)
-        self.more.setArrowType(Qt.RightArrow)
+        self.more.setIcon(_arrow(False))
+        self.more.setIconSize(QSize(12, 12))        # as high as the button beside it
         self.more.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.more.toggled.connect(self._show_more)
         self.style_fields = StyleFields()
         self.style_fields.changed.connect(lambda values: self.set_options(**values))
         self.style_fields.hide()
         self.styles = QToolButton()
-        self.styles.setText(tr("This style…"))
+        self.styles.setObjectName("small")
+        self.styles.setText(tr("This Style"))
         self.styles.setToolTip(tr("Give this look to other charts"))
         self.styles.setPopupMode(QToolButton.InstantPopup)
         menu = QMenu(self.styles)
-        self.for_all = menu.addAction(tr("Give it to all kept charts"), self.style_all)
-        menu.addAction(tr("Use it for new charts from now on"), self.keep_style)
+        self.for_all = menu.addAction(tr("Give It to All Kept Charts"), self.style_all)
+        menu.addAction(tr("Use It for New Charts from Now On"), self.keep_style)
         menu.addSeparator()
-        menu.addAction(tr("Go back to the plain style"), self.plain_style)
-        menu.aboutToShow.connect(lambda: self.for_all.setEnabled(
-            bool(self.session.project.charts)))
+        menu.addAction(tr("Go Back to the Plain Style"), self.plain_style)
+        menu.setToolTipsVisible(True)
+        menu.aboutToShow.connect(self._show_kept)
         self.styles.setMenu(menu)
 
-        self.form = self._form()
-        about = self._form()
+        self.form = form()
+        about = form()
         self.about = about
         for text, widget in ((tr("Films"), self.film), ("", self.some), (tr("Words"), self.words),
                              (tr("Stretch", sense="film"), self.span), (tr("Only in"), self.group)):
             about.addRow(text, widget)
-        looks = self._form()
+        looks = form()
         for text, widget in ((tr("Title"), self.title), (tr("Look"), self.look),
                              (tr("Size"), self.size)):
             looks.addRow(text, widget)
+        self._looks = looks
         inside = QWidget()
         column = QVBoxLayout(inside)
-        column.setContentsMargins(8, 8, 8, 8)
-        column.setSpacing(6)
-        column.addWidget(heading(tr("CHARTS")))
-        column.addWidget(self.list)
-        column.addLayout(row_of_buttons(
+        column.setContentsMargins(8, 2, 8, 8)
+        column.setSpacing(0)
+        kept = Fold(tr("Kept charts"), "lab_charts_kept", "kept_charts")
+        kept.body.addWidget(self.list)
+        keep = row_of_buttons(
             (tr("Keep"), tr("Keep this chart in the project. With one that is kept: make a copy"),
-             self.keep),
-            (tr("Delete"), tr("Take the chosen chart out of the project"), self.delete),
-            (tr("Copy"), tr("Copy the picture, to paste it in a text or on a slide"), self.copy)))
-        column.addWidget(heading(tr("THIS CHART")))
-        column.addWidget(self.kind)
-        column.addWidget(self.question)
-        column.addLayout(self.form)
-        column.addWidget(heading(tr("WHAT IT IS ABOUT")))
-        column.addLayout(about)
-        column.addWidget(heading(tr("HOW IT LOOKS")))
-        column.addLayout(looks)
+             self.keep))
+        self.delete_button = small_button(
+            tr("Delete Chart"), tr("Take the chosen chart out of the project"), self.delete)
+        keep.addWidget(self.delete_button)
+        kept.body.addLayout(keep)
+        shows = Fold(tr("What it shows"), "lab_charts_shows", "chart_kinds")
+        shows.body.addLayout(self.form)
+        shows.body.addLayout(about)
+        how = Fold(tr("How it looks"), "lab_charts_looks", "chart_style")
+        how.body.addLayout(looks)
         folded = QHBoxLayout()
         folded.addWidget(self.more)
         folded.addStretch(1)
         folded.addWidget(self.styles)
-        column.addLayout(folded)
-        column.addWidget(self.style_fields)
-        column.addLayout(row_of_buttons(
-            (tr("Export…"), tr("Save charts and tables as files"), self.export_wanted.emit),
-            (tr("What it means"), tr("How this is calculated, and when it misleads"),
-             lambda: self.method_wanted.emit(self.spec["kind"]))))
+        how.body.addLayout(folded)
+        how.body.addWidget(self.style_fields)
+        for section in (shows, how, kept):
+            column.addWidget(section)
         column.addStretch(1)
         side = QScrollArea()
         side.setWidget(inside)
@@ -380,20 +390,28 @@ class ChartsPanel(QWidget):
         side.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         side.setFixedWidth(_SIDE)
         side.setFocusPolicy(Qt.NoFocus)
-        row = QHBoxLayout(self)
+        above = ControlRow()
+        above.put(label(tr("Chart")), self.kind)
+        above.add_widget(self.question, 1)
+        above.put(
+            tool_button(tr("About This Chart"), "",
+                        tr("How this is calculated, and when it misleads"),
+                        lambda: self.method_wanted.emit(self.spec["kind"])),
+            tool_button(tr("Copy Picture"), "picture",
+                        tr("Copy the picture, to paste it in a text or on a slide"), self.copy),
+            tool_button(tr("Export Charts…"), "export", tr("Save charts and tables as files"),
+                        self.export_wanted.emit),
+            InfoButton("charts"))
+        everything = QVBoxLayout(self)
+        everything.setContentsMargins(0, 0, 0, 0)
+        everything.setSpacing(0)
+        everything.addWidget(above)
+        row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
+        everything.addLayout(row, 1)
         row.addWidget(side)
         row.addWidget(self.canvas, 1)
-
-    @staticmethod
-    def _form():
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setVerticalSpacing(5)
-        form.setLabelAlignment(Qt.AlignLeft)
-        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-        return form
 
     @staticmethod
     def _box(name, work):
@@ -424,6 +442,7 @@ class ChartsPanel(QWidget):
         project, spec = self.session.project, self.spec
         entries = [("", tr("New chart")), *((chart.id, charts.title_of(chart))
                                         for chart in project.charts.values())]
+        allow(self.delete_button, self.chart_id, tr("This chart isn't kept"))
         self.list.blockSignals(True)
         if entries != [(self.list.item(row).data(_ID), self.list.item(row).text())
                        for row in range(self.list.count())]:
@@ -437,13 +456,14 @@ class ChartsPanel(QWidget):
         kind = charts.KINDS.get(spec.get("kind"))
         for widget in (self.kind, self.title, self.film, self.span, self.group, self.look,
                        self.size, self.some, self.words, self.style_fields, self.styles):
-            widget.setEnabled(self.is_known())
+            hold(widget, self.is_known(), tr("This kind of chart isn't known to this version"))
         if not self.is_known():
             self.question.setText("")
             self._make_fields(())
             return
         self.kind.setCurrentIndex(self.kind.findData(spec["kind"]))
         self.question.setText(kind.question)
+        self.question.setToolTip(kind.question)
         self._make_fields(kind.options)
         for option in kind.options:
             field = self._fields[option.name]
@@ -485,7 +505,7 @@ class ChartsPanel(QWidget):
             spans.append((tr("{start} to {end}", start=clock(spec["span"][0], fps),
                              end=clock(spec["span"][1], fps)), "kept"))
         if self.session.source is not None:
-            spans.append((tr("The stretch shown in “One film”"), "window"))
+            spans.append((tr("The stretch shown in “One Film”"), "window"))
             spans.append((tr("What is marked now"), "marks"))
         self._put(self.span, spans, "kept" if spec["span"] else "")
         self._put(self.group, [(tr("All of it"), ""), *(
@@ -511,6 +531,7 @@ class ChartsPanel(QWidget):
                 self.form.addRow(option.label, field)
             field.setProperty("label", option.label)
             self._fields[option.name] = field
+        line_up(self.form, self.about, self._looks, self.style_fields.form)
 
     def _choices(self, option):
         """``(title, value)`` for a box; what is set stays in it even if nothing has it now."""
@@ -540,6 +561,11 @@ class ChartsPanel(QWidget):
                                          title=title), name) for title, name in tracks)]
 
     # -- changing the chart -------------------------------------------------------------
+
+    def _show_kept(self):
+        kept = bool(self.session.project.charts)
+        self.for_all.setEnabled(kept)
+        self.for_all.setToolTip("" if kept else tr("Keep a chart first"))
 
     def is_known(self):
         """Whether this version can draw the chart, and so change it."""
@@ -589,7 +615,7 @@ class ChartsPanel(QWidget):
     # -- how it looks -------------------------------------------------------------------
 
     def _show_more(self, on):
-        self.more.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
+        self.more.setIcon(_arrow(on))
         if on:
             from lab import figures
             self.style_fields.show_fonts(figures.fonts())
@@ -676,7 +702,6 @@ class ChartsPanel(QWidget):
 
     def delete(self):
         if not self.chart_id:
-            self.session.message.emit(tr("This chart isn't kept, so there is nothing to delete"))
             return
         going, self.chart_id = self.chart_id, ""       # what is seen stays, as a new one
         if not self.is_known():

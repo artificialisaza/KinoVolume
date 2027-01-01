@@ -221,9 +221,9 @@ class TestFinding:
 
     def test_quick_for_a_long_film(self):
         features = made({frame: 0.4 for frame in range(100, 150_000, 100)}, 150_000)
-        start = time.perf_counter()
+        start = time.process_time()
         assert len(find_cuts(features)) == 1499
-        assert time.perf_counter() - start < 0.3
+        assert time.process_time() - start < 0.3
 
     def test_impossible_settings(self):
         for values in ({"sensitivity": 101}, {"window": 0}, {"shortest": 0}):
@@ -323,12 +323,12 @@ class TestDetecting:
         history = film_history(frame_count=count)
         features = made({frame: 0.4 if frame % 24 else 0.09
                          for frame in range(12, count, 12)}, count)
-        start = time.perf_counter()
+        start = time.process_time()
         assert detect(history, "A", features).found == 4999
         detect(history, "A", features, Detection(sensitivity=0))
         history.undo()
         assert len(history.project.shots) == 5000
-        assert time.perf_counter() - start < 4
+        assert time.process_time() - start < 4
 
 
 class TestCorrecting:

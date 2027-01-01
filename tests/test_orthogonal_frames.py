@@ -364,7 +364,7 @@ def test_the_export_has_exactly_the_shown_frames(window, monkeypatch, extension)
     monkeypatch.setattr("PySide6.QtWidgets.QFileDialog.getSaveFileName",
                         lambda parent, title, path, kind: (path, ""))
     choose(window, [0, 37, 110])
-    window._preview_3d._export_btn.click()
+    window._preview_3d.do("export_view")
     finish_exports(window)
     path = os.path.join(folder, f"orthogonal_view_01.{extension}")
     assert window.said == [path]

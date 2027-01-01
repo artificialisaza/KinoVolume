@@ -1,83 +1,55 @@
-"""Sidebar controls for Slit-tear mode."""
+"""The settings of the slit-tear: lines that are drawn on the film."""
 
-from PySide6.QtCore import Signal, Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
-    QPushButton,
-    QSpinBox,
-    QVBoxLayout,
-)
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QHBoxLayout, QListWidget, QListWidgetItem, QPushButton
 
+from ui.sidebar.panel import Panel, Rows, note, number_box
 from ui.sidebar.quiet import quiet
+from ui.widgets.drawing_canvas import DrawingCanvas
 from utils.language import counted, tr
 
 
-class SlitTearControls(QGroupBox):
+class SlitTearControls(Panel):
     """Sidebar panel for the Slit-tear (free-drawing) mode."""
 
-    settings_changed = Signal()
     clear_requested = Signal()
     undo_requested = Signal()
 
     def __init__(self, project_state, parent=None):
-        super().__init__(tr("Slit-tear Parameters"), parent)
-        self._state = project_state
+        super().__init__(project_state, parent)
         self._build_ui()
         self._connect_signals()
 
     def _build_ui(self):
-        layout = QVBoxLayout(self)
+        body = self.section(tr("Lines"), about="slit_tear").body
+        body.addWidget(note(tr("Click and drag on the frame to draw lines.")))
 
-        # Instructions
-        info = QLabel(tr("Click and drag on the frame to draw lines."))
-        info.setObjectName("infoLabel")
-        info.setWordWrap(True)
-        layout.addWidget(info)
-
-        # Line width
-        width_row = QHBoxLayout()
-        width_row.addWidget(QLabel(tr("Line Width:")))
-        self.width_spin = QSpinBox()
-        self.width_spin.setRange(1, 10)
-        self.width_spin.setValue(1)
-        self.width_spin.setSuffix(" px")
-        self.width_spin.setToolTip(
-            tr("Pixel band width around the drawn path.\n"
-               "1 = exactly the drawn pixels.\n"
-               "Higher values capture a wider perpendicular band.")
-        )
-        width_row.addWidget(self.width_spin)
-        layout.addLayout(width_row)
-
-        # Line list
-        layout.addWidget(QLabel(tr("Drawn Lines:")))
         self.line_list = QListWidget()
         self.line_list.setMaximumHeight(140)
-        self.line_list.setToolTip(tr("Each drawn line and its pixel count"))
-        layout.addWidget(self.line_list)
+        self.line_list.setToolTip(tr("Your lines, and how long each is"))
+        body.addWidget(self.line_list)
 
-        # Undo / Clear buttons
-        btn_row = QHBoxLayout()
+        row = QHBoxLayout()
         self.undo_btn = QPushButton(tr("Undo"))
-        self.undo_btn.setToolTip(tr("Remove the last drawn line (Ctrl+Z)"))
+        self.undo_btn.setToolTip(tr("Take away the last line"))
         self.clear_btn = QPushButton(tr("Clear All"))
-        self.clear_btn.setToolTip(tr("Remove all drawn lines"))
-        btn_row.addWidget(self.undo_btn)
-        btn_row.addWidget(self.clear_btn)
-        layout.addLayout(btn_row)
+        self.clear_btn.setToolTip(tr("Take away all lines"))
+        for button in (self.undo_btn, self.clear_btn):
+            button.setObjectName("secondaryButton")
+            row.addWidget(button)
+        body.addLayout(row)
 
-        # Output size info
-        self.output_label = QLabel(tr("Output: —"))
-        self.output_label.setObjectName("infoLabel")
-        self.output_label.setWordWrap(True)
-        layout.addWidget(self.output_label)
+        rows = Rows()
+        self.width_spin = number_box(
+            1, 10, tr("How wide a strip along the line is taken. 1 is only the line itself."))
+        rows.add(tr("Line width:"), self.width_spin)
+        body.addLayout(rows)
+        self._show_lines(0)
 
-        layout.addStretch()
+    def _show_lines(self, count):
+        """Nothing to list or to take away before the first line."""
+        for widget in (self.line_list, self.undo_btn, self.clear_btn):
+            widget.setVisible(count > 0)
 
     def _connect_signals(self):
         self.width_spin.valueChanged.connect(self._on_width_changed)
@@ -106,15 +78,16 @@ class SlitTearControls(QGroupBox):
 
     def update_line_list(self, drawing_canvas):
         """Refresh the line list from the DrawingCanvas model."""
-        from ui.widgets.drawing_canvas import DrawingCanvas as DC
-
         self.line_list.clear()
         rasterized = drawing_canvas.rasterize_all()
         for i, pixels in enumerate(rasterized):
             color = drawing_canvas.get_color(i)
-            item = QListWidgetItem(tr("Line {value}: {pixels} px", value=i + 1, pixels=len(pixels)))
+            item = QListWidgetItem(
+                tr("Line {value}: {pixels} px", value=i + 1, pixels=len(pixels)))
             item.setForeground(color)
             self.line_list.addItem(item)
+
+        self._show_lines(len(rasterized))
 
         # Sync lines to project state for the processor
         self._state.slittear_lines = drawing_canvas.lines
@@ -124,10 +97,8 @@ class SlitTearControls(QGroupBox):
         vs = self._state.video_source
         lines = getattr(self._state, "slittear_lines", [])
         if not vs or not lines:
-            self.output_label.setText(tr("Output: —"))
+            self.tell(tr("Draw a line on the picture first.") if vs else "")
             return
-
-        from ui.widgets.drawing_canvas import DrawingCanvas
 
         total_pixels = 0
         for line in lines:
@@ -145,8 +116,9 @@ class SlitTearControls(QGroupBox):
         sampling = self._state.sampling_rate
         num_frames = max(1, (last - initial) // sampling + 1)
 
-        self.output_label.setText(
+        self.tell(
+            tr("A picture of {width} × {height} px from {num_frames} frames", width=num_frames,
+               height=height, num_frames=num_frames),
             counted(len(lines), "Output: {width} × {height} px\n(1 line, {pixels} sampled pixels)",
                     "Output: {width} × {height} px\n({n} lines, {pixels} sampled pixels)",
-                    width=num_frames, height=height, pixels=total_pixels)
-        )
+                    width=num_frames, height=height, pixels=total_pixels))

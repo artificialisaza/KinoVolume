@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 
 from lab import charts, package
 from ui.lab import style
+from ui.widgets.allow import allow
 from utils.language import tr
 from utils.settings import load_setting, save_setting
 
@@ -115,8 +116,11 @@ class ExportDialog(QDialog):
         """The boxes for the formats, and the one for the dots of a PNG."""
         boxes, row = self._ticks(_FORMATS, on), QHBoxLayout()
         dpi = self._choice(_DPI, tr("Dots of a PNG"))
-        boxes["png"].toggled.connect(dpi.setEnabled)
-        dpi.setEnabled("png" in on)
+        
+        def only_for_png(ticked):
+            allow(dpi, ticked, tr("Tick PNG first"))
+        boxes["png"].toggled.connect(only_for_png)
+        only_for_png("png" in on)
         for box in boxes.values():
             row.addWidget(box)
         row.addWidget(dpi)
@@ -196,8 +200,8 @@ class ExportDialog(QDialog):
         if self.kind() < 0:
             return
         chosen = {CHARTS: self.formats, TABLES: self.names}.get(self.kind())
-        self.buttons.button(QDialogButtonBox.Save).setEnabled(
-            chosen is None or bool(self._ticked(chosen)))
+        allow(self.buttons.button(QDialogButtonBox.Save), chosen is None or self._ticked(chosen),
+              tr("Tick at least one"))
 
     def specs(self):
         """``(title, spec)`` of the charts to save."""

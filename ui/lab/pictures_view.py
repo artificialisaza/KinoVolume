@@ -13,20 +13,22 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QScrollArea, QSlider, QToolButton, QToolTip, QVBoxLayout,
-    QWidget)
+    QComboBox, QLabel, QScrollArea, QSlider, QToolTip, QVBoxLayout, QWidget)
 
 from lab import coding, pictures
 from lab.model import Shot
 from lab.units import clock, seconds
+from ui import icons
 from ui.lab import style
 from ui.lab.canvas import image_of
 from ui.lab.choices import (
     CHOSEN, FILMS, MARKED, SHOTS, FilmsButton, fill, kinds, sections_of)
 from ui.lab.on_volume import WordTarget, word_in
+from ui.lab.parts import ControlRow, label, tool_button
 from ui.lab.picture_files import Part
 from ui.lab.picture_loader import PictureLoader, Wanted
 from ui.lab.pictures_dialog import PicturesDialog
+from ui.widgets.info_button import InfoButton
 from utils.language import tr
 
 ONE_SCALE, OWN_SCALE = "one", "own"
@@ -640,17 +642,15 @@ class PicturesView(QWidget):
             self.kind.addItem(kind.title, name)
             self.kind.setItemData(self.kind.count() - 1, kind.about, Qt.ToolTipRole)
         self.kind.currentIndexChanged.connect(lambda _: self._on_kind())
-        self.explain = QToolButton()
-        self.explain.setText("?")
-        self.explain.setToolTip(tr("How this picture is made, and when it misleads"))
-        self.explain.clicked.connect(lambda: self.method_wanted.emit(
-            self.canvas.kind if self.canvas.kind not in pictures.STILLS else "stills"))
+        self.explain = tool_button(
+            tr("About This Picture"), "", tr("How this picture is made, and when it misleads"),
+            lambda: self.method_wanted.emit(
+                self.canvas.kind if self.canvas.kind not in pictures.STILLS else "stills"))
         self.sort = QComboBox()
         self.sort.setAccessibleName(tr("Sort by"))
         self.sort.setMinimumWidth(150)
         self.sort.activated.connect(lambda _: self._on_sort())
-        self.falling = QToolButton()
-        self.falling.setCheckable(True)
+        self.falling = tool_button(tr("First to Last"), "up", checks=True)
         self.falling.toggled.connect(lambda _: self._on_sort())
         self.size = QSlider(Qt.Horizontal)
         self.size.setRange(*SIZES)
@@ -671,23 +671,17 @@ class PicturesView(QWidget):
         self.loader.changed.connect(self.bar.update)
         self.count = QLabel()
         self.count.setFont(style.digits(11))
-        self.save = QToolButton()
-        self.save.setText(tr("Save…"))
-        self.save.setToolTip(tr("Save these pictures on one sheet, or each as a file"))
-        self.save.clicked.connect(lambda: self.save_wanted.emit())
-        above, below = QHBoxLayout(), QHBoxLayout()
-        for bar, widgets in (
-                (above, (QLabel(tr("Show")), self.what, self.films, QLabel(tr("as")), self.kind,
-                         self.explain)),
-                (below, (QLabel(tr("Sort by")), self.sort, self.falling, self.scale, self.bar))):
-            bar.setContentsMargins(8, 4, 8, 4)
-            bar.setSpacing(6)
-            for widget in widgets:
-                bar.addWidget(widget)
-            bar.addStretch(1)
-        above.addWidget(self.count)
-        below.addWidget(self.size)
-        below.addWidget(self.save)
+        self.save = tool_button(tr("Save Pictures…"), "camera",
+                                tr("Save these pictures on one sheet, or each as a file"),
+                                lambda: self.save_wanted.emit())
+        above, below = ControlRow(), ControlRow(below=True)
+        above.put(label(tr("Pictures of")), self.what, self.films, label(tr("as")), self.kind,
+                  InfoButton("picture_kinds"), self.explain)
+        above.add_stretch()
+        above.put(self.count, InfoButton("pictures"))
+        below.put(label(tr("Sort by")), self.sort, self.falling, self.scale, self.bar)
+        below.add_stretch()
+        below.put(label(tr("Size")), self.size, self.save)
         self.area = QScrollArea()
         self.area.setWidget(self.canvas)
         self.area.setWidgetResizable(True)
@@ -700,9 +694,9 @@ class PicturesView(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addLayout(above)
+        column.addWidget(above)
         column.addWidget(self.area, 1)
-        column.addLayout(below)
+        column.addWidget(below)
         for signal in (session.changed, session.replaced):
             signal.connect(self._fill)
         session.features_changed.connect(self._fill_measures)
@@ -742,8 +736,14 @@ class PicturesView(QWidget):
 
     def _on_sort(self):
         falling = self.falling.isChecked()
-        self.falling.setText("↓" if falling else "↑")
-        self.falling.setToolTip(tr("The largest first") if falling else tr("The smallest first"))
+        if self.sort.currentData() in (None, pictures.TIME):
+            words = tr("Last to First") if falling else tr("First to Last")
+        else:
+            words = tr("Largest first") if falling else tr("Smallest first")
+        self.falling.setText(words)
+        self.falling.setAccessibleName(self.falling.text())
+        icons.put(self.falling, "down" if falling else "up", 15)
+        self.falling.setToolTip(tr("{order}. Click to turn it round", order=words))
         self.canvas.sort_by(self.sort.currentData() or pictures.TIME, falling)
 
     def _show_count(self):

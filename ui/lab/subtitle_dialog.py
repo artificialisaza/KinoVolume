@@ -5,12 +5,14 @@ import re
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QHeaderView,
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from ui.widgets.allow import allow
 
 from lab import LabError, imports, subtitles
 from lab.units import clock, seconds
 from lab.wording import number, with_unit
+from ui.widgets.number_field import NumberField
 from utils.language import counted, tr
 
 _LANGUAGE = re.compile(r"\.([a-z]{2})(?:-[a-z]{2,4})?\.\w+$", re.IGNORECASE)     # film.es.srt
@@ -40,13 +42,13 @@ class SubtitleDialog(QDialog):
             self.film.addItem(source.title, source.id)
         self.film.setCurrentIndex(max(0, self.film.findData(_film_of(name, session))))
         self.name = QLineEdit(_name_of(name))
-        self.shift = QDoubleSpinBox()
+        self.shift = NumberField()
         self.shift.setRange(-_LONGEST, _LONGEST)
         self.shift.setDecimals(2)
         self.shift.setSingleStep(0.1)
         self.shift.setSuffix(" s")
         self.shift.setToolTip(tr("More than 0 shows them later, less than 0 earlier"))
-        here = QPushButton(tr("First one here"))
+        here = QPushButton(tr("First One Here"))
         here.setToolTip(tr("Move all, so that the first one begins at the frame that the Lab "
                            "shows now"))
         here.setAutoDefault(False)
@@ -70,6 +72,7 @@ class SubtitleDialog(QDialog):
             form.addRow(tr("{title}:", title=title), row)
 
         self.preview = QTableWidget(0, 3)
+        self.preview.setTabKeyNavigation(False)
         self.preview.setAccessibleName(tr("Subtitles"))
         self.preview.setHorizontalHeaderLabels([tr("Start"), tr("Length"), tr("Text")])
         self.preview.verticalHeader().hide()
@@ -140,7 +143,7 @@ class SubtitleDialog(QDialog):
                 self.preview.setItem(row, column, cell)
         self.problems.setPlainText("\n".join(self.plan.problems if self.plan else ()))
         self.problems.setVisible(bool(self.plan and self.plan.problems))
-        self.take.setEnabled(bool(self.plan and self.plan.new))
+        allow(self.take, self.plan and self.plan.new, tr("There is nothing new in this file"))
 
     def _put_here(self):
         """Move them all: the first one begins at the frame on screen."""

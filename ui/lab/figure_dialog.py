@@ -8,7 +8,7 @@ from functools import partial
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QSlider, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from lab import package
@@ -21,6 +21,8 @@ from ui.lab.volume_drawing import Scene
 from ui.preview.render_video import RATES, SIZES
 from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent)
+from ui.widgets.allow import allow
+from ui.widgets.number_field import NumberField
 from utils.language import tr
 from utils.settings import load_setting, save_setting
 
@@ -240,7 +242,7 @@ class FigureDialog(QDialog):
                                tr("The video goes through the film while one looks at it"), True)
         self.move = self._box([(title, name) for name, title in figure.CAMERA_MOVES.items()],
                               tr("Camera"))
-        self.length = QDoubleSpinBox()
+        self.length = NumberField()
         self.length.setRange(0.5, 600)
         self.length.setDecimals(1)
         self.length.setSuffix(" s")
@@ -337,8 +339,8 @@ class FigureDialog(QDialog):
 
     def _draw(self):
         """The figure in small, with the small pictures that are there already."""
-        self.columns.setEnabled(self.is_sheet())
-        self.whole.setEnabled(self.which.currentData() == ONE)
+        allow(self.columns, self.is_sheet(), tr("Only for a sheet of several pictures"))
+        allow(self.whole, self.which.currentData() == ONE, tr("Only for one picture"))
         view, ratio = self.view(), self.devicePixelRatioF()
         room = [round(side * ratio) for side in _PREVIEW]
         self.moment.setVisible(self.is_video())
@@ -365,9 +367,10 @@ class FigureDialog(QDialog):
                     self.times.itemData(index), *size))
         self.preview.setPixmap(self._on_ground(image, view.ground, ratio))
         self.about.setText(self._say(view, drawing))
-        self.buttons.button(QDialogButtonBox.Save).setEnabled(
-            not self.is_video() or self.scan.isChecked()
-            or self.move.currentData() != figure.STILL)
+        allow(self.buttons.button(QDialogButtonBox.Save),
+              not self.is_video() or self.scan.isChecked()
+              or self.move.currentData() != figure.STILL,
+              tr("Nothing moves yet: choose a movement, or let the frame travel"))
 
     def _draw_sheet(self, room):
         sheet, planes = self.sheet().settled(), self._planes[:MOST_ON_SHEET]

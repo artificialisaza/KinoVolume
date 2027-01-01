@@ -6,12 +6,10 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
-from models.result import result_kind, result_mode
+from models.result import KIND_NAMES, result_kind, result_mode
 from utils import unsaved
 from utils.captures import clean_name
 from utils.language import tr
-
-_KINDS = {"cuboid_fill": tr("Cuboid, filled"), "orthogonal": tr("Slices, crossed")}
 
 
 @dataclass(eq=False)
@@ -31,7 +29,7 @@ class ShelvedResult:
         """What it is: the film and the kind of volume."""
         if self.result is None:
             return tr("{basename} (unfinished)", basename=os.path.basename(self.folder))
-        kind = _KINDS.get(result_kind(self.result)) or tr(result_mode(self.result) or "Picture")
+        kind = KIND_NAMES.get(result_kind(self.result)) or tr(result_mode(self.result) or "Picture")
         film = self.result.get("video_name")
         return f"{film} · {kind}" if film else kind
 

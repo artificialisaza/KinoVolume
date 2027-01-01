@@ -8,12 +8,13 @@ from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionMo
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu,
-    QStyledItemDelegate, QTableView, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+    QStyle, QStyledItemDelegate, QTableView, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from lab import tables
 from lab.model import Annotation
 from lab.wording import number, unit_name
 from ui.lab import style
+from ui.widgets.info_button import InfoButton
 from utils.language import tr
 
 _DELAY = 120                    # ms after a change, so that a drag isn't a table each time
@@ -37,7 +38,9 @@ _NOT_FIRST = ("unit_id", "source_id")
 _FIXED = ("type", "origin", "transition", "member_type")   # their values are words of the program
 _TITLES = {"film_title": tr("Film"), "start_timecode": tr("Start"), "end_timecode": tr("End"),
            "duration_s": tr("Duration (s)"), "start_s": tr("Start (s)"), "end_s": tr("End (s)"),
-           "share_of_film_percent": tr("Of film (%)"), "value": tr("Value"), "theme": tr("Group")}
+           "share_of_film_percent": tr("Of film (%)"), "value": tr("Value"), "theme": tr("Group"),
+           "category": tr("Word")}
+_SAID = {"annotation": tr("section")}       # as the rest of the Lab says it; files keep theirs
 
 _COMBINE = ((tr("Mean"), "mean"), (tr("Median"), "median"), (tr("Lowest"), "lowest"),
             (tr("Highest"), "highest"), (tr("Variation"), "variation"))
@@ -74,7 +77,7 @@ def _shown(value, column=""):
     if column == "unit":
         return unit_name(value)
     if column in _FIXED and value:
-        return tr(value, sense="value")
+        return _SAID.get(value) or tr(value, sense="value").replace("_", " ")
     return number(value) if isinstance(value, (int, float)) else str(value)
 
 
@@ -293,6 +296,7 @@ class _View(QTableView):
     def __init__(self):
         super().__init__()
         self.on_key = None
+        self.setTabKeyNavigation(False)         # Tab goes on; arrows go from cell to cell
 
     def keyPressEvent(self, event):
         if event.matches(QKeySequence.Copy):
@@ -355,6 +359,7 @@ class DataTable(QWidget):
         self.count = QLabel()
         self.count.setFont(style.digits(11))
         columns = QToolButton()
+        columns.setObjectName("small")
         columns.setText(tr("Columns"))
         columns.setAccessibleName(tr("Choose columns"))
         columns.setPopupMode(QToolButton.InstantPopup)
@@ -362,6 +367,7 @@ class DataTable(QWidget):
         self._menu.aboutToShow.connect(lambda: self._columns_menu(self._menu))
         columns.setMenu(self._menu)
         copy = QToolButton()
+        copy.setObjectName("small")
         copy.setText(tr("Copy"))
         copy.setToolTip(tr("Copy the chosen rows, or all, to paste them into a spreadsheet"))
         copy.clicked.connect(lambda: self.copy())
@@ -451,7 +457,10 @@ class DataTable(QWidget):
                 texts = [self.model.title(name) + "    ", *(
                     self.model.data(self.model.index(row, index)) or ""
                     for row in range(min(_LOOKED_AT, self.model.rowCount())))]
-                wide = min(_WIDEST, 18 + max(metrics.horizontalAdvance(text) for text in texts))
+                wide = 18 + max(metrics.horizontalAdvance(text) for text in texts)
+                if self._has_colors(index):     # a small square stands before the word
+                    wide += self.view.style().pixelMetric(QStyle.PM_SmallIconSize) + 8
+                wide = min(_WIDEST, wide)
                 if self.model.total:            # else it would be only that of the title
                     self._widths[name] = wide
             else:
@@ -463,6 +472,10 @@ class DataTable(QWidget):
                                 if name in self.model.columns else -1, order)
         header.blockSignals(False)
 
+    def _has_colors(self, column):
+        return any(self.model.data(self.model.index(row, column), Qt.DecorationRole) is not None
+                   for row in range(min(_LOOKED_AT, self.model.rowCount())))
+
     def _columns_menu(self, menu=None):
         menu = menu or QMenu(self)
         menu.clear()
@@ -472,7 +485,7 @@ class DataTable(QWidget):
             action.setChecked(not self.view.isColumnHidden(index))
             action.toggled.connect(lambda on, name=name: self.show_column(name, on))
         menu.addSeparator()
-        menu.addAction(tr("As at first"), self.reset_columns)
+        menu.addAction(tr("As at First"), self.reset_columns)
         return menu
 
     def show_column(self, name, on):
@@ -585,10 +598,17 @@ class TablesPanel(QTabWidget):
         self.setDocumentMode(True)
         self.tabBar().setDrawBase(False)
         export = QToolButton()
-        export.setText(tr("Export…"))
+        export.setObjectName("small")
+        export.setText(tr("Export Tables…"))
         export.setToolTip(tr("Save tables for a spreadsheet or a statistics program"))
         export.clicked.connect(lambda: self.export_wanted.emit())
-        self.setCornerWidget(export)
+        corner = QWidget()
+        row = QHBoxLayout(corner)
+        row.setContentsMargins(0, 0, 5, 0)      # ends where the row below it ends
+        row.setSpacing(4)
+        row.addWidget(InfoButton("tables"))
+        row.addWidget(export)
+        self.setCornerWidget(corner)
         self.every_value = QCheckBox(tr("All values"))
         self.every_value.setToolTip(tr("Show each value of a measurement in a row of its own.\n"
                                        "Off: one row for each item, with its main value"))

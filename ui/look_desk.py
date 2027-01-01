@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 
 from models.result import result_kind, scene_id
 from ui.preview import look as looks
+from ui.widgets.allow import allow
 from utils import preferences
 from utils.language import tr
 from utils.named_store import NamedStore
@@ -237,7 +238,8 @@ class SaveLookDialog(QDialog):
 
     def _refresh(self, *_):
         name, parts = self.chosen()
-        self.save_btn.setEnabled(bool(name and parts))
+        allow(self.save_btn, name and parts,
+              tr("Give it a name first") if not name else tr("Tick at least one part"))
 
     def chosen(self):
         return (" ".join(self.name.text().split()),

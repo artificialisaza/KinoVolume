@@ -7,26 +7,26 @@ Sections are brackets under the block, regions with a time are tubes, points are
 from dataclasses import replace
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QSizePolicy, QSlider, QToolButton, QVBoxLayout,
-    QWidget)
+    QCheckBox, QLabel, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
 from lab.units import seconds
 from ui.lab import style
-from ui.lab.boxes import VIEWS, BoxCamera, Pictures, clamp_zoom, place_under
+from ui.lab.boxes import BoxCamera, Pictures, clamp_zoom, place_under
 from ui.lab.canvas import image_of
 from ui.lab.marks_list import MarksButton
-from ui.lab.on_volume import Marker, MarkingButton, WordTarget
-from ui.lab.volume_drawing import EVERYTHING, Scene, VolumeDrawing, measured
+from ui.lab.on_volume import FIT, LookFrom, Marker, MarkingButton, WordTarget
+from ui.lab.parts import FlowBar, tool_button
+from ui.lab.volume_drawing import Scene, VolumeDrawing, measured
 from ui.preview.navigation import Navigation, NavigationSettings
-from ui.widgets.choice import Choice
+from ui.widgets.info_button import InfoButton
 from utils.language import tr
 
 _REACH = 8
 _DRAG = 4
-_FIT = "Fit"
+_ROOM_FOR_WORDS = 430           # the slider for the depth comes after the other controls
 
 
 class Hand(Navigation):
@@ -230,15 +230,8 @@ class VolumeView(QWidget):
     def __init__(self, session, tools, service, parent=None):
         super().__init__(parent)
         self.canvas = VolumeCanvas(session, tools, service)
-        self.view = Choice(["View…", _FIT, *VIEWS])
-        self.view.setAccessibleName(tr("Look from"))
-        self.view.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.view.setMinimumContentsLength(4)
-        self.view.setFixedWidth(46 + self.view.fontMetrics().horizontalAdvance(tr("View…")))
-        self.view.view().setMinimumWidth(130)       # the list is wider than the closed box
-        self.view.setToolTip(tr("Look at the volume from a fixed side.\n"
-                                "Fit: as near as possible with everything in sight"))
-        self.view.activated.connect(self._on_view)
+        self.view = LookFrom()
+        self.view.wanted.connect(self._on_view)
         self.solid = QCheckBox(tr("Solid"))
         self.solid.setToolTip(tr("Show the film as a block that begins at the current frame.\n"
                                  "Off: three planes that cross at the crosshair"))
@@ -254,52 +247,32 @@ class VolumeView(QWidget):
         self.depth.setToolTip(tr("How deep the volume is drawn. This changes no measurement"))
         self.depth.valueChanged.connect(self.canvas.set_depth)
         self.depth_name = QLabel(tr("Depth"))
-        self._bar = bar = QHBoxLayout()
-        bar.setContentsMargins(6, 2, 6, 2)
-        bar.setSpacing(6)
-        for widget in (self.view, self.solid, self.marks, self.marking, self.depth_name,
-                       self.depth):
-            bar.addWidget(widget)
-        bar.addStretch(1)
-        self.save = QToolButton()
-        self.save.setText(tr("Save…"))
-        self.save.setToolTip(tr("Save this view as a picture or a video"))
-        self.save.clicked.connect(lambda: self.figure_wanted.emit())
-        bar.addWidget(self.save)
-        for button in (self.marks, self.marking, self.save):
-            button.setStyleSheet("padding: 3px 6px")
-        self.marks.setStyleSheet("padding: 3px 14px 3px 6px")
+        self.save = tool_button(tr("Save View…"), "camera",
+                                tr("Save this view as a picture or a video"),
+                                lambda: self.figure_wanted.emit())
+        # In two lines when the panel is narrow: here the words matter more than some height
+        bar = FlowBar(self.view, self.solid, self.marks, InfoButton("volume_marks"),
+                      self.marking, self.save, self.depth_name, self.depth)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
         column.addWidget(self.canvas, 1)
-        column.addLayout(bar)
+        column.addWidget(bar)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
     def resizeEvent(self, event):
         """In a narrow panel the slider does without its name, which its tooltip has too, and
         then goes: better than buttons that can't be read."""
+        room = self.width() - _ROOM_FOR_WORDS
+        self.depth.setVisible(room >= 0)
+        self.depth_name.setVisible(room >= self.depth_name.sizeHint().width())
         super().resizeEvent(event)
-        spare = self.width() - self.minimumSizeHint().width()
-        self.depth.setVisible(spare >= self.depth.minimumWidth() + self._bar.spacing())
-        self.depth_name.setVisible(spare >= self.depth.minimumWidth() + 2 * self._bar.spacing()
-                                   + self.depth_name.sizeHint().width())
 
-    def minimumSizeHint(self):
-        """With all buttons, without the slider."""
-        widgets = (self.view, self.solid, self.marks, self.marking, self.save)
-        edges = self._bar.contentsMargins()
-        return QSize(sum(max(widget.minimumWidth(), widget.minimumSizeHint().width())
-                         for widget in widgets) + len(widgets) * self._bar.spacing()
-                     + edges.left() + edges.right(), super().minimumSizeHint().height())
-
-    def _on_view(self, index):
-        name = self.view.itemText(index)
-        if name == _FIT:
+    def _on_view(self, name):
+        if name == FIT:
             self.canvas.fit()
-        elif index:
+        else:
             self.canvas.camera.view(name)
-        self.view.setCurrentIndex(0)
 
     def state(self):
         camera = self.canvas.camera

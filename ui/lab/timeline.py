@@ -108,7 +108,7 @@ class Timeline(WordTarget, FilmView):
             return self._rows
         session = self.session
         project, source = session.project, session.source_id
-        rows = [_Row("ruler", tr("Time"), _RULER), _Row("overview", tr("Whole film"), _OVERVIEW)]
+        rows = [_Row("ruler", tr("Time"), _RULER), _Row("overview", tr("Whole Film"), _OVERVIEW)]
         shots = project.in_source("shots", source) if source else []
         rows.append(self._with_items(_Row("shots", tr("Shots  {value}",
                                                       value=len(shots) or ''), _ROW), shots))

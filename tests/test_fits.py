@@ -43,6 +43,15 @@ def cut_off(top):
     for widget in top.findChildren(QWidget):
         if not widget.isVisible() or widget.visibleRegion().isEmpty():
             continue
+        if isinstance(widget, (QComboBox, QAbstractSpinBox, QAbstractButton)):
+            high, room = widget.minimumSizeHint().height(), widget.parentWidget().rect()
+            if isinstance(widget, QComboBox):       # the list beside a player is a low one
+                high = widget.fontMetrics().height() + 8
+            name = widget.accessibleName() or widget.objectName() or type(widget).__name__
+            if widget.height() < high - 1:
+                found.append(f"{name} ({widget.height()} of {high} high)")
+            if not (room.top() <= widget.y() and widget.geometry().bottom() <= room.bottom()):
+                found.append(f"{name} (reaches out of its row)")
         if isinstance(widget, (QComboBox, QAbstractSpinBox)):
             text = (QComboBox.currentText(widget) if isinstance(widget, QComboBox)
                     else widget.text())
@@ -66,10 +75,14 @@ def cut_off(top):
 
 def report():
     app = QApplication([])
+    from ui.appearance import dress
+    dress(app)
     app.setStyleSheet((ROOT / "resources/styles/theme.qss").read_text(encoding="utf-8"))
     from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES
     from ui.main_window import MainWindow
     from ui.tour import example_film
+    from ui.widgets.section import Section
+    from utils.language import tr
     window, found = MainWindow(), {}
     window.resize(*SIZE)
     window.show()
@@ -87,8 +100,10 @@ def report():
     look("start")
     window.video_panel.open_path(example_film())
     stack, gaps = window.mode_controls_stack, {}
-    for mode in ("Cuboid", "Cylinder", "Rings", "Slice", "Slit-scan", "Slit-tear", "Cuboid"):
-        window.mode_selector.combo.setCurrentText(mode)
+    for section in window.sidebar_widget.findChildren(Section):
+        section.set_open(True)
+    for mode in (*window.mode_selector.tiles, "cuboid_void"):
+        window.mode_selector.choose(mode)
         look(mode)
         page = stack.currentWidget()
         lists = [box for box in page.findChildren(QComboBox) if box.isVisible()]
@@ -107,8 +122,18 @@ def report():
         settle()
         above, below = window.mode_selector.geometry(), window.export_controls.geometry()
         gaps[mode] = below.top() - above.bottom() - page.sizeHint().height()
+    for button, number in ((window._btn_results, 88), (window.queue_desk.button, None)):
+        if number:
+            button.save_all_btn.setText(tr("Save All ({waiting})", waiting=number))
+            button.discard_all_btn.setText(
+                tr("Move All Unsaved to Trash ({waiting})", waiting=number))
+        button.open()
+        settle()
+        if texts := cut_off(button.popup):
+            found[type(button).__name__] = texts
+        button.popup.hide()
     window.show_lab()
-    for number, name in enumerate(("One film", "Films", "Sections", "Charts", "Pictures")):
+    for number, name in enumerate(("One Film", "Films", "Sections", "Charts", "Pictures")):
         window._lab.show_page(number)
         look(f"Lab, {name}")
     lab = window._lab

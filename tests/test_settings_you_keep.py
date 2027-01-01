@@ -7,9 +7,7 @@ import shutil
 import cv2
 import numpy as np
 import pytest
-from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QKeySequence
-from PySide6.QtTest import QTest
 
 from models import presets, recipe, session_file
 from models.project_state import ProjectState
@@ -61,7 +59,8 @@ def window(fake_interactor, monkeypatch, numbered_video, tmp_path):
     window = MainWindow()
     window.state.output_dir = str(tmp_path / "out")
     names = iter(f"numbers_{number}" for number in range(1, 99))
-    monkeypatch.setattr(window.export_controls, "_build_subfolder_name", lambda: next(names))
+    monkeypatch.setattr(window.export_controls, "get_output_dir",
+                        lambda: os.path.join(window.state.output_dir, next(names)))
     window.video_panel.open_path(str(numbered_video))
     yield window
     monkeypatch.setattr(SessionDesk, "ask_about_changes", lambda self: "discard")
@@ -174,13 +173,11 @@ def test_the_panels_show_a_recipe_and_change_nothing_in_it(window, mode):
     getattr(panel, "_sync_to_state", lambda: None)()
     run_interface(0.05)
     assert recipe.take(window.state)["settings"] == shown["settings"]
-    assert window.mode_selector.combo.currentText() == mode
-    assert window.mode_selector.current_mode() == mode if hasattr(
-        window.mode_selector, "current_mode") else True
+    assert window.mode_selector.current_mode() == mode
 
 
 def test_dragging_the_circle_reaches_the_numbers(window):
-    window.mode_selector.combo.setCurrentText("Cylinder")
+    window.mode_selector.choose("Cylinder")
     window.frame_viewer.cylinder_center_dragged.emit(120, 80)
     window.cylinder_controls.radius_spin.setValue(33)
     assert (window.state.cylinder_center_x, window.state.cylinder_center_y) == (120, 80)
@@ -190,7 +187,7 @@ def test_dragging_the_circle_reaches_the_numbers(window):
 
 
 def test_dragging_the_centre_of_the_rings_reaches_the_numbers(window):
-    window.mode_selector.combo.setCurrentText("Rings")
+    window.mode_selector.choose("Rings")
     window.frame_viewer.rings_center_dragged.emit(130, 70)
     window.rings_controls.reverse_check.click()
     assert (window.state.rings_center_x, window.state.rings_center_y) == (130, 70)
@@ -200,7 +197,7 @@ def test_dragging_the_centre_of_the_rings_reaches_the_numbers(window):
 
 def test_undo_and_redo_go_through_the_steps(window):
     desk, controls = window.settings_desk, window.slice_controls
-    window.mode_selector.combo.setCurrentText("Slice")
+    window.mode_selector.choose("Slice")
     _settle(window)
     controls.position_spin.setValue(40)
     _settle(window)
@@ -219,13 +216,13 @@ def test_undo_and_redo_go_through_the_steps(window):
 
 
 def test_undo_across_a_change_of_mode_shows_that_mode(window):
-    window.mode_selector.combo.setCurrentText("Rings")
+    window.mode_selector.choose("Rings")
     _settle(window)
     window.rings_controls.cx_spin.setValue(20)
     _settle(window)
     window.settings_desk.undo()
     window.settings_desk.undo()
-    assert window.state.current_mode == window.mode_selector.combo.currentText() == "Cuboid"
+    assert window.state.current_mode == window.mode_selector.current_mode() == "Cuboid"
     assert window.mode_controls_stack.currentWidget() is window.cuboid_controls
 
 
@@ -277,7 +274,7 @@ def test_another_film_starts_a_new_history(window, tmp_path):
 
 
 def test_drawn_lines_come_back(window):
-    window.mode_selector.combo.setCurrentText("Slit-tear")
+    window.mode_selector.choose("Slit-tear")
     _settle(window)
     window._drawing_canvas.set_lines([[(1, 2), (30, 40)]])
     _settle(window)
@@ -364,7 +361,7 @@ def test_a_damaged_file_of_presets_is_set_aside(qapp, tmp_path):
 
 
 def test_the_menu_offers_built_in_and_own_presets(window):
-    window.mode_selector.combo.setCurrentText("Rings")
+    window.mode_selector.choose("Rings")
     window.settings_desk.presets.save("Rings", "My ripples", recipe.take(window.state))
     window.settings_desk._fill_menu()
     texts = [action.text() for action in window.settings_desk.menu.actions()]
