@@ -9,13 +9,14 @@ import logging
 from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QLineEdit,
-    QMenu, QPlainTextEdit, QTextEdit,
+    QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox,
+    QLineEdit, QMenu, QPlainTextEdit, QTextEdit,
 )
 
 from models.frame_service import FORWARD, REVERSE, FrameService
 from ui.preview.known_cuts import CutLoader
 from ui.widgets.film_sound import FilmSound
+from ui.widgets.focus_ring import came_by_key
 from ui.widgets.transport_bar import SPEEDS
 from utils.language import tr
 
@@ -33,6 +34,9 @@ def key_is_free(key, focused):
     """Whether the widget with the focus leaves *key* to the view."""
     if isinstance(focused, TYPING_WIDGETS):
         return False
+    if isinstance(focused, QAbstractButton) and came_by_key(focused) and (
+            key == Qt.Key_Space or key in _ARROW_KEYS and focused.group() is not None):
+        return False                    # Space presses it, arrows go to the next of its group
     return key not in _ARROW_KEYS or not isinstance(focused, _ARROW_WIDGETS)
 
 
@@ -245,7 +249,8 @@ class Playback(QObject):
 
     def _on_button(self, name):
         # Clicking a button doesn't take the focus from a number box on macOS.
-        self._viewer.setFocus(Qt.MouseFocusReason)
+        if not came_by_key(QApplication.focusWidget()):
+            self._viewer.setFocus(Qt.MouseFocusReason)
         self._actions[name]()
 
     # --- cuts ---

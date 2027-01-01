@@ -14,6 +14,7 @@ from ui.preview.render_video import RATES, SIZES, SpinAndScan, VideoJob, VideoSe
 from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent,
 )
+from ui.widgets.allow import allow, hold
 from ui.widgets.choice import Choice
 from ui.widgets.number_field import NumberField
 from utils.captures import captures_name
@@ -89,8 +90,8 @@ class RenderDialog(QDialog):
         self.spin.setChecked(spinning)
         self.scan = QCheckBox(tr("Scan"))
         self.scan.setChecked(scanning)
-        self.scan.setEnabled(view.scan.on)
         self.scan.setToolTip(tr("Let the frame travel, from the start of its way"))
+        allow(self.scan, view.scan.on, tr("Switch on “Scan” in the 3D View first"))
         moving.addWidget(self.spin)
         moving.addWidget(self.scan)
         moving.addStretch()
@@ -272,8 +273,8 @@ class RenderDialog(QDialog):
 
     def _on_what(self, *_):
         as_set = self.what.currentData() == "set"
-        self._moving.setEnabled(as_set)
-        self.length.setEnabled(as_set)
+        hold(self._moving, as_set, tr("A camera move brings its own"))
+        allow(self.length, as_set, tr("A camera move has its own length"))
         films = self.films()
         if as_set:
             self._usual_length()
@@ -291,7 +292,8 @@ class RenderDialog(QDialog):
 
     def _on_kind(self, *_):
         blender = self._for_blender()
-        self.background.setEnabled(not is_transparent(self.kind.currentText()))
+        allow(self.background, not is_transparent(self.kind.currentText()),
+              tr("This kind of file has no background: it is see-through"))
         for box in (self.title, self.credit, self._fades):
             box.setEnabled(not blender)
             box.setToolTip(tr("Not part of a Blender scene") if blender else "")
@@ -354,10 +356,11 @@ class RenderDialog(QDialog):
         self.job.start()
 
     def _show_running(self, running):
-        self._options.setEnabled(not running)
+        wait = tr("Wait until the video is finished, or cancel it.")
+        hold(self._options, not running, wait)
         self.progress.setVisible(running)
-        self.test_button.setEnabled(not running)
-        self.render_button.setEnabled(not running)
+        for button in (self.test_button, self.render_button):
+            allow(button, not running, wait)
         self.close_button.setText(tr("Cancel") if running else tr("Close"))
 
     def _on_progress(self):

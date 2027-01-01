@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui.preview.scan_model import DEFAULT_POLICY, MODES, POLICIES, REPEATS
+from ui.widgets.allow import hold
 from ui.widgets.choice import Choice
 from ui.widgets.info_button import InfoButton
 from ui.widgets.number_field import NumberField
@@ -15,6 +16,7 @@ from ui.widgets.wrap_row import WrapRow, named
 from utils.language import tr
 
 _STEPS = 10  # of the position slider, between two planes
+_FADING = ("Falloff", "Trail")          # looks that reach a number of frames far
 _BUTTONS = [
     ("go_in", tr("Go to the first frame"), "Home"),
     ("previous", tr("One frame back"), "Left"),
@@ -157,7 +159,7 @@ class ScanPanel(QWidget):
     def _combo(combo, name, tip=""):
         combo.setAccessibleName(name)
         combo.setToolTip(tip or name)
-        combo.setFocusPolicy(Qt.NoFocus)  # Space plays
+        combo.setFocusPolicy(Qt.TabFocus)  # after a click Space still plays
         return combo
 
     @staticmethod
@@ -198,9 +200,12 @@ class ScanPanel(QWidget):
             self.loading.setText(tr("Loading {}/{}").format(*loading))
         self.mode.setCurrentText(look.mode)
         self.front.setCurrentIndex(self.front.findData(look.policy()))
-        self.front_box.setEnabled(look.mode in DEFAULT_POLICY)
-        self.ghost_box.setEnabled(look.mode in DEFAULT_POLICY)
-        self.radius_box.setEnabled(look.mode in ("Falloff", "Trail"))
+        why = tr("Another look of the scan has this: {names}")
+        faint = why.format(names=", ".join(tr(mode) for mode in DEFAULT_POLICY))
+        hold(self.front_box, look.mode in DEFAULT_POLICY, faint)
+        hold(self.ghost_box, look.mode in DEFAULT_POLICY, faint)
+        hold(self.radius_box, look.mode in _FADING,
+             why.format(names=", ".join(tr(mode) for mode in _FADING)))
         self.radius.setRange(1, max(1, player.n - 1))
         self.radius.setValue(round(look.radius))
         self.radius_note.setText(str(round(look.radius)))

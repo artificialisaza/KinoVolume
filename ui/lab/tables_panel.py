@@ -293,6 +293,7 @@ class _View(QTableView):
     def __init__(self):
         super().__init__()
         self.on_key = None
+        self.setTabKeyNavigation(False)         # Tab goes on; arrows go from cell to cell
 
     def keyPressEvent(self, event):
         if event.matches(QKeySequence.Copy):

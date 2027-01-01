@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QSizePolicy, QToolButto
 
 from ui import icons
 from ui.results_list import ResultsButton
+from ui.widgets.focus_ring import one_stop
 from utils.language import tr
 
 #: Name, number, text, icon and key of each place.  The names are those of ``current_view``.
@@ -49,6 +50,7 @@ class TopBar(QWidget):
             self.group.addButton(button, number)
             line.addWidget(button)
         self.places["frame"].setChecked(True)
+        one_stop(self.group)
         self.row.addLayout(line)
         self.row.addStretch(1)
 

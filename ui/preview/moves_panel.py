@@ -14,6 +14,7 @@ from ui.preview import move_presets
 from ui.preview.motion_timeline import EASINGS, Keyframe, Move, MoveShelf
 from ui.preview.render_dialog import RenderDialog
 from ui.preview.render_video import VideoSettings
+from ui.widgets.allow import allow, hold
 from ui.widgets.choice import Choice
 from ui.widgets.info_button import InfoButton
 from ui.widgets.move_timeline import MoveTimeline
@@ -63,7 +64,7 @@ class MovesPanel(QWidget):
         self.play_button.setCheckable(True)
         self.play_button.setAccessibleName(tr("Play the move"))
         self.play_button.setToolTip(tr("Play the move"))
-        self.play_button.setFocusPolicy(Qt.NoFocus)
+        self.play_button.setFocusPolicy(Qt.TabFocus)
         self.play_button.clicked.connect(lambda on: self.play() if on else self.pause())
         row.addWidget(self.play_button)
         self.readout = QLabel()
@@ -91,12 +92,12 @@ class MovesPanel(QWidget):
         self.frame = Choice(FRAMES)
         self.frame.setAccessibleName(tr("Shape of the video"))
         self.frame.setToolTip(tr("The thin frame shows what gets into the video"))
-        self.frame.setFocusPolicy(Qt.NoFocus)
+        self.frame.setFocusPolicy(Qt.TabFocus)
         self.frame.name_changed.connect(self._on_frame)
         row.addWidget(self.frame)
         self.render_button = QPushButton(tr("Render Video…"))
         self.render_button.setObjectName("rowButton")
-        self.render_button.setFocusPolicy(Qt.NoFocus)
+        self.render_button.setFocusPolicy(Qt.TabFocus)
         self.render_button.clicked.connect(lambda: self.open_dialog())
         row.addWidget(self.render_button)
         row.addWidget(InfoButton("moves"))
@@ -117,7 +118,7 @@ class MovesPanel(QWidget):
         for index, text in enumerate(EASINGS.values()):
             self.easing.setItemData(index, text, Qt.ToolTipRole)
         self.easing.setAccessibleName(tr("Way to the next keyframe"))
-        self.easing.setFocusPolicy(Qt.NoFocus)
+        self.easing.setFocusPolicy(Qt.TabFocus)
         self.easing.name_changed.connect(self._on_easing)
         self.easing_box = named(tr("Way to the next:"), self.easing)
         row.addWidget(self.easing_box)
@@ -145,7 +146,7 @@ class MovesPanel(QWidget):
         button = QPushButton(text)
         button.setObjectName("rowButton")
         button.setToolTip(tip)
-        button.setFocusPolicy(Qt.NoFocus)
+        button.setFocusPolicy(Qt.TabFocus)
         button.clicked.connect(lambda: action())
         row.addWidget(button)
         return button
@@ -153,7 +154,7 @@ class MovesPanel(QWidget):
     def _menu_button(self, row, text, fill):
         button = QPushButton(text)
         button.setObjectName("rowButton")
-        button.setFocusPolicy(Qt.NoFocus)
+        button.setFocusPolicy(Qt.TabFocus)
         menu = QMenu(button)
         menu.setToolTipsVisible(True)
         menu.aboutToShow.connect(lambda: fill(menu))
@@ -179,6 +180,8 @@ class MovesPanel(QWidget):
             menu.addSeparator()
         save = menu.addAction(tr("Save This Move…"), self.ask_and_save)
         save.setEnabled(bool(self.move_now.keyframes))
+        save.setToolTip(tr("Keep this move under a name") if save.isEnabled()
+                        else tr("Add a keyframe first, or take a ready-made move"))
         if names:
             remove = menu.addMenu(tr("Delete"))
             for name in names:
@@ -491,17 +494,19 @@ class MovesPanel(QWidget):
         self.title.setText(move.name if some else "")
         self.length.setValue(move.length)
         self.loop.setChecked(move.loop)
-        self.play_button.setEnabled(some)
+        allow(self.play_button, some, tr("Add a keyframe first, or take a ready-made move"))
         self.play_button.setChecked(self.is_playing())
         self.play_button.setIcon(transport_icon("pause" if self.is_playing() else "play"))
         chosen = 0 <= self._chosen < len(move.keyframes)
-        for widget in (self.easing_box, self.copy_button, self.delete_button):
-            widget.setEnabled(chosen)
+        first = tr("Click a keyframe on the line first")
+        hold(self.easing_box, chosen, first)
+        for button in (self.copy_button, self.delete_button):
+            allow(button, chosen, first)
         if chosen:
             self.easing.setCurrentText(move.keyframes[self._chosen].easing)
         self.add_button.setText(tr("Replace keyframe") if self._keyframe_near(self.t) >= 0
                                 else tr("Add Keyframe"))
-        self.undo_button.setEnabled(bool(self._undo))
+        allow(self.undo_button, bool(self._undo), tr("Nothing to undo"))
         self.render_button.setEnabled(not self._recording)
         self.render_button.setToolTip(
             tr("Stop the recording first") if self._recording

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QPushButton, QVBoxLayout,
 )
+from ui.widgets.allow import allow
 
 from ui.widgets.popup_button import PopupButton
 from utils.language import language, moment, tr
@@ -203,11 +204,12 @@ class ResultsButton(PopupButton):
         self._refresh_buttons()
 
     def _refresh_buttons(self, *_):
-        item = self.selected()
+        item, first = self.selected(), tr("Choose a result first")
         for button in (self.rename_btn, self.reveal_btn, self.settings_btn):
-            button.setEnabled(item is not None)
+            allow(button, item is not None, first)
         for button in (self.save_btn, self.discard_btn):
-            button.setEnabled(item is not None and not item.saved)
+            allow(button, item is not None and not item.saved,
+                  first if item is None else tr("This result is saved."))
 
 
 class KeepDialog(QDialog):

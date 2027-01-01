@@ -62,6 +62,7 @@ class Borders(QGridLayout):
             row, side = divmod(number, 2)
             label, spin = QLabel(name), number_box(0, most[row], tip)
             label.setToolTip(tip)
+            spin.setAccessibleName(name.rstrip(":"))
             if side:
                 label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.addWidget(label, row, 2 * side)

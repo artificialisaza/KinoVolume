@@ -107,4 +107,4 @@ def test_all_buttons_say_what_they_do(scrubber):
         button = bar.buttons[name]
         assert button.accessibleName()
         assert key in button.toolTip()
-        assert button.focusPolicy() == Qt.NoFocus
+        assert button.focusPolicy() == Qt.TabFocus      # a click leaves Space to the film

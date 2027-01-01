@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from models.time_map import TimeMap
 from ui.preview.frame_planes import MAX_SHOWN
 from ui.preview.frame_scrubber import timecode
+from ui.widgets.allow import allow
 from ui.widgets.frame_spin_box import FrameSpinBox
 from ui.widgets.wrap_row import WrapRow, named
 from utils.language import counted, tr
@@ -46,7 +47,7 @@ class FrameTrack(QWidget):
         self._allowed = None    # only these can be shown; None for all
         self.setFixedHeight(28)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setFocusPolicy(Qt.ClickFocus)
+        self.setFocusPolicy(Qt.StrongFocus)
         self.setCursor(Qt.PointingHandCursor)
         self.setAccessibleName(tr("Frames shown in the volume"))
         self.setToolTip(
@@ -394,8 +395,9 @@ class FrameStrip(QWidget):
         self._updating = True
         if here is not None:
             self.frame_box.setValue(here)
-        self.frame_box.setEnabled(here is not None)
-        self.remove_button.setEnabled(track.selected() is not None and track.moving() is None)
+        allow(self.frame_box, here is not None, tr("Click a frame on the strip first"))
+        allow(self.remove_button, here is not None and track.moving() is None,
+              tr("Click a frame on the strip first"))
         if not self.count_slider.isSliderDown():
             self.count_slider.setValue(min(len(track.frames()), MAX_DISTRIBUTED))
         self._updating = False

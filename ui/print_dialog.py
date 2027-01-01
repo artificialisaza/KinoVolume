@@ -11,6 +11,7 @@ from export.print_solid import (
     FLOOR, NOTHING, SUPPORTS, Print, can_stand, fitting, has_outlines, suggested,
 )
 from ui.print_preview import BodyMaker, BodyView, Wanted
+from ui.widgets.allow import allow
 from ui.widgets.number_field import NumberField
 from ui.widgets.visible_controls import VisibleControls
 from utils.language import tr
@@ -176,7 +177,8 @@ class PrintDialog(QDialog):
 
     def _refresh(self, reason=None):
         body = self._body
-        self.buttons.button(QDialogButtonBox.Save).setEnabled(body is not None)
+        allow(self.buttons.button(QDialogButtonBox.Save), body is not None,
+              reason or tr("The model is still being made"))
         if body is None:
             if reason is not None:
                 self.about.setText("")

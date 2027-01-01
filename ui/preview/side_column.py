@@ -119,7 +119,7 @@ class SideColumn(QScrollArea):
         self.looks_button.setObjectName("sideMenu")
         self.looks_button.setToolTip(
             tr("Looks: choose how the volume looks, or save how it looks now"))
-        self.looks_button.setFocusPolicy(Qt.NoFocus)
+        self.looks_button.setFocusPolicy(Qt.TabFocus)
         self._looks.row(tr("Look:"), self.looks_button)
         section.body.addLayout(self._looks)
 
@@ -153,7 +153,7 @@ class SideColumn(QScrollArea):
         self.background.setObjectName("sideMenu")
         self.background.setToolTip(tr("Change background colour"))
         self.background.setMenu(self.background_menu)
-        self.background.setFocusPolicy(Qt.NoFocus)
+        self.background.setFocusPolicy(Qt.TabFocus)
         self.show_background(None)
         grid.row(tr("Background:"), self.background)
         self.quality = Choice(QUALITIES)
@@ -195,7 +195,7 @@ class SideColumn(QScrollArea):
         row.addWidget(self.loading_note, 1)
         self.loading_button = QPushButton()
         self.loading_button.setObjectName("rowButton")
-        self.loading_button.setFocusPolicy(Qt.NoFocus)
+        self.loading_button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.loading_button)
         self.loading.setVisible(False)
         section.body.addWidget(self.loading)
@@ -204,7 +204,7 @@ class SideColumn(QScrollArea):
         self.flip.setToolTip(
             tr("Invert time — flip the volume so the last frame\nbecomes the readable front"))
         icons.put(self.flip, "flip_time", 16)
-        self.flip.setFocusPolicy(Qt.NoFocus)
+        self.flip.setFocusPolicy(Qt.TabFocus)
         section.body.addWidget(self.flip, 0, Qt.AlignLeft)
         return section
 

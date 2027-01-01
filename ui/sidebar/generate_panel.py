@@ -97,11 +97,12 @@ class GeneratePanel(QWidget):
         """A volume needs time: one frame isn't enough to generate from."""
         vs = self._state.video_source
         too_short = vs is not None and vs.frame_count < 2
+        short = (tr("This video has only one frame. Generating needs at least two.")
+                 if too_short else "")
         for button, tip in ((self.generate_btn, self._tip), (self.queue_btn, self._queue_tip)):
             button.setEnabled(vs is not None and not too_short)
-            button.setToolTip(tip if vs is not None else tr("Open a film first."))
-        self._say(tr("This video has only one frame. Generating needs at least two.")
-                  if too_short else "")
+            button.setToolTip(tr("Open a film first.") if vs is None else short or tip)
+        self._say(short)
 
     def _say(self, text):
         """What goes on, or went on; without that there is no empty line."""

@@ -122,7 +122,7 @@ class TransportBar(QWidget):
             button.setIconSize(QSize(16, 16))
             button.setFixedSize(30, 26)
             # Space would otherwise press the button that was clicked last.
-            button.setFocusPolicy(Qt.NoFocus)
+            button.setFocusPolicy(Qt.TabFocus)
             button.setAccessibleName(text)
             button.setToolTip(f"{text} ({key})" if key else text)
             if name in ("loop", "sound"):
@@ -143,7 +143,7 @@ class TransportBar(QWidget):
         for speed in SPEEDS:
             self.speed_box.addItem(f"{speed:g}×", speed)
         self.speed_box.setCurrentIndex(SPEEDS.index(1.0))
-        self.speed_box.setFocusPolicy(Qt.NoFocus)
+        self.speed_box.setFocusPolicy(Qt.TabFocus)
         self.speed_box.setToolTip(tr("Playback speed (press J or L again for faster)"))
         self.speed_box.setAccessibleName(tr("Playback speed"))
         self.speed_box.currentIndexChanged.connect(

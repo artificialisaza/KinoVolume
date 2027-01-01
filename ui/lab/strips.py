@@ -18,8 +18,9 @@ from lab.wording import number, with_unit
 from ui.lab import style
 from ui.lab.choices import Section, fill
 from ui.lab.on_volume import WordTarget
-from ui.lab.parts import ControlRow, allow, label, tool_button
+from ui.lab.parts import ControlRow, label, tool_button
 from ui.lab.side_panel import swatch
+from ui.widgets.allow import allow
 from ui.widgets.info_button import InfoButton
 from ui.widgets.short_label import ShortLabel
 from utils.language import tr
@@ -563,6 +564,7 @@ class TopicsTable(QTableWidget):
         self.session, self.canvas, self.measure = session, canvas, "count"
         self._quiet = False
         self.setAccessibleName(tr("Topics in each film"))
+        self.setTabKeyNavigation(False)
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.setSelectionMode(QAbstractItemView.SingleSelection)
         self.setEditTriggers(QAbstractItemView.NoEditTriggers)

@@ -103,8 +103,10 @@ from ui.sidebar.generate_panel import GeneratePanel
 from ui.preview.frame_viewer import FrameViewer
 from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
+from ui.widgets.allow import hold
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
+from ui.widgets.focus_ring import FocusRings
 from utils import recent, unsaved
 from utils.captures import capture_name, captures_dir, captures_name, default_output
 from utils.crash_log import log_dir
@@ -122,6 +124,7 @@ _MANY_BYTES = 5_000_000_000
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        FocusRings.begin()              # before the players, which ask who has the keyboard
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
 
@@ -228,6 +231,7 @@ class MainWindow(QMainWindow):
         sidebar_scroll = QScrollArea()
         sidebar_scroll.setObjectName("sidebarScroll")
         sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setFocusPolicy(Qt.NoFocus)       # the keyboard goes to what is in it
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sidebar_scroll.setWidget(self.sidebar_widget)
         self._sidebar_scroll = sidebar_scroll
@@ -735,7 +739,8 @@ class MainWindow(QMainWindow):
         self._btn_3d.setEnabled("3d" in views)
         self._btn_2d.setToolTip(
             tr("Show generated textures laid out flat (time on horizontal axis)") + shown
-            if "2d" in views else nothing)
+            if "2d" in views else nothing if self._last_result is None
+            else tr("A filled volume has no flat pictures. Turn it in the 3D View."))
         self._btn_3d.setToolTip(
             tr("Show the result as a 3D volume") + shown if "3d" in views
             else nothing if self._last_result is None else self.export_desk.flat_reason())
@@ -1815,10 +1820,8 @@ class MainWindow(QMainWindow):
         # 3D is only enabled after generation — do nothing here
 
     def _set_controls_enabled(self, enabled):
-        self.video_panel.setEnabled(enabled)
-        self.mode_selector.setEnabled(enabled)
-        self.mode_controls_stack.setEnabled(enabled)
-        self.export_controls.setEnabled(enabled)
-        self.frame_scrubber.setEnabled(enabled)
+        for panel in (self.video_panel, self.mode_selector, self.mode_controls_stack,
+                      self.export_controls, self.frame_scrubber):
+            hold(panel, enabled, tr("Wait until the result is finished, or cancel it."))
         self.playback.update_shortcuts()
         self.settings_desk.refresh()

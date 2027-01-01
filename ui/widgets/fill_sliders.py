@@ -44,6 +44,8 @@ class FillSliders(QWidget):
         self.count_spin.setFixedWidth(76)
         self.count_spin.setKeyboardTracking(False)
         grid.addWidget(self.count_spin, 0, 2)
+        for box in (self.count_slider, self.count_spin):
+            box.setAccessibleName(tr("Frames"))
         self.count_label = QLabel()
         self.count_label.setObjectName("infoLabel")
         self.count_label.setWordWrap(True)
@@ -64,6 +66,8 @@ class FillSliders(QWidget):
         self.spacing_spin.setFixedWidth(76)
         self.spacing_spin.setKeyboardTracking(False)
         grid.addWidget(self.spacing_spin, 2, 2)
+        for box in (self.spacing_slider, self.spacing_spin):
+            box.setAccessibleName(tr("Spacing"))
         self.lock_check = QCheckBox(tr("Keep total length"))
         self.lock_check.setChecked(True)
         self.lock_check.setToolTip(

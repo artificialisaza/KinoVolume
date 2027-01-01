@@ -11,6 +11,7 @@ from ui.preview.camera_controller import SPIN_AXES
 from ui.preview.clipping import AXES
 from ui.preview.sound_picture import KINDS
 from ui.preview.sound_wall import PLACES
+from ui.widgets.allow import allow
 from ui.widgets.choice import Choice
 from ui.widgets.rows import Rows
 from ui.widgets.section import Section
@@ -48,7 +49,7 @@ class SpinPanel(ViewPanel):
         self.play = QPushButton()
         self.play.setObjectName("rowButton")
         self.play.setCheckable(True)
-        self.play.setFocusPolicy(Qt.NoFocus)
+        self.play.setFocusPolicy(Qt.TabFocus)
         self.play.clicked.connect(camera.set_spinning)
         presets = QHBoxLayout()
         presets.setSpacing(4)
@@ -57,7 +58,7 @@ class SpinPanel(ViewPanel):
             button = QPushButton(tr(name))
             button.setObjectName("rowButton")
             button.setToolTip(tr("{speed}° per second", speed=speed))
-            button.setFocusPolicy(Qt.NoFocus)
+            button.setFocusPolicy(Qt.TabFocus)
             button.clicked.connect(lambda _=False, s=speed: self._choose(s))
             presets.addWidget(button)
         self.grid.wide(presets)
@@ -103,7 +104,7 @@ class SpinPanel(ViewPanel):
 
     def _change(self, *_):
         camera = self._camera
-        self.angle.setEnabled(self.swing.isChecked())
+        allow(self.angle, self.swing.isChecked(), tr("Tick “Swing” first"))
         camera.set_spin(self.speed.value(), self.axis.currentText(),
                         self.angle.value() if self.swing.isChecked() else 0)
         self._speed_note.setText(f"{self.speed.value()}°/s")
@@ -132,7 +133,7 @@ class ClipPanel(ViewPanel):
         self.grid.row(tr("Axis:"), self.axis)
         self.face = QPushButton(tr("Face Me Again"))
         self.face.setObjectName("rowButton")
-        self.face.setFocusPolicy(Qt.NoFocus)
+        self.face.setFocusPolicy(Qt.TabFocus)
         self.face.clicked.connect(self._on_axis)
         self.grid.under(self.face)
         self._position_note, self._thickness_note = QLabel(), QLabel()
@@ -173,8 +174,8 @@ class ClipPanel(ViewPanel):
 
     def _show(self):
         slab = self.slab.isChecked()
-        self.flip.setEnabled(not slab)
-        self.thickness.setEnabled(slab)
+        allow(self.flip, not slab, tr("A slab has no other side: untick “Slab” first"))
+        allow(self.thickness, slab, tr("Tick “Slab” first"))
         self.face.setVisible(self.axis.currentText() == "Free")
         self._position_note.setText(f"{self.position.value() / 10:.1f} %")
         self._thickness_note.setText(f"{self.thickness.value() / 10:.1f} %")
@@ -231,7 +232,7 @@ class SoundPanel(ViewPanel):
         self.grid.wide(self.note)
         self.locate_button = QPushButton(tr("Locate Video…"))
         self.locate_button.setObjectName("rowButton")
-        self.locate_button.setFocusPolicy(Qt.NoFocus)
+        self.locate_button.setFocusPolicy(Qt.TabFocus)
         self.locate_button.clicked.connect(self.locate_clicked)
         self.grid.wide(self.locate_button)
         sound.note_changed.connect(self._show_note)
