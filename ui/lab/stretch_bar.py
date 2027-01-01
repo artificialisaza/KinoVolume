@@ -22,7 +22,7 @@ class StretchBar(QWidget):
         self.session, self.timeline = session, timeline
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
-        row = ControlRow(below=True)
+        self._row = row = ControlRow(below=True)
         column.addWidget(row)
         self.whole = self._button(
             tr("Whole film"), tr("Show the whole film, and again the part you were in (W)"),
@@ -61,6 +61,13 @@ class StretchBar(QWidget):
             signal.connect(self.renew)
         self.renew()
 
+    def resizeEvent(self, event):
+        """Without room for all, the length goes first: the title of the volume has it too."""
+        super().resizeEvent(event)
+        with_it = self._row.sizeHint().width() + (
+            0 if self.long.isVisibleTo(self) else self.long.sizeHint().width() + 4)
+        self.long.setVisible(self.width() >= with_it)
+
     def _button(self, text, tip, work=None, icon="", menu=None):
         button = tool_button(text, icon, tip, work, menu=menu, words=not icon)
         button.setAccessibleName(tip.split(",")[0])
@@ -72,7 +79,9 @@ class StretchBar(QWidget):
         field.setAccessibleName(tr("{name} this time", name=name))
         field.setToolTip(tr("{name} this time, such as 1:02, 0:01:02.5, 62.5 (seconds) or "
                             "00:01:02:12 (timecode)", name=name))
-        field.setMaximumWidth(96)
+        field.ensurePolished()                  # the theme decides about the letters
+        figures = field.fontMetrics().horizontalAdvance("0:00:00.000")
+        field.setFixedWidth(max(96, figures + 22))      # a time without its hour is a wrong time
         field.setAlignment(Qt.AlignCenter)
         field.setFocusPolicy(Qt.ClickFocus)
         field.editingFinished.connect(lambda: self._on_field(field))
