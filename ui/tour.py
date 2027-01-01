@@ -291,9 +291,9 @@ class Tour(QObject):
                  window._on_generate, must=True),
             Step(tr("Go around it"),
                  tr("This is the dance as a body. Its depth is time. Drag with the mouse to turn "
-                    "it, use the wheel to come closer. The small buttons at the top right have "
-                    "fixed views, colours, scans through time and videos."),
-                 "3d", None, self._is_turned, self._turn),
+                    "it, use the wheel to come closer. The bar above the volume has fixed views, "
+                    "a cut, a scan through time and videos."),
+                 "3d", lambda: window._preview_3d.bar, self._is_turned, self._turn),
             Step(tr("Show only the light"),
                  tr("The black background hides the inside. Choose “Bright parts” under “Show”, "
                     "and only the veils stay. With other films “What moves” often works best. "
@@ -302,8 +302,8 @@ class Tour(QObject):
                  lambda: window._preview_3d.visible_parts().on, self._show_light),
             Step(tr("Keep what you like"),
                  tr("Results don't pile up by themselves. “Save Result” keeps this one; about the "
-                    "others you are asked before they go. The camera at the top right makes a "
-                    "picture of the view, in the folder “Captures”."),
+                    "others you are asked before they go. “Picture”, above the volume, saves what "
+                    "you see in the folder “Captures”."),
                  "3d", lambda: window._btn_save, self._is_kept,
                  lambda: window._save_results([window.shelf.current])),
             Step(tr("Look closer"),

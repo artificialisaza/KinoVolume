@@ -87,7 +87,7 @@ class FilmList(QWidget):
         column.setContentsMargins(6, 6, 6, 0)
         column.setSpacing(4)
         self.find = small_button(tr("Find File…"), "", self.locate)
-        column.addLayout(head(tr("Films"), "", small_button(
+        column.addLayout(head(tr("Films"), "project", small_button(
             tr("Remove film"), tr("Take the film out of the project. The file stays"),
             self.remove, "trash")))
         column.addWidget(self.tree, 1)

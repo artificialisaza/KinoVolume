@@ -14,6 +14,7 @@ from lab import tables
 from lab.model import Annotation
 from lab.wording import number, unit_name
 from ui.lab import style
+from ui.widgets.info_button import InfoButton
 from utils.language import tr
 
 _DELAY = 120                    # ms after a change, so that a drag isn't a table each time
@@ -591,7 +592,13 @@ class TablesPanel(QTabWidget):
         export.setText(tr("Export Tables…"))
         export.setToolTip(tr("Save tables for a spreadsheet or a statistics program"))
         export.clicked.connect(lambda: self.export_wanted.emit())
-        self.setCornerWidget(export)
+        corner = QWidget()
+        row = QHBoxLayout(corner)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        row.addWidget(InfoButton("tables"))
+        row.addWidget(export)
+        self.setCornerWidget(corner)
         self.every_value = QCheckBox(tr("All values"))
         self.every_value.setToolTip(tr("Show each value of a measurement in a row of its own.\n"
                                        "Off: one row for each item, with its main value"))

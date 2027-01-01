@@ -353,16 +353,16 @@ class ChartsPanel(QWidget):
         column = QVBoxLayout(inside)
         column.setContentsMargins(8, 2, 8, 8)
         column.setSpacing(0)
-        kept = Fold(tr("Kept charts"), "lab_charts_kept")
+        kept = Fold(tr("Kept charts"), "lab_charts_kept", "kept_charts")
         kept.body.addWidget(self.list)
         kept.body.addLayout(row_of_buttons(
             (tr("Keep"), tr("Keep this chart in the project. With one that is kept: make a copy"),
              self.keep),
             (tr("Delete chart"), tr("Take the chosen chart out of the project"), self.delete)))
-        shows = Fold(tr("What it shows"), "lab_charts_shows")
+        shows = Fold(tr("What it shows"), "lab_charts_shows", "chart_kinds")
         shows.body.addLayout(self.form)
         shows.body.addLayout(about)
-        how = Fold(tr("How it looks"), "lab_charts_looks")
+        how = Fold(tr("How it looks"), "lab_charts_looks", "chart_style")
         how.body.addLayout(looks)
         folded = QHBoxLayout()
         folded.addWidget(self.more)

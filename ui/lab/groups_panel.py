@@ -299,11 +299,11 @@ class ComparePanel(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 6, 0, 0)
         column.setSpacing(4)
-        for title, name, widgets in (
-                (tr("Compare"), "compare", (*self.sides, self.numbers, self.warning)),
-                (tr("Each film"), "films", (self.films,)),
-                (tr("Beside each other"), "beside", (self.alignment, self.bars))):
-            section = Section(title, f"lab_groups_{name}")
+        for title, name, about, widgets in (
+                (tr("Compare"), "compare", "compare", (*self.sides, self.numbers, self.warning)),
+                (tr("Each film"), "films", "each_film", (self.films,)),
+                (tr("Beside each other"), "beside", "beside", (self.alignment, self.bars))):
+            section = Section(title, f"lab_groups_{name}", about)
             for widget in widgets:
                 section.body.addWidget(widget)
             column.addWidget(section)

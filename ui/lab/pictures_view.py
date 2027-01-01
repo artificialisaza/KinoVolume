@@ -676,7 +676,7 @@ class PicturesView(QWidget):
                                 lambda: self.save_wanted.emit())
         above, below = ControlRow(), ControlRow(below=True)
         above.put(label(tr("Pictures of")), self.what, self.films, label(tr("as")), self.kind,
-                  self.explain)
+                  InfoButton("picture_kinds"), self.explain)
         above.add_stretch()
         above.put(self.count, InfoButton("pictures"))
         below.put(label(tr("Sort by")), self.sort, self.falling, self.scale, self.bar)
