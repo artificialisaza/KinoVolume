@@ -22,7 +22,8 @@ def field(panel, name, kind=QSpinBox):
 
 
 def words(panel):
-    return "\n".join(label.text() for label in panel.widget().findChildren(QLabel))
+    return "\n".join(getattr(label, "plain", label.text)()
+                     for label in panel.widget().findChildren(QLabel))
 
 
 def button(panel, text):

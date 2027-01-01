@@ -4,11 +4,12 @@ Nothing is calculated here: all numbers come from ``lab/``.
 """
 
 from functools import partial
+from html import escape
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-    QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+    QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+    QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from lab import coding, compare, shots, stats
 from lab.model import Annotation, Shot
@@ -16,7 +17,11 @@ from lab.tools import needs
 from lab.units import clock, seconds, timecode
 from lab.wording import lines, number, with_unit
 from ui.lab import actions, style
+from ui.lab.parts import FlowRow, form, line_up
+from ui.lab.side_panel import small_button
 from ui.widgets.frame_spin_box import FrameSpinBox
+from ui.widgets.info_button import InfoButton
+from ui.widgets.section import Section
 from utils.language import counted, tr
 
 _SPEED = (tr("Speed in the picture. It isn't the speed in the real world, unless the camera is "
@@ -38,6 +43,42 @@ class _Note(QPlainTextEdit):
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
         self.left.emit()
+
+
+class Facts(QLabel):
+    """Names and values in two columns, which can be chosen and copied as one text."""
+
+    def __init__(self, tip=""):
+        super().__init__()
+        self._pairs = []
+        self.setTextFormat(Qt.RichText)
+        self.setFont(style.digits(12))
+        self.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+        self.setToolTip(tip)
+        self.setWordWrap(True)
+        self.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.setAccessibleName(tr("Values"))
+
+    def show_pairs(self, pairs):
+        if pairs == self._pairs:
+            return                      # what somebody is choosing stays chosen
+        self._pairs = pairs
+        self.setText("<table cellspacing=0 cellpadding=1>" + "".join(
+            f"<tr><td style='color:#999999; padding-right:12px'>{escape(name)}</td>"
+            f"<td>{escape(str(value))}</td></tr>" for name, value in pairs) + "</table>")
+        self.setAccessibleDescription(self.plain())
+        self._make_room()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._make_room()
+
+    def _make_room(self):
+        """A folding section asks for the height once, so a line that wraps needs more."""
+        self.setMinimumHeight(max(0, self.heightForWidth(self.width())))
+
+    def plain(self):
+        return "\n".join(f"{name}: {value}" for name, value in self._pairs)
 
 
 class Inspector(QScrollArea):
@@ -71,10 +112,12 @@ class Inspector(QScrollArea):
     def _rebuild(self):
         self._shown = self._signature()
         self._fresh = []
+        self._forms = []
         page = QWidget()
         self._column = QVBoxLayout(page)
         self._column.setContentsMargins(10, 8, 10, 8)
         self._column.setSpacing(6)
+        self._page = self._column
         items = self.session.selected()
         if len(items) == 1:
             self._show_item(items[0])
@@ -84,8 +127,9 @@ class Inspector(QScrollArea):
             self._show_film()
         else:
             self._words(tr("Add a film, or open a project, to begin."))
-        self._column.addStretch(1)
+        self._page.addStretch(1)
         self.setWidget(page)
+        line_up(*self._forms)
         self._refresh(True)
 
     def _refresh(self, built=False):
@@ -103,37 +147,38 @@ class Inspector(QScrollArea):
         label = QLabel(text)
         label.setFont(style.small(13, True))
         label.setWordWrap(True)
-        self._column.addWidget(label)
+        row = QHBoxLayout()
+        row.addWidget(label, 1)
+        row.addWidget(InfoButton("details"), 0, Qt.AlignTop)
+        self._column.addLayout(row)
         return label
+
+    def _section(self, title="", name=""):
+        """What follows goes into a part that can be folded; without a title, below it."""
+        self._column = self._page
+        if title:
+            section = Section(title, f"lab_details_{name}")
+            self._page.addWidget(section)
+            self._column = section.body
 
     def _words(self, text):
         label = QLabel(text)
         label.setWordWrap(True)
-        label.setStyleSheet("color: #999999")
+        label.setObjectName("aside")
         self._column.addWidget(label)
         return label
 
     def _form(self):
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setSpacing(5)
-        form.setLabelAlignment(Qt.AlignLeft)
-        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
-        self._column.addLayout(form)
-        return form
+        fields = form()
+        self._forms.append(fields)
+        self._column.addLayout(fields)
+        return fields
 
     def _values(self, get, tip=""):
         """A list of names and numbers that can be copied; *get* returns the pairs."""
-        label = QLabel()
-        label.setFont(style.digits(12))
-        label.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
-        label.setToolTip(tip)
-        label.setAccessibleName(tr("Values"))
-        label.setWordWrap(True)
-        self._column.addWidget(label)
-        self._fresh.append(lambda: label.setText("\n".join(
-            f"{name}: {text}" for name, text in get())))
-        return label
+        facts = Facts(tip)
+        self._column.addWidget(facts)
+        self._fresh.append(lambda: facts.show_pairs(list(get())))
 
     def _text(self, form, title, get, put):
         field = QLineEdit()
@@ -191,9 +236,10 @@ class Inspector(QScrollArea):
         field.setMinimum(limits[0])
         field.setAccessibleName(tr("{title}, frame", title=title))
         field.setToolTip(tr("A frame, or a time as H:MM:SS or H:MM:SS:FF"))
+        field.setMinimumWidth(36 + field.fontMetrics().horizontalAdvance(f"{limits[1]}"))
         when = QLabel()
         when.setFont(style.digits(11))
-        when.setStyleSheet("color: #999999")
+        when.setObjectName("aside")
         row = QHBoxLayout()
         row.addWidget(field, 1)
         row.addWidget(when)
@@ -218,11 +264,7 @@ class Inspector(QScrollArea):
             self.session.message.emit(counted(len(left), "1 more to check", "{n} more to check"))
 
     def _button(self, row, text, tip, action):
-        button = QPushButton(text)
-        button.setToolTip(tip)
-        button.clicked.connect(lambda: action())
-        row.addWidget(button)
-        return button
+        row.addWidget(small_button(text, tip, action))
 
     # -- one item ---------------------------------------------------------------------
 
@@ -259,12 +301,14 @@ class Inspector(QScrollArea):
             self._span_fields(form, item, source)
         else:
             self._geometry_fields(form, item, source)
+        self._actions([item])
+        self._section(tr("Values"), "facts")
         self._show_values(item, source)
-        row = QHBoxLayout()
+        row = FlowRow()
         self._button(row, tr("What it means"), tr("How this is calculated, and when it misleads"),
                      lambda: self.method_wanted.emit(getattr(item, "kind", "duration_s")))
-        row.addStretch(1)
         self._column.addLayout(row)
+        self._section(tr("Note and tags"), "note")
         self._note(lambda: self._find(item_id, "note", ""),
                    lambda text: self._change(item_id, note=text))
         form = self._form()
@@ -273,7 +317,6 @@ class Inspector(QScrollArea):
                        tag.strip() for tag in text.split(";") if tag.strip()))
                    ).setPlaceholderText(tr("tag; tag"))
         self._themes()
-        self._actions([item])
 
     def _word_box(self, form, item):
         track = self.session.project.tracks[item.track]
@@ -431,16 +474,17 @@ class Inspector(QScrollArea):
             return [(row.name, with_unit(row.first, row.unit)) for row in compare.rows(
                 compare.numbers(self.session.project, spans, self.session.series()))
                 if row.first is not None]
+        self._actions(items)
+        self._section(tr("Values"), "facts")
         self._values(known, tr("SD is that of all of these, not an estimate for others "
                                "(population SD)"))
         self._themes()
-        self._actions(items)
 
     def _themes(self):
         project = self.session.project
         if not project.groups:
             return
-        self._words(tr("In groups"))
+        self._section(tr("In groups"), "groups")
         members = self.session.selected_members()
         for group in project.groups.values():
             box = QCheckBox(f"{group.code}  {group.name}")
@@ -452,7 +496,8 @@ class Inspector(QScrollArea):
                 now = self.session.project.groups.get(group_id)
                 if now is None:
                     return
-                inside = sum(coding.is_in(now, member) for member in self.session.selected_members())
+                inside = sum(coding.is_in(now, member)
+                             for member in self.session.selected_members())
                 box.setCheckState(Qt.Unchecked if not inside else Qt.Checked
                                   if inside == len(self.session.selection) else
                                   Qt.PartiallyChecked)
@@ -461,7 +506,7 @@ class Inspector(QScrollArea):
                 coding.toggle, self.session.history, group_id, self.session.selected_members()))
 
     def _actions(self, items):
-        row = QHBoxLayout()
+        row = FlowRow()
         self._column.addLayout(row)
         first = items[0]
         if len(items) == 1:
@@ -519,7 +564,7 @@ class Inspector(QScrollArea):
                 return []
             rate = float(now.fps)
             found = [(tr("File"), now.name), (tr("Length"), clock(now.frame_count, now.fps)),
-                     (tr("Frames"), number(now.frame_count)), 
+                     (tr("Frames"), number(now.frame_count)),
                      (tr("Speed"), tr("{rate:.6g} frames/s", rate=rate)),
                      (tr("Picture"),
                       tr("{width} × {height} px", width=now.width, height=now.height))]
@@ -530,10 +575,12 @@ class Inspector(QScrollArea):
             if self.session.file_of(source_id) is None:
                 found.append((tr("File"), tr("not found on this computer")))
             return found
+        self._section(tr("The file"), "file")
         self._values(facts)
-        self._words(tr("Shots"))
+        self._section(tr("Shots"), "shots")
         self._values(lambda: self._rhythm(source_id),
                      tr("SD is that of all these shots (population SD)"))
+        self._section(tr("Note"), "film_note")
         self._note(lambda: self._find(source_id, "note", ""),
                    lambda text: self._change(source_id, note=text))
 

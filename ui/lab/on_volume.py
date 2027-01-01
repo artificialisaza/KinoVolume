@@ -2,13 +2,17 @@
 
 import math
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtWidgets import QToolButton
+from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtWidgets import QMenu, QToolButton
 
 from lab import coding
+from ui import icons
 from ui.lab.boxes import plane_under
 from utils.language import tr
 
+FIT = "Fit"
+LOOKS = ((FIT, tr("Fit")), ("Angle", tr("Angle")), ("Front (x, y)", tr("Front (x, y)")),
+         ("Side (time, y)", tr("Side (time, y)")), ("Top (time, x)", tr("Top (time, x)")))
 WORD = "application/x-kinovolume-word"      # a word that is dragged: its id
 
 
@@ -111,12 +115,37 @@ class Marker:
         self._held = None
 
 
+class LookFrom(QToolButton):
+    """A menu with the fixed sides from which a volume can be seen."""
+
+    wanted = Signal(str)                # a name from ``boxes.VIEWS``, or :data:`FIT`
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("viewTool")
+        self.setText(tr("Look from"))
+        self.setAccessibleName(tr("Look from"))
+        self.setToolTip(tr("Look at the volume from a fixed side.\n"
+                           "Fit: as near as possible with everything in sight"))
+        icons.put(self, "views", 17)
+        self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        menu = QMenu(self)
+        for name, title in LOOKS:
+            menu.addAction(title, lambda name=name: self.wanted.emit(name))
+        self.setMenu(menu)
+        self.setPopupMode(QToolButton.InstantPopup)
+
+
 class MarkingButton(QToolButton):
     """The switch for the marker; all volumes share it."""
 
     def __init__(self, tools, parent=None):
         super().__init__(parent)
-        self.setText(tr("Mark"))
+        self.setObjectName("viewTool")
+        self.setText(tr("Mark time"))
+        self.setAccessibleName(tr("Mark time"))
+        icons.put(self, "marks", 17)
+        self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.setCheckable(True)
         self.setToolTip(tr("On: drag along the film in a volume to mark a stretch, then give it a "
                            "word.\nOff: dragging turns the volume"))

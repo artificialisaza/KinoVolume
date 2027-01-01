@@ -2,18 +2,19 @@
 
 import os
 
-from PySide6.QtCore import QMimeData, Qt, Signal
+from PySide6.QtCore import QMimeData, Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QColorDialog, QFileDialog, QHeaderView, QInputDialog, QLabel, QMenu,
-    QMessageBox, QPushButton, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
-    QHBoxLayout)
+    QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from lab import coding, codebooks, films
 from lab.model import Category, Track
 from lab.units import clock
+from ui import icons
 from ui.lab import actions, style
 from ui.lab.on_volume import WORD
+from ui.lab.parts import FlowRow, head
 from ui.locate_video import confirm_other_film
 from utils.language import counted, tr
 
@@ -40,24 +41,27 @@ def ask_for_color(parent, color):
 
 
 def row_of_buttons(*buttons):
-    row = QHBoxLayout()
-    row.setSpacing(4)
+    """Small buttons from ``(text, tip, action)``; narrow panels get a second line of them."""
+    row = FlowRow()
     for text, tip, action in buttons:
-        button = QPushButton(text)
-        button.setStyleSheet("padding: 3px 7px; min-height: 16px")
-        button.setToolTip(tip)
-        button.setAccessibleName(tip.split(".")[0])
-        button.clicked.connect(lambda _=False, action=action: action())
-        row.addWidget(button)
-    row.addStretch(1)
+        row.addWidget(small_button(text, tip, action))
     return row
 
 
-def heading(text):
-    label = QLabel(text)
-    label.setFont(style.small(11, True))
-    label.setStyleSheet("color: #999999")
-    return label
+def small_button(text, tip, action=None, icon="", menu=None):
+    """With an *icon* only that is seen, and *text* is its name."""
+    button = QPushButton("" if icon else text)
+    button.setObjectName("small")
+    button.setAccessibleName(text)
+    button.setToolTip(tip)
+    if icon:
+        icons.put(button, icon, 15)
+    if action is not None:
+        button.clicked.connect(lambda _=False: action())
+    if menu is not None:
+        button.setProperty("menu", True)
+        button.setMenu(menu)
+    return button
 
 
 def set_text(entry, column, text):
@@ -82,12 +86,13 @@ class FilmList(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(6, 6, 6, 0)
         column.setSpacing(4)
-        column.addWidget(heading(tr("FILMS")))
+        self.find = small_button(tr("Find file…"), "", self.locate)
+        column.addLayout(head(tr("Films"), "", small_button(
+            tr("Remove film"), tr("Take the film out of the project. The file stays"),
+            self.remove, "trash")))
         column.addWidget(self.tree, 1)
-        column.addLayout(row_of_buttons(
-            (tr("Add…"), tr("Add a film to the project"), self.add),
-            (tr("Find…"), tr("Say where the film is on this computer"), self.locate),
-            (tr("Remove"), tr("Take the film out of the project. The file stays"), self.remove)))
+        column.addLayout(FlowRow(
+            small_button(tr("Add film…"), tr("Add a film to the project"), self.add), self.find))
         for signal in (session.replaced, session.films_changed, session.film_changed,
                        session.changed):
             signal.connect(self.renew)
@@ -103,6 +108,11 @@ class FilmList(QWidget):
         if state == self._drawn:
             return
         self._drawn = state
+        source = project.sources.get(self.session.source_id)
+        self.find.setEnabled(source is not None and self.session.file_of(source.id) is None)
+        self.find.setToolTip(
+            tr("Say where the film is on this computer") if self.find.isEnabled() else
+            tr("This film was found. For a film that is somewhere else now, choose it first"))
         self.tree.clear()
         for source in project.sources.values():
             missing = self.session.file_of(source.id) is None
@@ -244,40 +254,40 @@ class TrackList(QWidget):
         self.tree.itemChanged.connect(self._on_edit)
         self.tree.currentItemChanged.connect(lambda *_: self._on_current())
         self.tree.itemDoubleClicked.connect(self._on_double_click)
-        menu = QMenu(self)
-        menu.addAction(tr("New track with words"), lambda: self.add_track("category"))
-        menu.addAction(tr("New track for free text"), lambda: self.add_track("text"))
-        menu.addSeparator()
-        menu.addAction(tr("Use the starter: shot scale, camera movement"), self.add_starter)
-        menu.addAction(tr("Load a codebook…"), self.load)
-        menu.addAction(tr("Save as a codebook…"), self.save)
-        add = QToolButton()
-        add.setText(tr("Tracks"))
-        add.setStyleSheet("padding: 3px 18px 3px 7px")
-        add.setPopupMode(QToolButton.InstantPopup)
-        add.setMenu(menu)
-        add.setAccessibleName(tr("Add tracks"))
-        add.setToolTip(tr("Tracks, and codebooks: tracks with words that can be used again"))
-        self.menu = menu
-        more = row_of_buttons((tr("+ Word"), tr("Add a word to this track"), self.add_word))
-        more.insertWidget(0, add)
-        row = row_of_buttons(
-            (tr("Colour"), tr("Change the colour of this word"), self.recolor),
-            (tr("Key"), tr("Change the key of this word"), self.change_key),
-            (tr("Delete"), tr("Delete this track or word"), self.delete))
+        self.menu = QMenu(self)
+        for text, work in (
+                (tr("New track with words"), lambda: self.add_track("category")),
+                (tr("New track for free text"), lambda: self.add_track("text")), (None, None),
+                (tr("Use the starter: shot scale, camera movement"), self.add_starter),
+                (tr("Load a codebook…"), self.load), (tr("Save as a codebook…"), self.save)):
+            if text is None:
+                self.menu.addSeparator()
+            else:
+                self.menu.addAction(text, work)
+        self.change_menu = QMenu(self)
+        self.change_menu.aboutToShow.connect(self._fill_change_menu)
+        self._fill_change_menu()
+        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._show_menu)
         column = QVBoxLayout(self)
         column.setContentsMargins(6, 4, 6, 6)
         column.setSpacing(4)
-        column.addWidget(heading(tr("TRACKS AND WORDS")))
+        column.addLayout(head(tr("Words"), "tracks", small_button(
+            tr("Delete word or track"), tr("Delete the chosen word or track"), self.delete,
+            "trash")))
         column.addWidget(self.tree, 1)
         self.goal = QLabel()
         self.goal.setWordWrap(True)
-        self.goal.setStyleSheet("color: #bbbbbb")
+        self.goal.setObjectName("aside")
         self.goal.setToolTip(tr("What gets the next word.  Of what you marked and what you chose, "
                                 "the newest counts"))
         column.addWidget(self.goal)
-        column.addLayout(more)
-        column.addLayout(row)
+        column.addLayout(FlowRow(
+            small_button(tr("+ Word"), tr("Add a word to this track"), self.add_word),
+            small_button(tr("Track"), tr("New tracks, and codebooks: tracks with words that can "
+                                         "be used again"), menu=self.menu),
+            small_button(tr("Change"), tr("The name, colour and key of the chosen word or track"),
+                         menu=self.change_menu)))
         self._filling = False
         self._drawn = None
         for signal in (session.replaced, session.changed, session.selection_changed,
@@ -288,6 +298,25 @@ class TrackList(QWidget):
             signal.connect(self._show_goal)
         self._show_goal()
         self.renew()
+
+    def _fill_change_menu(self):
+        item = self.session.project.find(self.current_id())
+        is_word = isinstance(item, Category)
+        self.change_menu.clear()
+        for text, work, can in (
+                (tr("Rename"), lambda: self.tree.editItem(self.tree.currentItem(), 0),
+                 item is not None),
+                (tr("Colour…"), self.recolor, is_word), (tr("Key…"), self.change_key, is_word),
+                (tr("Delete"), self.delete, item is not None)):
+            self.change_menu.addAction(text, work).setEnabled(can)
+        self.change_menu.setToolTipsVisible(True)
+        if not is_word:
+            for action in self.change_menu.actions()[1:3]:
+                action.setToolTip(tr("Choose a word in the list first"))
+
+    def _show_menu(self, place):
+        if self.tree.itemAt(place) is not None:
+            self.change_menu.exec(self.tree.viewport().mapToGlobal(place))
 
     # -- showing ----------------------------------------------------------------------
 

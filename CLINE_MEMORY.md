@@ -353,6 +353,10 @@ it time, and at the top right what comes out of it. Plan 040 says why. The rules
   times look equal, and it can be tested off screen. Column 0 is on the left there; in the
   main 3D view it's at x = W.
 - Under 1200 px the Lab shows one view and the right panel lies over it as a drawer.
+- Each page of the Lab remembers its own panels (`page_panels` in `view_state`; `panels` stays for
+  older versions). Lower than 800 px the tables begin closed.
+- What the Lab can do has a name in `ui/commands.py`; its bar, menus and keys call
+  `LabWorkspace.do/can/is_on/why_not`. `ui/lab/parts.py` has the rows, forms and heads of all pages.
 - A result says which frames it holds in `result["sampling"]` (`sampling_of`; `end` is the
   last frame). `lab/results.py` turns a result into a volume of a project.
 - Corrected cuts of the Lab win over the calculated ones on the main timeline

@@ -128,6 +128,7 @@ class FilmsButton(QToolButton):
     def __init__(self, session, parent=None):
         super().__init__(parent)
         self.session, self.without = session, frozenset()
+        self.setObjectName("choice")
         self.setToolTip(tr("Choose the films to show here: one, some or all"))
         self.setPopupMode(QToolButton.InstantPopup)
         self._quiet = False

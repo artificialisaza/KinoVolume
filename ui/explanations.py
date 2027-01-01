@@ -154,8 +154,8 @@ EXPLANATIONS = {
         "lab", "Films: the same topic from film to film"),
     "sections": Explanation(
         tr("Sections"),
-        tr("Shots, words or whole films as small volumes, side by side. “Show” says which, and "
-           "the button beside it of which films."),
+        tr("Shots, words or whole films as small volumes, side by side. “Volumes of” says "
+           "which, and the button beside it of which films."),
         "lab", "Sections: shots and words as small volumes"),
     "pictures": Explanation(
         tr("Pictures"),
@@ -165,8 +165,8 @@ EXPLANATIONS = {
     "charts": Explanation(
         tr("Charts"),
         tr("Your numbers and words as figures for a text or a slide. Choose what at the top left "
-           "and how it looks at the side. “What it means” says how each number is calculated, "
-           "and when it misleads."),
+           "and how it looks at the side. “About this chart” says how each number is "
+           "calculated, and when it misleads."),
         "lab", "Charts"),
     "tools": Explanation(
         tr("Tools"),

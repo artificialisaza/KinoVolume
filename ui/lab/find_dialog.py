@@ -12,7 +12,7 @@ from processing import models
 from processing.picture_finder import PeopleCache, ThingsCache, find_people, find_things
 from processing.speech_finder import ScoreCache
 from processing.speech_finder import find as find_in_sound
-from ui.lab.side_panel import heading
+from ui.lab.parts import head
 from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
@@ -74,7 +74,7 @@ class FindDialog(QDialog):
         self.boxes = {}
         for finder in FINDERS:
             if finder.title:
-                column.addWidget(heading(finder.title))
+                column.addLayout(head(finder.title))
             grid = QGridLayout()
             grid.setHorizontalSpacing(0)
             for index, (name, title) in enumerate(finder.kinds.items()):

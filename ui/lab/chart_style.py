@@ -7,11 +7,12 @@ itself.  ``TickButton`` chooses several of a list, such as films.
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit,
-    QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
+    QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
+    QLineEdit, QMenu, QPlainTextEdit, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from lab import charts
-from ui.lab.side_panel import ask_for_color, heading, swatch
+from ui.lab.parts import form
+from ui.lab.side_panel import ask_for_color, swatch
 from utils.language import tr
 
 _OWN = "own"                    # in the box of the background: ask for a colour
@@ -96,15 +97,6 @@ class TickButton(QToolButton):
             self.ticked.emit([key for _, key in self._entries if key in chosen])
 
 
-def _form():
-    form = QFormLayout()
-    form.setContentsMargins(0, 0, 0, 0)
-    form.setVerticalSpacing(5)
-    form.setLabelAlignment(Qt.AlignLeft)
-    form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-    return form
-
-
 class StyleFields(QWidget):
     changed = Signal(object)             # fields of the spec with their new values
 
@@ -153,9 +145,10 @@ class StyleFields(QWidget):
 
         self.colors = QGridLayout()
         self.colors.setSpacing(3)
-        self.colors_title = heading(tr("COLOURS IN THIS CHART"))
+        self.colors_title = QLabel(tr("Colours in this chart"))
+        self.colors_title.setObjectName("panelHead")
         self.colors_title.setToolTip(tr("Click one to change it in this chart only"))
-        form = _form()
+        fields = form()
         self._size = self._pair(self.across, self.up)
         for text, widget in ((tr("Colours"), self.palette_box), (tr("Background"), self.ground),
                              (tr("Font"), self.font_box), (tr("Letters"), self.letters),
@@ -163,8 +156,8 @@ class StyleFields(QWidget):
                              (tr("Legend"), self.legend), (tr("Across"), self.x_title),
                              (tr("Up"), self.y_title), (tr("Numbers"), self._pair(self.low,
                                                                                   self.high))):
-            form.addRow(text, widget)
-        self.form = form
+            fields.addRow(text, widget)
+        self.form = fields
         ticks = QGridLayout()
         ticks.setSpacing(4)
         for place, field in enumerate(self.ticks.values()):
@@ -172,7 +165,7 @@ class StyleFields(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(6)
-        column.addLayout(form)
+        column.addLayout(fields)
         column.addLayout(ticks)
         column.addWidget(self.note)
         column.addWidget(self.colors_title)

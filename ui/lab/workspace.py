@@ -4,16 +4,17 @@ import logging
 import os
 from contextlib import suppress
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
-    QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox, QSplitter,
-    QStackedWidget, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+    QFileDialog, QHBoxLayout, QMessageBox, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout,
+    QWidget)
 
 from lab import LabError, package, store, subtitles
 from lab.results import volume_values
 from lab.shots import Detection
 from lab.sound import MEASURES
+from ui.commands import ANALYSE, FROM_LAB, INTO_LAB, PAGES, PROJECT
 from ui.guide_window import GuideWindow
 from ui.lab.charts_panel import ChartsPanel
 from ui.lab.choices import open_section
@@ -25,6 +26,8 @@ from ui.lab.groups_panel import GroupsPanel
 from ui.lab.import_dialog import FILES, ImportDialog
 from ui.lab.inspector import Inspector
 from ui.lab.keys import HELP, Keys
+from ui.lab.lab_bar import LabBar
+from ui.lab.lab_tour import LabTour
 from ui.lab.methods_window import MethodsWindow
 from ui.lab.notice import Notice
 from ui.lab.pictures_view import PicturesView
@@ -35,10 +38,11 @@ from ui.lab.strips import StripsView
 from ui.lab.subtitle_dialog import SubtitleDialog
 from ui.lab.tables_panel import TablesPanel
 from ui.lab.timeline import TONES
+from ui.lab.welcome import NextStep, Welcome
 from ui.locate_video import ask_for_video
+from ui.tour import example_film
 from ui.widgets.export_status import ExportStatus
 from ui.widgets.short_label import ShortLabel
-from ui.widgets.transport_bar import transport_icon
 from utils import preferences
 from utils.find_video import find_video
 from utils.language import moment, tr
@@ -49,17 +53,25 @@ logger = logging.getLogger(__name__)
 
 PROJECTS = tr("Lab projects (*{suffix})", suffix=store.SUFFIX)
 _LISTS = (".csv", ".tsv", ".json", ".edl", *subtitles.ENDINGS)
-NARROW = 1200                   # below this one view shows, and the right panel is a drawer
+NARROW = 1200                   # below this the right panel is a drawer over the views
+_ALONE = 1050                   # and below this only one view of the film shows
+_TALL = 800                     # lower than this, the picture needs the room of the tables
 _DRAWER = 390
 _MESSAGE_MS = 7000
 _RECENT, _MOST_RECENT = "lab_recent", 8
 _NOT_ANALYSED = tr("This film wasn't analysed yet. That gives its cuts, brightness and colour.")
+_NAMES = {number: command.name for number, command in PAGES}
+_PANELS = ("left", "tables", "right")
+#: The panels that a page has beside it until somebody chooses otherwise
+_BESIDE = {"one_film": _PANELS, "films": ("left", "right"), "sections": ("left", "right"),
+           "pictures": ("right",), "charts": ()}
 _SENSITIVITY = ((tr("Fewer cuts"), 30), (tr("Normal"), 50), (tr("More cuts"), 70))
 
 
 class LabWorkspace(QWidget):
     cuts_changed = Signal()             # the cuts of the film that is shown
     settings_wanted = Signal()          # of the whole app
+    stands_changed = Signal()           # what :meth:`can` and :meth:`is_on` say may be different
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -78,7 +90,10 @@ class LabWorkspace(QWidget):
         self.notice = Notice()
         self._seen = None               # the result that was brought here last
         self._unwanted = False          # changes that the user doesn't want to save
-        self._narrow = False
+        self._narrow, self._tall = False, True
+        self._chosen = {}               # page -> the panels somebody opened or closed there
+        self._placing = False           # the panels change because the page does
+        self._sizes = {}                # of splitters, from when all their parts were seen
         self._right_wide = _DRAWER
         self._actions = {}
         self._methods = None            # the window with what the numbers mean
@@ -110,12 +125,22 @@ class LabWorkspace(QWidget):
             view.figure_wanted.connect(self.save_view)
         self.inspector.method_wanted.connect(self.explain)
         self.session.message.connect(self.tell)
-        self.session.saved_changed.connect(self._show_title)
+        self._stands = QTimer(self, singleShot=True, interval=0)    # many changes are one
+        self._stands.timeout.connect(self._show_standing)
+        for signal in (self.session.changed, self.session.replaced, self.session.films_changed,
+                       self.session.film_changed, self.session.features_changed,
+                       self.session.saved_changed, self.session.jobs.changed,
+                       self.pages.currentChanged):
+            signal.connect(lambda *_: self._stands.start())
+        self.session.saved_changed.connect(self._show_standing)
         self.session.shots_changed.connect(self.cuts_changed)
         self.session.features_changed.connect(self.cuts_changed)
+        self.welcome.asked.connect(self._take_step)
+        self.welcome.film_wanted.connect(self.session.add_film)
+        self.next_step.asked.connect(self._take_step)
         self.setAcceptDrops(True)
         self.setMinimumSize(900, 480)       # else the panel that becomes a drawer keeps it wide
-        self._show_title()
+        self._show_standing()
         self._offer_recovery()
 
     # -- building -----------------------------------------------------------------------
@@ -143,7 +168,7 @@ class LabWorkspace(QWidget):
         self._left.addWidget(self.tracks)
         self._left.setStretchFactor(1, 1)
         self._left.setSizes([170, 400])
-        self._left.setMinimumWidth(max(200, self.films.minimumSizeHint().width()))
+        self._left.setMinimumWidth(max(244, self.films.minimumSizeHint().width()))
         self._right = QTabWidget()
         self._right.setDocumentMode(True)
         self._right.tabBar().setDrawBase(False)
@@ -155,7 +180,11 @@ class LabWorkspace(QWidget):
         for page in (self.page, self.strips, self.sections, self.charts, self.pictures):
             self.pages.addWidget(page)      # new ones at the end: projects keep the number
         self._middle = QSplitter(Qt.Vertical)
-        self._middle.addWidget(self.pages)
+        self.welcome, self.next_step = Welcome(), NextStep()
+        self._stack = QStackedWidget()      # without a film there is nothing on any page
+        self._stack.addWidget(self.pages)
+        self._stack.addWidget(self.welcome)
+        self._middle.addWidget(self._stack)
         self._middle.addWidget(self.tables)
         self._middle.setStretchFactor(0, 1)
         self._middle.setSizes([640, 210])
@@ -169,6 +198,7 @@ class LabWorkspace(QWidget):
         for splitter in (self._left, self._middle, self._across):
             splitter.setChildrenCollapsible(False)
 
+        self.tour = LabTour(self)
         self._words = ShortLabel()
         self._words.setAccessibleName(tr("Messages"))
         self._clear_words = QTimer(self, singleShot=True, interval=_MESSAGE_MS)
@@ -181,101 +211,191 @@ class LabWorkspace(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addLayout(self._bar())
+        column.addWidget(self._make_bar())
+        column.addWidget(self.tour.strip)
         column.addWidget(self.notice)
+        column.addWidget(self.next_step)
         column.addWidget(self._across, 1)
         column.addLayout(foot)
         self._words.setMinimumHeight(24)
 
-    def _button(self, text, tip, work=None, menu=None):
-        button = QToolButton()
-        button.setText(text)
-        button.setToolTip(tip)
-        button.setAccessibleName(text or tip)
-        if work is not None:
-            button.clicked.connect(lambda _=False: work())
-        if menu is not None:
-            button.setMenu(menu)
-            button.setPopupMode(QToolButton.InstantPopup)
-        return button
+    def _make_bar(self):
+        self.bar = LabBar(self._fill_project_menu, self._fill_analyse_menu, self.why_not)
+        self.bar.asked.connect(self.do)
+        self.bar.pages.chosen.connect(self.show_page)
+        self.title, self.analyse_button = self.bar.title, self.bar.analyse_button
+        self._project_menu, self._analyse_menu = self.bar.project_menu, self.bar.analyse_menu
+        self._panels = {name: (self.bar.buttons[name], widget) for name, widget in (
+            ("left", self._left), ("tables", self.tables), ("right", self._right))}
+        for button, _ in self._panels.values():
+            button.setChecked(True)
+            button.toggled.connect(lambda _: self._on_panel())
+        for menu in (self._project_menu, self._analyse_menu, self.bar.help_menu):
+            menu.aboutToShow.emit()     # a menu that never opened says what is in it, too
+        self.bar.pages.show_page(0)
+        return self.bar
 
-    def _bar(self):
-        bar = QHBoxLayout()
-        bar.setContentsMargins(6, 4, 6, 4)
-        bar.setSpacing(4)
-        self._project_menu = QMenu(self)
-        self._project_menu.aboutToShow.connect(self._fill_project_menu)
-        self.title = ShortLabel(least=70)
-        self.title.setStyleSheet("font-weight: bold; margin: 0 6px")
-        bar.addWidget(self._button(tr("Project"), tr("New, open, save"), menu=self._project_menu))
-        bar.addWidget(self._button(tr("Save"), tr("Save the project (⌘S)"), self.save))
-        bar.addWidget(self.title)
-        self._undo = self._button("", tr("Undo"), self.session.undo)
-        self._redo = self._button("", tr("Redo"), self.session.redo)
-        for button, name in ((self._undo, "undo"), (self._redo, "redo")):
-            button.setIcon(transport_icon(name))        # as words, both take room from the pages
-            button.setIconSize(QSize(16, 16))
-            button.setStyleSheet("padding: 4px 6px")
-        bar.addWidget(self._undo)
-        bar.addWidget(self._redo)
-        bar.addStretch(1)
-        self._page_buttons = QButtonGroup(self)
-        for index, text, tip in (
-                (0, tr("One film"), tr("Look at one film and measure it")),
-                (1, tr("Films"), tr("All films under each other, with the sections of the groups")),
-                (2, tr("Sections"), tr("Sections of any films side by side, as volumes")),
-                (4, tr("Pictures"),
-                 tr("One picture for each shot or section: a still, an average, or what moves. "
-                    "Sorted by any measure")),
-                (3, tr("Charts"),
-                 tr("Shot lengths, measures, colours and words, drawn for a text or a slide"))):
-            button = self._button(text, tip)
-            button.setCheckable(True)
-            self._page_buttons.addButton(button, index)
-            bar.addWidget(button)
-        self._page_buttons.button(0).setChecked(True)
-        self._page_buttons.idClicked.connect(self.show_page)
-        bar.addStretch(1)
-        self._analyse_menu = QMenu(self)
-        self._analyse_menu.addAction(tr("Brightness, colour and cuts"), lambda: self.analyse())
-        self._analyse_menu.addAction(tr("Also movement "
-                                        "(slower)"), lambda: self.analyse(motion=True))
-        self._analyse_menu.addAction(tr("Only the stretch that is shown"),
-                                     lambda: self.analyse(stretch=self.session.window))
-        self._analyse_menu.addAction(tr("Loudness and pitch"), self.listen)
-        self._analyse_menu.addAction(tr("Find automatically…"), self.ask_find)
-        self._analyse_menu.addSeparator()
+    # -- what one can do here, by name -------------------------------------------------------
+
+    def _works(self):
+        """What each name of ``ui/commands.py`` does."""
+        return {
+            **{command.name: lambda number=number: self.show_page(number)
+               for number, command in PAGES},
+            **{name: button.toggle for name, (button, _) in self._panels.items()},
+            "new": self.new, "open": self.ask_open, "save": self.save, "save_as": self.save_as,
+            "undo": self.session.undo, "redo": self.session.redo,
+            "add_film": self.films.add, "import": self.ask_import,
+            "analyse": self.analyse, "analyse_motion": lambda: self.analyse(motion=True),
+            "analyse_stretch": lambda: self.analyse(stretch=self.session.window),
+            "listen": self.listen, "find": self.ask_find,
+            "export_charts": lambda: self.export(CHARTS),
+            "export_tables": lambda: self.export(TABLES),
+            "export_pictures": self._export_pictures, "export_view": self.save_view,
+            "export_package": lambda: self.export(PACKAGE),
+            "lab_steps": self.show_around, "guide": self.show_guide, "numbers": self.explain,
+            "keys": self.show_keys}
+
+    def do(self, name):
+        """Do what a menu or a button asks for; what can't be done says why."""
+        why = self.why_not(name)
+        if why:
+            self.tell(why)
+        else:
+            self._works()[name]()
+
+    def can(self, name):
+        return not self.why_not(name)
+
+    def is_on(self, name):
+        """Whether it is the page that is shown, or a panel that is open."""
+        if name in self._panels:
+            return self._panels[name][0].isChecked()
+        return name == _NAMES[self.pages.currentIndex()]
+
+    def why_not(self, name):
+        """What is missing for it, or an empty text."""
+        session = self.session
+        if name in ("undo", "redo"):
+            text = session.history.undo_text() if name == "undo" else session.history.redo_text()
+            return "" if text else (
+                tr("Nothing to undo") if name == "undo" else tr("Nothing to redo"))
+        if name in {command.name for command in FROM_LAB}:
+            if not session.project.sources:
+                return tr("There is nothing to export yet. Add a film first")
+            if name == "export_view" and self.pages.currentWidget() is not self.sections and (
+                    not session.file_of(session.source_id)):
+                return tr("The 3D view can be saved when a film is open and its file is found")
+        if name in {command.name for command in ANALYSE} or name == "find_cuts":
+            if not session.source_id:
+                return tr("Add a film first")
+            if not session.file_of(session.source_id):
+                return tr("{title} isn't on this computer", title=session.source.title)
+            if session.is_analysing() and name != "find":
+                return tr("Something is being calculated already. It can be cancelled below")
+            if name == "find_cuts" and not session.features().done.any():
+                return tr("Analyse the film first")
+        return ""
+
+    def _show_standing(self):
+        self._show_title()
+        self._show_next_step()
+        self.stands_changed.emit()
+
+    def _show_next_step(self):
+        """What there is to do while there isn't much here yet."""
+        session, name = self.session, _NAMES[self.pages.currentIndex()]
+        film = self._seen[1] if self._seen else None
+        known = {session.file_of(source_id) for source_id in session.project.sources}
+        self.welcome.show_page(name, film if film not in known else None)
+        self._stack.setCurrentIndex(0 if session.project.sources else 1)
+        self.next_step.renew(name, session.project)
+        if self.tour.is_running():          # one thing at a time
+            self.next_step.hide()
+        if self.notice.words.text() == _NOT_ANALYSED:       # said once is enough
+            self.notice.setVisible(bool(self.notice.buttons) and self.next_step.isHidden())
+
+    def _take_step(self, name):
+        """A button of the first steps, or of a page that still lacks something."""
+        if name == "words":
+            self.show_place(0, "left")
+            self.tracks.add_word()
+        elif name == "example":
+            self.session.add_film(example_film())
+        else:
+            self.do(name)
+
+    # -- the walk through the window ------------------------------------------------------
+
+    def places(self):
+        """Which page and panels are shown, to come back to them."""
+        return self.pages.currentIndex(), {name: dict(now) for name, now in self._chosen.items()}
+
+    def put_places(self, places):
+        index, self._chosen = places
+        self.show_page(index)
+        self._place_panels()
+        self._show_next_step()
+
+    def show_place(self, index, panel=""):
+        """A page, with a panel that somebody needs to see now."""
+        self.show_page(index)
+        if panel:
+            self._panels[panel][0].setChecked(True)
+        self._show_next_step()
+
+    def _fill_analyse_menu(self, menu):
+        self.bar.add_commands(menu, ANALYSE)
+        menu.addSeparator()
+        why = self.why_not("find_cuts")
         for title, sensitivity in _SENSITIVITY:
-            self._analyse_menu.addAction(
+            action = menu.addAction(
                 tr("Find cuts again: {lower}", lower=title.lower()),
                 lambda value=sensitivity: self.find_shots(Detection(sensitivity=value)))
-        self.analyse_button = self._button(
-            tr("Analyse"), tr("Calculate brightness, colour and change for each frame, and find "
-                              "the cuts"),
-            menu=self._analyse_menu)
-        bar.addWidget(self.analyse_button)
-        self._panels = {}
-        for name, text, widget in (("left", tr("Tracks"), self._left),
-                                   ("tables", tr("Tables"), self.tables),
-                                   ("right", tr("Details"), self._right)):
-            button = self._button(text, tr("Show or hide the panel “{words}”", words=text))
-            button.setCheckable(True)
-            button.setChecked(True)
-            button.toggled.connect(lambda _, name=name: self._show_panels())
-            self._panels[name] = (button, widget)
-            bar.addWidget(button)
-        help_menu = QMenu(self)
-        help_menu.addAction(self._actions["guide"])
-        help_menu.addAction(tr("What the numbers mean"), lambda: self.explain())
-        help_menu.addAction(self._actions["keys"])
-        bar.addWidget(self._button(
-            tr("Help"), tr("How to do things here, what the numbers mean, and the keys"),
-            menu=help_menu))
-        return bar
+            action.setEnabled(not why)
+            action.setToolTip(why or tr("The cuts you made or confirmed stay as they are"))
+
+    def _export_pictures(self):
+        self.show_page(4)
+        self.save_pictures()
 
     # -- panels and narrow windows ------------------------------------------------------
 
+    def _on_panel(self):
+        if self._placing:
+            return
+        name = _NAMES[self.pages.currentIndex()]
+        seen = self._beside(name)
+        now = {panel: button.isChecked() for panel, (button, _) in self._panels.items()}
+        if self._narrow:                # a drawer is opened for a moment
+            now["right"] = seen["right"]
+        if now != seen:
+            self._chosen[name] = now
+        self._show_panels()
+        self._stands.start()
+
+    def _beside(self, name):
+        """Which panels the page with this name has: as they were left there, or as usual."""
+        return self._chosen.get(name) or {
+            panel: panel in _BESIDE[name] and (panel != "tables" or self._tall)
+            for panel in _PANELS}
+
+    def _place_panels(self):
+        """The panels of the page that is shown.  A drawer stays closed until it is wanted."""
+        self._placing = True
+        for panel, on in self._beside(_NAMES[self.pages.currentIndex()]).items():
+            self._panels[panel][0].setChecked(on and not (self._narrow and panel == "right"))
+        self._placing = False
+        self._show_panels()
+
+    def _note_sizes(self):
+        """How the room is divided, for when a closed panel comes back."""
+        for name, splitter in self._splitters.items():
+            if all(splitter.sizes()):
+                self._sizes[name] = splitter.sizes()
+
     def _show_panels(self):
+        self._note_sizes()
         for button, widget in self._panels.values():
             widget.setVisible(button.isChecked())
         if self._narrow:
@@ -283,22 +403,23 @@ class LabWorkspace(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        narrow = self.width() < NARROW
+        narrow, tall = self.width() < NARROW, self.height() >= _TALL
+        turned, self._tall = tall != self._tall, tall
+        self.page.set_alone(self.width() < _ALONE)
         if narrow != self._narrow:
             self._narrow = narrow
-            self.page.set_alone(narrow)
             if narrow:
                 if self.isVisible():
                     self._right_wide = self._right.width() or self._right_wide
                 self._right.setParent(self)
-                self._panels["right"][0].setChecked(False)
             else:
                 self._across.addWidget(self._right)
                 left = self._across.sizes()[0]
                 self._across.setSizes([left, self.width() - left - self._right_wide,
                                        self._right_wide])
-                self._panels["right"][0].setChecked(True)
-            self._show_panels()
+            self._place_panels()
+        elif turned:
+            self._place_panels()
         elif narrow:
             self._place_drawer()
 
@@ -321,9 +442,11 @@ class LabWorkspace(QWidget):
         self.show_page(3)
 
     def show_page(self, index):
-        self._page_buttons.button(index).setChecked(True)
+        self.bar.pages.show_page(index)
         self.page.player.pause()
-        self.pages.setCurrentIndex(index)
+        if index != self.pages.currentIndex():
+            self.pages.setCurrentIndex(index)
+            self._place_panels()
         (self.page.picture, self.strips.canvas, self.sections.canvas,
          self.charts.canvas, self.pictures.canvas)[index].setFocus()
 
@@ -340,42 +463,42 @@ class LabWorkspace(QWidget):
 
     def _show_title(self):
         history = self.session.history
-        self.title.setText(f"{self.session.title()}{' *' if self.session.has_changes() else ''}")
+        self.title.setText(self.session.title())
         self.title.setToolTip(self.session.path or tr("This project has no file yet"))
-        for button, name, text in ((self._undo, tr("Undo"), history.undo_text()),
-                                   (self._redo, tr("Redo"), history.redo_text())):
-            button.setEnabled(bool(text))
-            button.setToolTip(f"{name}: {text}" if text
-                              else tr("Nothing to {lower}", lower=name.lower()))
+        self.bar.show_unsaved(bool(self.session.has_changes()))
+        for name, title, text in (("undo", tr("Undo"), history.undo_text()),
+                                  ("redo", tr("Redo"), history.redo_text())):
+            self.bar.set_enabled(name, bool(text),
+                                 f"{title}: {text}" if text else self.why_not(name))
 
     def show_keys(self):
         QMessageBox.information(self, tr("Keys in the Lab"), HELP)
 
     # -- projects -----------------------------------------------------------------------
 
-    def _fill_project_menu(self):
-        menu = self._project_menu
-        menu.clear()
-        for name in ("new", "open"):
-            menu.addAction(self._actions[name])
+    def _fill_project_menu(self, menu):
+        new_open, saving = PROJECT[:2], PROJECT[2:]
+        self.bar.add_commands(menu, new_open)
         recent = [path for path in load_setting(_RECENT, []) if os.path.exists(path)]
         if recent:
             more = menu.addMenu(tr("Open recent"))
+            more.setToolTipsVisible(True)
             for path in recent:
                 more.addAction(os.path.basename(path), lambda path=path: self.open(path)
                                ).setToolTip(path)
         menu.addSeparator()
-        for name in ("save", "save_as"):
-            menu.addAction(self._actions[name])
+        self.bar.add_commands(menu, saving)
         menu.addSeparator()
-        menu.addAction(tr("Import tables, shot lists or subtitles…"), self.ask_import)
-        menu.addAction(tr("Export charts…"), lambda: self.export(CHARTS))
-        menu.addAction(tr("Export tables…"), lambda: self.export(TABLES))
-        menu.addAction(tr("Export the 3D view as a picture or video…"), self.save_view)
-        menu.addAction(tr("Export a research package…"), lambda: self.export(PACKAGE))
+        self.bar.add_commands(menu, INTO_LAB)
+        out = menu.addMenu(tr("Export"))
+        out.setToolTipsVisible(True)
+        self.bar.add_commands(out, FROM_LAB)
         menu.addSeparator()
-        menu.addAction(tr("What the numbers mean…"), self.explain)
         menu.addAction(tr("Settings…"), self.settings_wanted.emit)
+
+    def show_around(self):
+        """Walk through this window, a step at a time."""
+        self.tour.start()
 
     # -- files that go out and come in ---------------------------------------------------
 
@@ -542,7 +665,7 @@ class LabWorkspace(QWidget):
         missing = [source.title for source in self.session.project.sources.values()
                    if self.session.file_of(source.id) is None]
         if missing:
-            self.tell(tr("Not found on this computer: {join}. Use “Find…” on the left",
+            self.tell(tr("Not found on this computer: {join}. Use “Find file…” on the left",
                          join=', '.join(missing)))
         return True
 
@@ -739,13 +862,14 @@ class LabWorkspace(QWidget):
 
     def state(self):
         session = self.session
+        self._note_sizes()
         return {
             "page": self.pages.currentIndex(),
-            "panels": {name: button.isChecked() or (self._narrow and name == "right")
-                       for name, (button, _) in self._panels.items()},
+            # of this page for versions that know only one answer, and what was chosen on each
+            "panels": self._beside(_NAMES[self.pages.currentIndex()]),
+            "page_panels": {name: dict(panels) for name, panels in self._chosen.items()},
             "right": self._right.currentIndex(),
-            "splitters": {name: splitter.sizes() for name, splitter in self._splitters.items()
-                          if all(splitter.sizes())},
+            "splitters": dict(self._sizes),
             "film": self.page.state(), "tables": self.tables.state(),
             "sections": self.sections.state(), "strips": self.strips.state(),
             "charts": self.charts.state(), "pictures": self.pictures.state(),
@@ -806,12 +930,15 @@ class LabWorkspace(QWidget):
             sizes = (state.get("splitters") or {}).get(name)
             if sizes and len(sizes) == splitter.count():
                 splitter.setSizes([int(size) for size in sizes])
-        for name, (button, _) in self._panels.items():
-            if not (self._narrow and name == "right"):
-                button.setChecked(bool((state.get("panels") or {}).get(name, True)))
+        chosen, everywhere = state.get("page_panels"), state.get("panels")
+        if not isinstance(chosen, dict):        # older projects had the same on every page
+            chosen = dict.fromkeys(_BESIDE, everywhere) if everywhere else {}
+        self._chosen = {name: {panel: bool(chosen[name].get(panel, True)) for panel in _PANELS}
+                        for name in _BESIDE if isinstance(chosen.get(name), dict)}
         self._right.setCurrentIndex(int(state.get("right") or 0))
         page = int(state.get("page") or 0)
         self.show_page(page if 0 <= page < self.pages.count() else 0)
+        self._place_panels()
 
     # -- the end ------------------------------------------------------------------------
 

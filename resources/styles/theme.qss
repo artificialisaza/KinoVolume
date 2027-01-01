@@ -684,3 +684,188 @@ QPushButton#rowButton, QPushButton#sideMenu {
 QLabel#rowNote {
     color: #999999;
 }
+/* === The Lab: one joined switch for its pages, and small things (ui/lab) === */
+QToolButton#page {
+    background-color: #2b2b2b;
+    border: 1px solid #444444;
+    border-left: none;
+    border-radius: 0;
+    color: #c8c8c8;
+    padding: 4px 10px;
+    font-size: 13px;
+}
+QToolButton#page[end="first"] {
+    border-left: 1px solid #444444;
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+QToolButton#page[end="last"] {
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+QToolButton#page:hover {
+    background-color: #383838;
+    color: #ffffff;
+}
+QToolButton#page:checked {
+    background-color: #4a2828;
+    color: #ffffff;
+    font-weight: normal;
+}
+QLabel#projectTitle {
+    color: #e0e0e0;
+    font-weight: bold;
+    padding: 0 2px 0 4px;
+}
+QLabel#aside {
+    color: #999999;
+}
+QLabel#quiet {
+    color: #999999;
+    font-size: 12px;
+    padding: 0 4px 0 2px;
+}
+QLabel#panelHead {
+    color: #c4b4b4;
+    font-weight: bold;
+    font-size: 13px;
+}
+QLabel#controlName {
+    color: #999999;
+    padding-left: 2px;
+}
+QWidget#controls {
+    background-color: #262626;
+    border-bottom: 1px solid #363636;
+}
+QWidget#controlsBelow {
+    background-color: #262626;
+    border-top: 1px solid #363636;
+}
+QWidget#controls QComboBox, QWidget#controlsBelow QComboBox {
+    min-height: 18px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+QToolButton#toolInHand {
+    background-color: #333333;
+    border: 1px solid #4a4a4a;
+    border-radius: 4px;
+    color: #ffffff;
+    padding: 4px 18px 4px 7px;
+    font-size: 13px;
+}
+QToolButton#toolInHand:hover {
+    border-color: #8a4444;
+}
+QToolButton#toolInHand:checked {
+    background-color: #4a2828;
+    border-color: #703030;
+    font-weight: normal;
+}
+QToolButton#toolInHand::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 5px;
+}
+QToolButton#choice {
+    background-color: #333333;
+    border: 1px solid #3c3c3c;
+    border-radius: 4px;
+    color: #e0e0e0;
+    padding: 4px 22px 4px 8px;
+    font-size: 13px;
+}
+QToolButton#choice:hover {
+    border-color: #703030;
+}
+QToolButton#choice::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 12px;
+    height: 12px;
+    subcontrol-position: right center;
+    right: 6px;
+}
+QPushButton#small {
+    padding: 3px 8px;
+    min-height: 17px;
+}
+QPushButton#small:focus {
+    border-color: #703030;
+}
+QPushButton#small::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    subcontrol-origin: padding;
+    right: 5px;
+}
+QPushButton#small[menu="true"] {
+    padding-right: 20px;
+}
+QWidget#notice {
+    background-color: #4a2828;
+}
+
+/* === The Lab: the first minutes (ui/lab/welcome.py) === */
+QLabel#welcomeTitle {
+    font-size: 20px;
+    font-weight: 600;
+    color: #e0e0e0;
+}
+QLabel#stepTitle {
+    color: #e0e0e0;
+    font-weight: 600;
+}
+QLabel#stepNumber, QLabel#stepDone {
+    background-color: #333333;
+    border: 1px solid #3c3c3c;
+    border-radius: 12px;
+    color: #e0e0e0;
+}
+QLabel#stepDone {
+    background-color: #4a2828;
+    border-color: #703030;
+}
+QPushButton#firstButton {
+    background-color: #703030;
+    border-color: #703030;
+    color: #ffffff;
+}
+QFrame#thinLine {
+    background-color: #333333;
+    border: none;
+}
+QWidget#nextStep {
+    background-color: #2b2b2b;
+    border-bottom: 1px solid #3c3c3c;
+}
+
+/* === The Lab: small buttons of panels === */
+QToolButton#small {
+    background-color: #333333;
+    color: #e0e0e0;
+    border-radius: 4px;
+    padding: 4px 9px;
+    font-size: 13px;
+}
+QToolButton#small:disabled {
+    background-color: #2b2b2b;
+    color: #666666;
+}
+QToolButton#small:checked {
+    font-weight: normal;
+}
+QToolButton#small[popupMode="2"] {
+    padding-right: 22px;
+}
+QToolButton#small::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 6px;
+}

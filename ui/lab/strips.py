@@ -8,8 +8,8 @@ import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QMenu, QScrollArea, QSplitter,
-    QTableWidget, QTableWidgetItem, QToolButton, QToolTip, QVBoxLayout, QWidget)
+    QAbstractItemView, QComboBox, QHeaderView, QMenu, QScrollArea, QSplitter, QTableWidget,
+    QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from lab import topics
 from lab.sections import envelope
@@ -18,7 +18,9 @@ from lab.wording import number, with_unit
 from ui.lab import style
 from ui.lab.choices import Section, fill
 from ui.lab.on_volume import WordTarget
+from ui.lab.parts import ControlRow, allow, label, tool_button
 from ui.lab.side_panel import swatch
+from ui.widgets.info_button import InfoButton
 from ui.widgets.short_label import ShortLabel
 from utils.language import tr
 
@@ -650,52 +652,40 @@ class StripsView(QWidget):
         self.scale.currentIndexChanged.connect(self._on_scale)
         self.measure.currentIndexChanged.connect(
             lambda _: self.table.show_measure(self.measure.currentData()))
-        self.all = QToolButton()
-        self.all.setText(tr("All topics"))
-        self.all.setToolTip(tr("End the focus on one topic"))
-        self.all.clicked.connect(lambda: self.canvas.look_at(""))
-        self.chart = QToolButton()
-        self.chart.setText(tr("Make a chart…"))
-        self.chart.setToolTip(tr("Draw what is on this page as a chart, to style and save"))
-        self.chart.setPopupMode(QToolButton.InstantPopup)
-        menu = QMenu(self.chart)
+        self.all = tool_button(tr("All topics"), "", tr("End the focus on one topic"),
+                               lambda: self.canvas.look_at(""))
+        menu = QMenu(self)
         for text, kind in ((tr("The films with their connections"), "connected"),
                            (tr("The numbers of the table as bars"), "amounts"),
                            (tr("Lengths of the sections, film beside film"), "values")):
             menu.addAction(text, lambda kind=kind: self.make_chart(kind))
-        self.chart.setMenu(menu)
+        self.chart = tool_button(tr("Make a chart…"), "charts",
+                                 tr("Draw what is on this page as a chart, to style and save"),
+                                 menu=menu)
         self.canvas.focused.connect(self._show_state)
         self.canvas.renewed.connect(self._show_state)
-        bar, below = QHBoxLayout(), QHBoxLayout()
-        bar.setContentsMargins(8, 4, 8, 4)
-        below.setContentsMargins(8, 4, 8, 4)
-        for line in (bar, below):
-            line.setSpacing(6)
-        self.lined = QToolButton()
-        self.lined.setText(tr("Line up"))
-        self.lined.setCheckable(True)
-        self.lined.setToolTip(tr("Every film begins, on the common scale, with its first section "
-                                 "of the topic in focus.\n"
-                                 "Without a focus: with its first section"))
+        self.lined = tool_button(
+            tr("Line up"), "", tr("Every film begins, on the common scale, with its first section "
+                                  "of the topic in focus.\n"
+                                  "Without a focus: with its first section"), checks=True)
         self.lined.toggled.connect(self.canvas.line_up)
-        self.near, self.whole = QToolButton(), QToolButton()
-        self.near.setText(tr("Zoom to it"))
-        self.near.setToolTip(tr("So near that the sections of the topic fill the width.\n"
-                                "⌘ and scrolling zooms, scrolling sideways moves"))
-        self.near.clicked.connect(self.canvas.show_topic)
-        self.whole.setText(tr("Whole films", sense="zoom out"))
-        self.whole.setToolTip(tr("Zoom out again"))
-        self.whole.clicked.connect(self.canvas.show_all)
+        self.near = tool_button(
+            tr("Zoom to it"), "zoom_in", tr("So near that the sections of the topic fill the "
+                                            "width.\n"
+                                            "⌘ and scrolling zooms, scrolling sideways moves"),
+            self.canvas.show_topic)
+        self.whole = tool_button(tr("Whole films", sense="zoom out"), "zoom_out",
+                                 tr("Zoom out again"), self.canvas.show_all)
         self.canvas.moved.connect(self._show_state)
-        for widget in (QLabel(tr("Show")), self.what, QLabel(tr("Connect")), self.how, self.scale,
-                       self.lined, self.near, self.whole):
-            bar.addWidget(widget)
-        bar.addStretch(1)
+        bar, below = ControlRow(), ControlRow(below=True)
+        bar.put(label(tr("Topics")), self.what, label(tr("Connect")), self.how)
+        bar.add_stretch()
+        bar.put(self.scale, self.lined, self.near, self.whole, InfoButton("films"))
         self.words = ShortLabel()
-        self.words.setStyleSheet("color: #999999")
-        for widget in (QLabel(tr("Table")), self.measure, self.chart, self.all):
-            below.addWidget(widget)
-        below.addWidget(self.words, 1)
+        self.words.setObjectName("quiet")
+        below.put(label(tr("Table")), self.measure, self.all)
+        below.add_widget(self.words, 1)
+        below.put(self.chart)
         area = QScrollArea()
         area.setWidget(self.canvas)
         area.setWidgetResizable(True)
@@ -705,7 +695,7 @@ class StripsView(QWidget):
         inside = QVBoxLayout(numbers)
         inside.setContentsMargins(0, 0, 0, 0)
         inside.setSpacing(0)
-        inside.addLayout(below)
+        inside.addWidget(below)
         inside.addWidget(self.table, 1)
         self.parts = QSplitter(Qt.Vertical)
         self.parts.addWidget(area)
@@ -716,7 +706,7 @@ class StripsView(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        column.addLayout(bar)
+        column.addWidget(bar)
         column.addWidget(self.parts, 1)
         for signal in (session.changed, session.replaced):
             signal.connect(self._fill)
@@ -745,10 +735,11 @@ class StripsView(QWidget):
 
     def _show_state(self):
         canvas = self.canvas
-        self.all.setEnabled(bool(canvas.focus))
-        self.near.setEnabled(bool(canvas.topics))
-        self.whole.setEnabled(canvas.zoom > 1)
-        self.chart.setEnabled(bool(canvas.topics))
+        nothing = tr("There are no words or groups to show yet")
+        allow(self.all, canvas.focus, tr("All topics are shown. Click one to see it alone"))
+        allow(self.near, canvas.topics, nothing)
+        allow(self.whole, canvas.zoom > 1, tr("The whole films are shown already"))
+        allow(self.chart, canvas.topics, nothing)
         topic = next((entry for entry in canvas.topics if entry.id == canvas.focus), None)
         common = sum(len(entry.sources()) > 1 for entry in canvas.topics)
         self.words.setText(
