@@ -8,7 +8,7 @@ from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionMo
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu,
-    QStyledItemDelegate, QTableView, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+    QStyle, QStyledItemDelegate, QTableView, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from lab import tables
 from lab.model import Annotation
@@ -457,7 +457,10 @@ class DataTable(QWidget):
                 texts = [self.model.title(name) + "    ", *(
                     self.model.data(self.model.index(row, index)) or ""
                     for row in range(min(_LOOKED_AT, self.model.rowCount())))]
-                wide = min(_WIDEST, 18 + max(metrics.horizontalAdvance(text) for text in texts))
+                wide = 18 + max(metrics.horizontalAdvance(text) for text in texts)
+                if self._has_colors(index):     # a small square stands before the word
+                    wide += self.view.style().pixelMetric(QStyle.PM_SmallIconSize) + 8
+                wide = min(_WIDEST, wide)
                 if self.model.total:            # else it would be only that of the title
                     self._widths[name] = wide
             else:
@@ -468,6 +471,10 @@ class DataTable(QWidget):
         header.setSortIndicator(self.model.columns.index(name)
                                 if name in self.model.columns else -1, order)
         header.blockSignals(False)
+
+    def _has_colors(self, column):
+        return any(self.model.data(self.model.index(row, column), Qt.DecorationRole) is not None
+                   for row in range(min(_LOOKED_AT, self.model.rowCount())))
 
     def _columns_menu(self, menu=None):
         menu = menu or QMenu(self)

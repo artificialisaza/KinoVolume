@@ -72,6 +72,17 @@ def test_the_table_speaks_like_the_rest_of_the_lab(session, panel):
     assert "category" in text and "annotation" in text  # programs find what is in the files
 
 
+def test_a_word_with_its_colour_fits_in_its_column(session, panel):
+    track = coding.add_track(session.history, "T")
+    word = coding.add_category(session.history, track.id, "Machine")
+    session.history.add(Annotation(source=session.source_id, track=track.id, category=word.id,
+                                   start=0, end=30), text="A word")
+    table = panel.current()
+    fresh(table)
+    column = table.model.columns.index("category")
+    assert table.view.columnWidth(column) >= table.view.sizeHintForColumn(column)
+
+
 def test_sorting_puts_unknown_last_both_ways(session, panel):
     session.measure("time_span", {"start": 0, "end": 50})
     session.measure("time_span", {"start": 10, "end": 20})
