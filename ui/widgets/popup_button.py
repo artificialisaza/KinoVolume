@@ -1,8 +1,11 @@
 """Buttons that open something of their own, with the same small arrow as one with a menu."""
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QPushButton, QStyleOptionButton, QStyleOptionToolButton, QToolButton,
 )
+
+_BESIDE_TEXT = 30           # the edges and the arrow of a button in a column
 
 
 class PopupButton(QToolButton):
@@ -31,3 +34,7 @@ class SideMenuButton(QPushButton):
     def initStyleOption(self, option):
         super().initStyleOption(option)
         option.features &= ~QStyleOptionButton.HasMenu
+        room = self.width() - _BESIDE_TEXT
+        if not option.icon.isNull():
+            room -= option.iconSize.width() + 4
+        option.text = option.fontMetrics.elidedText(option.text, Qt.ElideRight, room)

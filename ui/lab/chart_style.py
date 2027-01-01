@@ -14,6 +14,7 @@ from lab import charts
 from ui.lab.parts import form
 from ui.lab.side_panel import ask_for_color, swatch
 from ui.widgets.number_field import NumberField
+from ui.widgets.popup_button import SideMenuButton
 from utils.language import tr
 
 _OWN = "own"                    # in the box of the background: ask for a colour
@@ -39,21 +40,18 @@ class _StaysOpen(QMenu):
         super().keyPressEvent(event)
 
 
-class TickButton(QToolButton):
+class TickButton(SideMenuButton):
     """Says how many of a list are chosen, and opens the list."""
 
     ticked = Signal(object)             # the ids, in the order of the list
 
     def __init__(self, name, every, some, parent=None):
         """*every*: what it says if all are chosen; *some*: “films” in “2 of 5 films”."""
-        super().__init__(parent)
+        super().__init__("", parent)
         self._every, self._some = every, some
         self._entries, self._chosen = [], set()
         self.setAccessibleName(name)
-        self.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.setPopupMode(QToolButton.InstantPopup)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-        self.setStyleSheet("color: #e0e0e0")            # it is a choice like those around it
         self.setMenu(_StaysOpen(self))
         self.menu().aboutToShow.connect(self._list)
 

@@ -16,6 +16,7 @@ from lab.model import Shot
 from lab.sound import MEASURES
 from lab.units import clock, seconds
 from lab.wording import with_unit
+from ui import icons
 from ui.lab import style
 from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
@@ -45,6 +46,11 @@ def image_of(figure, width):
     picture = np.ascontiguousarray(figures.pixels(figure, width))
     height, width = picture.shape[:2]
     return QImage(picture.data, width, height, 4 * width, QImage.Format_RGBA8888).copy()
+
+
+def _arrow(is_open):
+    """The one that stands before the title of a part that folds."""
+    return icons.icon("down" if is_open else "right", "#8a8a8a", 11)
 
 
 class ChartCanvas(QWidget):
@@ -318,7 +324,7 @@ class ChartsPanel(QWidget):
         self.more.setText(tr("More"))
         self.more.setToolTip(tr("Colours, font, size, names of the axes, background …"))
         self.more.setCheckable(True)
-        self.more.setArrowType(Qt.RightArrow)
+        self.more.setIcon(_arrow(False))
         self.more.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.more.toggled.connect(self._show_more)
         self.style_fields = StyleFields()
@@ -598,7 +604,7 @@ class ChartsPanel(QWidget):
     # -- how it looks -------------------------------------------------------------------
 
     def _show_more(self, on):
-        self.more.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
+        self.more.setIcon(_arrow(on))
         if on:
             from lab import figures
             self.style_fields.show_fonts(figures.fonts())
