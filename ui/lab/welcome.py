@@ -45,10 +45,10 @@ _HINTS = {
     "charts": (tr("Most charts count shots, and none were found yet."), *_ANALYSIS)}
 
 
-def done(project, analysed=False):
+def done(project):
     """Which of the steps were done, as their names."""
     return {name for name, is_done in (
-        (ADD, project.sources), (ANALYSE, analysed or project.shots),
+        (ADD, project.sources), (ANALYSE, project.shots),
         (WORDS, project.annotations or project.groups)) if is_done}
 
 
@@ -143,6 +143,11 @@ class Welcome(QWidget):
         self.steps.setVisible(name == "one_film")
         self.open_film.setText(tr("Add “{name}”", name=os.path.basename(self._film)))
         self.open_film.setVisible(bool(self._film))
+        name = "" if self._film else "firstButton"          # one button stands out
+        if self.add.objectName() != name:
+            self.add.setObjectName(name)
+            self.add.style().unpolish(self.add)
+            self.add.style().polish(self.add)
 
 
 class NextStep(QWidget):
@@ -162,9 +167,9 @@ class NextStep(QWidget):
         self.button = None
         self.hide()
 
-    def renew(self, page, project, analysed):
+    def renew(self, page, project):
         """Show what comes next on *page*, or nothing."""
-        found = done(project, analysed)
+        found = done(project)
         wanted = None
         if not project.sources or page in self._closed:
             pass

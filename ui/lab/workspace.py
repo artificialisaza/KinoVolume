@@ -27,6 +27,7 @@ from ui.lab.import_dialog import FILES, ImportDialog
 from ui.lab.inspector import Inspector
 from ui.lab.keys import HELP, Keys
 from ui.lab.lab_bar import LabBar
+from ui.lab.lab_tour import LabTour
 from ui.lab.methods_window import MethodsWindow
 from ui.lab.notice import Notice
 from ui.lab.pictures_view import PicturesView
@@ -37,7 +38,9 @@ from ui.lab.strips import StripsView
 from ui.lab.subtitle_dialog import SubtitleDialog
 from ui.lab.tables_panel import TablesPanel
 from ui.lab.timeline import TONES
+from ui.lab.welcome import NextStep, Welcome
 from ui.locate_video import ask_for_video
+from ui.tour import example_film
 from ui.widgets.export_status import ExportStatus
 from ui.widgets.short_label import ShortLabel
 from utils import preferences
@@ -131,6 +134,9 @@ class LabWorkspace(QWidget):
         self.session.saved_changed.connect(self._show_standing)
         self.session.shots_changed.connect(self.cuts_changed)
         self.session.features_changed.connect(self.cuts_changed)
+        self.welcome.asked.connect(self._take_step)
+        self.welcome.film_wanted.connect(self.session.add_film)
+        self.next_step.asked.connect(self._take_step)
         self.setAcceptDrops(True)
         self.setMinimumSize(900, 480)       # else the panel that becomes a drawer keeps it wide
         self._show_standing()
@@ -173,7 +179,11 @@ class LabWorkspace(QWidget):
         for page in (self.page, self.strips, self.sections, self.charts, self.pictures):
             self.pages.addWidget(page)      # new ones at the end: projects keep the number
         self._middle = QSplitter(Qt.Vertical)
-        self._middle.addWidget(self.pages)
+        self.welcome, self.next_step = Welcome(), NextStep()
+        self._stack = QStackedWidget()      # without a film there is nothing on any page
+        self._stack.addWidget(self.pages)
+        self._stack.addWidget(self.welcome)
+        self._middle.addWidget(self._stack)
         self._middle.addWidget(self.tables)
         self._middle.setStretchFactor(0, 1)
         self._middle.setSizes([640, 210])
@@ -187,6 +197,7 @@ class LabWorkspace(QWidget):
         for splitter in (self._left, self._middle, self._across):
             splitter.setChildrenCollapsible(False)
 
+        self.tour = LabTour(self)
         self._words = ShortLabel()
         self._words.setAccessibleName(tr("Messages"))
         self._clear_words = QTimer(self, singleShot=True, interval=_MESSAGE_MS)
@@ -200,7 +211,9 @@ class LabWorkspace(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
         column.addWidget(self._make_bar())
+        column.addWidget(self.tour.strip)
         column.addWidget(self.notice)
+        column.addWidget(self.next_step)
         column.addWidget(self._across, 1)
         column.addLayout(foot)
         self._words.setMinimumHeight(24)
@@ -218,6 +231,7 @@ class LabWorkspace(QWidget):
             button.toggled.connect(lambda _: self._on_panel())
         for menu in (self._project_menu, self._analyse_menu, self.bar.help_menu):
             menu.aboutToShow.emit()     # a menu that never opened says what is in it, too
+        self.bar.pages.show_page(0)
         return self.bar
 
     # -- what one can do here, by name -------------------------------------------------------
@@ -284,7 +298,50 @@ class LabWorkspace(QWidget):
 
     def _show_standing(self):
         self._show_title()
+        self._show_next_step()
         self.stands_changed.emit()
+
+    def _show_next_step(self):
+        """What there is to do while there isn't much here yet."""
+        session, name = self.session, _NAMES[self.pages.currentIndex()]
+        film = self._seen[1] if self._seen else None
+        known = {session.file_of(source_id) for source_id in session.project.sources}
+        self.welcome.show_page(name, film if film not in known else None)
+        self._stack.setCurrentIndex(0 if session.project.sources else 1)
+        self.next_step.renew(name, session.project)
+        if self.tour.is_running():          # one thing at a time
+            self.next_step.hide()
+        if self.notice.words.text() == _NOT_ANALYSED:       # said once is enough
+            self.notice.setVisible(bool(self.notice.buttons) and self.next_step.isHidden())
+
+    def _take_step(self, name):
+        """A button of the first steps, or of a page that still lacks something."""
+        if name == "words":
+            self.show_place(0, "left")
+            self.tracks.add_word()
+        elif name == "example":
+            self.session.add_film(example_film())
+        else:
+            self.do(name)
+
+    # -- the walk through the window ------------------------------------------------------
+
+    def places(self):
+        """Which page and panels are shown, to come back to them."""
+        return self.pages.currentIndex(), {name: dict(now) for name, now in self._chosen.items()}
+
+    def put_places(self, places):
+        index, self._chosen = places
+        self.show_page(index)
+        self._place_panels()
+        self._show_next_step()
+
+    def show_place(self, index, panel=""):
+        """A page, with a panel that somebody needs to see now."""
+        self.show_page(index)
+        if panel:
+            self._panels[panel][0].setChecked(True)
+        self._show_next_step()
 
     def _fill_analyse_menu(self, menu):
         self.bar.add_commands(menu, ANALYSE)
@@ -434,6 +491,7 @@ class LabWorkspace(QWidget):
 
     def show_around(self):
         """Walk through this window, a step at a time."""
+        self.tour.start()
 
     # -- files that go out and come in ---------------------------------------------------
 

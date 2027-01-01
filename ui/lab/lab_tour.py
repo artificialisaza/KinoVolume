@@ -83,7 +83,7 @@ class LabTour(QObject):
             Step(tr("Everything begins with a film"),
                  tr("The films of your project are in this list. “Add film…” puts one in, or you "
                     "drop it on the window. A film is only read, never changed."),
-                 0, "left", lambda: lab.films),
+                 0, "left", lambda: lab.films.tree),
             Step(tr("Let the Lab look at it"),
                  tr("“Analyse” finds the shots and measures light and colour. Movement, sound and "
                     "things to look for are in the same menu."),
@@ -96,11 +96,11 @@ class LabTour(QObject):
             Step(tr("The line of time"),
                  tr("Here are the shots and your words, one under the other. These buttons choose "
                     "how much of the film you see. I and O mark a beginning and an end."),
-                 0, "", lambda: lab.page.stretch_bar),
+                 0, "", lambda: lab.page.stretch),
             Step(tr("Your own words"),
                  tr("Choose a shot and press the key of a word, or drag the word to the line of "
                     "time. Begin with “+ Word”. Words of one kind are in one track."),
-                 0, "left", lambda: lab.tracks),
+                 0, "left", lambda: lab.tracks.tree),
             Step(tr("Compare"),
                  tr("These five pages show the same project in other ways: films as strips, shots "
                     "as volumes or as pictures, and charts."),

@@ -56,6 +56,7 @@ class Facts(QLabel):
         self.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         self.setToolTip(tip)
         self.setWordWrap(True)
+        self.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.setAccessibleName(tr("Values"))
 
     def show_pairs(self, pairs):
@@ -74,7 +75,7 @@ class Facts(QLabel):
 
     def _make_room(self):
         """A folding section asks for the height once, so a line that wraps needs more."""
-        self.setMinimumHeight(self.heightForWidth(self.width()))
+        self.setMinimumHeight(max(0, self.heightForWidth(self.width())))
 
     def plain(self):
         return "\n".join(f"{name}: {value}" for name, value in self._pairs)

@@ -28,6 +28,20 @@ class ControlRow(ViewBar):
                     widget.toolButtonStyle() == Qt.ToolButtonTextBesideIcon):
                 self._groups.append([widget])
 
+    def _fit(self):
+        """Words go before a list is cut; what stretches takes only what is left."""
+        for wordless in range(len(self._groups) + 1):
+            self._show_words(wordless)
+            items = [self._row.itemAt(index) for index in range(self._row.count())]
+            items = [(item, self._row.stretch(index)) for index, item in enumerate(items)
+                     if item.spacerItem() or not item.isEmpty()]
+            wide = sum((item.minimumSize() if stretch else item.sizeHint()).width()
+                       for item, stretch in items)
+            margins = self._row.contentsMargins()
+            if (wide + self._row.spacing() * (len(items) - 1) + margins.left()
+                    + margins.right()) <= self.width():
+                return
+
 
 def tool_button(text, icon="", tip="", work=None, checks=False, menu=None, words=True):
     """A flat button; *words* False: the icon alone, with *text* as its name and in its tip."""

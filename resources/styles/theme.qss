@@ -779,3 +779,63 @@ QPushButton#small[menu="true"] {
 QWidget#notice {
     background-color: #4a2828;
 }
+
+/* === The Lab: the first minutes (ui/lab/welcome.py) === */
+QLabel#welcomeTitle {
+    font-size: 20px;
+    font-weight: 600;
+    color: #e0e0e0;
+}
+QLabel#stepTitle {
+    color: #e0e0e0;
+    font-weight: 600;
+}
+QLabel#stepNumber, QLabel#stepDone {
+    background-color: #333333;
+    border: 1px solid #3c3c3c;
+    border-radius: 12px;
+    color: #e0e0e0;
+}
+QLabel#stepDone {
+    background-color: #4a2828;
+    border-color: #703030;
+}
+QPushButton#firstButton {
+    background-color: #703030;
+    border-color: #703030;
+    color: #ffffff;
+}
+QFrame#thinLine {
+    background-color: #333333;
+    border: none;
+}
+QWidget#nextStep {
+    background-color: #2b2b2b;
+    border-bottom: 1px solid #3c3c3c;
+}
+
+/* === The Lab: small buttons of panels === */
+QToolButton#small {
+    background-color: #333333;
+    color: #e0e0e0;
+    border-radius: 4px;
+    padding: 4px 9px;
+    font-size: 13px;
+}
+QToolButton#small:disabled {
+    background-color: #2b2b2b;
+    color: #666666;
+}
+QToolButton#small:checked {
+    font-weight: normal;
+}
+QToolButton#small[popupMode="2"] {
+    padding-right: 22px;
+}
+QToolButton#small::menu-indicator {
+    image: url(resources/icons/chevron.png);
+    width: 10px;
+    height: 10px;
+    subcontrol-position: right center;
+    right: 6px;
+}
