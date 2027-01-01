@@ -43,6 +43,13 @@ def cut_off(top):
     for widget in top.findChildren(QWidget):
         if not widget.isVisible() or widget.visibleRegion().isEmpty():
             continue
+        if isinstance(widget, (QComboBox, QAbstractSpinBox, QAbstractButton)):
+            high, room = widget.minimumSizeHint().height(), widget.parentWidget().rect()
+            name = widget.accessibleName() or widget.objectName() or type(widget).__name__
+            if widget.height() < high - 1:
+                found.append(f"{name} ({widget.height()} of {high} high)")
+            if not (room.top() <= widget.y() and widget.geometry().bottom() <= room.bottom()):
+                found.append(f"{name} (reaches out of its row)")
         if isinstance(widget, (QComboBox, QAbstractSpinBox)):
             text = (QComboBox.currentText(widget) if isinstance(widget, QComboBox)
                     else widget.text())
@@ -66,6 +73,8 @@ def cut_off(top):
 
 def report():
     app = QApplication([])
+    from ui.appearance import dress
+    dress(app)
     app.setStyleSheet((ROOT / "resources/styles/theme.qss").read_text(encoding="utf-8"))
     from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES
     from ui.main_window import MainWindow
