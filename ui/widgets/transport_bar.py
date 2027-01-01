@@ -65,17 +65,27 @@ def transport_icon(name):
 
 class _Readout(QLabel):
     """Keeps the room of the longest text so far: nothing is cut, and the buttons beside it
-    don't move with every digit."""
+    don't move with every digit.  Where that room isn't there, it says the short text."""
 
     def __init__(self):
         super().__init__("")
-        self._room = 0
+        self._texts = "", ""
+        self._rooms = [0, 0]
 
-    def setText(self, text):
-        super().setText(text)
-        if self.sizeHint().width() > self._room:
-            self._room = self.sizeHint().width()
-            self.setMinimumWidth(self._room)
+    def setText(self, text, short=""):
+        self._texts = text, short or text
+        for number, said in enumerate(self._texts):
+            super().setText(said)
+            self._rooms[number] = max(self._rooms[number], super().sizeHint().width())
+        self.setMinimumWidth(self._rooms[1])
+        self._choose()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._choose()
+
+    def _choose(self):
+        super().setText(self._texts[self.width() < self._rooms[0]])
 
 
 class TransportBar(QWidget):
@@ -140,6 +150,7 @@ class TransportBar(QWidget):
             return
         row.addSpacing(8)
         self.speed_box = QComboBox()
+        self.speed_box.setFixedHeight(26)   # as the buttons beside it
         for speed in SPEEDS:
             self.speed_box.addItem(f"{speed:g}×", speed)
         self.speed_box.setCurrentIndex(SPEEDS.index(1.0))

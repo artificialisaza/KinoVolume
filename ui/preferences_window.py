@@ -130,7 +130,7 @@ class PreferencesWindow(QDialog):
         self._stack = QStackedWidget()
         for name, build in (
                 (tr("General"), self._general), (tr("Saving"), self._saving),
-                (tr("3D view"), self._view), (tr("Video"), self._video),
+                (tr("3D View"), self._view), (tr("Video"), self._video),
                 (tr("Lab"), self._lab), (tr("Storage"), self._storage)):
             page = _Page()
             build(page)
@@ -277,10 +277,10 @@ class PreferencesWindow(QDialog):
             tr("Those that you don't want go to the Trash."))
 
         page.head(tr("New files"))
-        page.row(tr("Image Format:"), self._choice(
+        page.row(tr("Image format:"), self._choice(
             "image_format", (("PNG", "png"), ("TIFF", "tiff"))),
             tr("PNG is smaller. TIFF is what archives ask for."))
-        page.row(tr("3D Format:"), self._choice(
+        page.row(tr("3D format:"), self._choice(
             "mesh_format", (("glTF/GLB", "glTF/GLB"), ("OBJ (Wavefront)", "OBJ (Wavefront)"))),
             tr("glTF is one file with its pictures inside. OBJ is older, with files beside it."))
         page.row(tr("Paper:"), self._choice(
@@ -300,7 +300,7 @@ class PreferencesWindow(QDialog):
         if own and own != place:
             note = tr("{folder} isn't there now, so they go beside the results.", folder=own)
         else:
-            note = tr("What the camera button and “Render video” save.")
+            note = tr("What “Picture” and “Render Video…” save.")
         self._captures_note.setText(note)
 
     def _choose_output(self):
@@ -322,8 +322,8 @@ class PreferencesWindow(QDialog):
         self._shown.insert(-1, self._offer_looks)
         page.row(tr("Look:"), self.look, tr(
             "“Keep colours and shape” takes opacity, what is visible and the shape of time from the "
-            "volume before it. Your own looks are here too: save one with the button “Looks” in "
-            "the 3D view."))
+            "volume before it. Your own looks are here too: save one with “Look” in the 3D "
+            "View."))
         page.row("", self._check("same_look", tr("Same look for every volume")), tr(
             "Volumes that you open next are shown like the one before them. Otherwise each one "
             "comes back as you left it."))
@@ -338,7 +338,7 @@ class PreferencesWindow(QDialog):
             (readable_size(amount * 1e6), amount) for amount in amounts)), tr(
             "For the frames inside a filled volume. More keeps them sharp when many are shown."))
 
-        page.head(tr("The camera button"))
+        page.head(tr("Pictures of the 3D View"))
         page.row(tr("Size of a picture:"), self._choice("capture_size", (
             (tr("As on screen"), preferences.SCREEN),
             (tr("4K, 3840 pixels on the longer side"), preferences.LARGE))), tr(

@@ -592,7 +592,11 @@ class TablesPanel(QTabWidget):
         export.setText(tr("Export Tables…"))
         export.setToolTip(tr("Save tables for a spreadsheet or a statistics program"))
         export.clicked.connect(lambda: self.export_wanted.emit())
-        self.setCornerWidget(export)
+        corner = QWidget()
+        row = QHBoxLayout(corner)
+        row.setContentsMargins(0, 0, 5, 0)      # ends where the row below it ends
+        row.addWidget(export)
+        self.setCornerWidget(corner)
         self.every_value = QCheckBox(tr("All values"))
         self.every_value.setToolTip(tr("Show each value of a measurement in a row of its own.\n"
                                        "Off: one row for each item, with its main value"))

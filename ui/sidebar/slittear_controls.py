@@ -42,7 +42,7 @@ class SlitTearControls(Panel):
         rows = Rows()
         self.width_spin = number_box(
             1, 10, tr("How wide a strip along the line is taken. 1 is only the line itself."))
-        rows.add(tr("Line Width:"), self.width_spin)
+        rows.add(tr("Line width:"), self.width_spin)
         body.addLayout(rows)
         self._show_lines(0)
 

@@ -30,7 +30,7 @@ class GeneratePanel(QWidget):
         self._state = project_state
         self._processor = None
         self._build_ui()
-        self._update_availability()
+        self._on_film()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
@@ -90,19 +90,33 @@ class GeneratePanel(QWidget):
         self.cancel_btn.clicked.connect(self._on_cancel)
         self._state.settings_changed.connect(self.update_estimate)
         self._state.video_changed.connect(self.update_estimate)
-        self._state.video_changed.connect(self._update_availability)
+        self._state.video_changed.connect(self._on_film)
+        self._state.settings_changed.connect(self.refresh)
         self._state.mode_changed.connect(lambda _: self.update_estimate())
+        self._state.mode_changed.connect(lambda _: self.refresh())
 
-    def _update_availability(self):
+    def _too_short(self):
         """A volume needs time: one frame isn't enough to generate from."""
         vs = self._state.video_source
-        too_short = vs is not None and vs.frame_count < 2
-        short = (tr("This video has only one frame. Generating needs at least two.")
-                 if too_short else "")
+        return (tr("This video has only one frame. Generating needs at least two.")
+                if vs is not None and vs.frame_count < 2 else "")
+
+    def _on_film(self):
+        self.refresh()
+        self._say(self._too_short())
+
+    def refresh(self):
+        """Grey while there is nothing to make, with the reason in the tip."""
+        s = self._state
+        if s.video_source is None:
+            reason = tr("Open a film first.")
+        elif s.current_mode == "Slit-tear" and not s.slittear_lines:
+            reason = tr("Draw a line on the picture first.")
+        else:
+            reason = self._too_short()
         for button, tip in ((self.generate_btn, self._tip), (self.queue_btn, self._queue_tip)):
-            button.setEnabled(vs is not None and not too_short)
-            button.setToolTip(tr("Open a film first.") if vs is None else short or tip)
-        self._say(short)
+            button.setEnabled(not reason)
+            button.setToolTip(reason or tip)
 
     def _say(self, text):
         """What goes on, or went on; without that there is no empty line."""

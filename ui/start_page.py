@@ -4,7 +4,8 @@ import os
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSizePolicy,
+    QVBoxLayout, QWidget,
 )
 
 from utils import language, recent
@@ -65,6 +66,7 @@ class StartPage(QWidget):
         self.session_button.setToolTip(
             tr("A session brings back the film, the settings and the results together"))
         self.session_button.clicked.connect(self.session_wanted)
+        self.session_button.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
         row.addWidget(self.film_button, 3)
         row.addWidget(self.session_button, 2)
         self._box.addLayout(row)

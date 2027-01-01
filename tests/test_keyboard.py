@@ -133,3 +133,41 @@ def test_what_is_held_says_why(window, monkeypatch):
     window._set_controls_enabled(True)
     point_at(window.mode_selector.preset_button)
     assert not said                     # the button shows its own tip again
+
+
+def test_slit_tear_waits_for_a_line(window):
+    panel = window.generate_panel
+    window.mode_selector.tiles["slit_tear"].click()
+    for button in (panel.generate_btn, panel.queue_btn):
+        assert not button.isEnabled()
+        assert button.toolTip() == tr("Draw a line on the picture first.")
+    window._drawing_canvas.set_lines([[(10, 10), (60, 90)]])
+    assert panel.generate_btn.isEnabled() and panel.queue_btn.isEnabled()
+    window._drawing_canvas.clear()
+    assert not panel.generate_btn.isEnabled()
+    window.mode_selector.tiles["slice"].click()
+    assert panel.generate_btn.isEnabled()
+
+
+def test_the_time_is_never_cut(window):
+    readout = window.frame_scrubber.transport.readout
+    window.frame_scrubber.go_to(70)
+    whole = tr("Frame {frame} / {max}    {timecode}", frame=70, max=119,
+               timecode=readout.text()[-11:])
+    readout.resize(400, readout.height())
+    assert readout.text() == whole
+    readout.resize(readout.minimumWidth(), readout.height())
+    assert readout.text() != whole and readout.text().startswith("70 / 119")
+    assert readout.fontMetrics().horizontalAdvance(readout.text()) <= readout.width()
+
+
+def test_the_settings_keep_their_width_when_they_scroll(window):
+    bar = window._sidebar_scroll.verticalScrollBar()
+    window.mode_selector.tiles["slit_scan"].click()
+    window.resize(1280, 1400)
+    wait(lambda: not bar.isVisible())
+    wide = window.mode_selector.width()
+    window.resize(1280, 640)
+    wait(bar.isVisible)
+    QApplication.processEvents()
+    assert window.mode_selector.width() == wide

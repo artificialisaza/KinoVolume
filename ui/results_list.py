@@ -6,8 +6,8 @@ from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QPushButton, QVBoxLayout,
 )
-from ui.widgets.allow import allow
 
+from ui.widgets.allow import allow
 from ui.widgets.popup_button import PopupButton
 from utils.language import language, moment, tr
 
@@ -80,6 +80,13 @@ def _fill(widget, items):
     widget.setFixedHeight(_ROW * max(1, min(_MOST_ROWS, len(items))) + 6)
 
 
+def fit_popup(popup, width):
+    """Wide enough for the words on its buttons, which are longer in some languages."""
+    popup.ensurePolished()              # the frame, too, takes room
+    popup.setFixedWidth(max(width, popup.sizeHint().width()))
+    popup.adjustSize()
+
+
 class ResultsButton(PopupButton):
     """Opens the list.  What is asked for goes out as a signal; the window does it."""
 
@@ -98,7 +105,6 @@ class ResultsButton(PopupButton):
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
         self.popup.setStyleSheet(POPUP_STYLE)
-        self.popup.setFixedWidth(620)
         layout = QVBoxLayout(self.popup)
         layout.setContentsMargins(10, 10, 10, 10)
         self.hint = QLabel()
@@ -165,7 +171,7 @@ class ResultsButton(PopupButton):
     def open(self):
         """Show the list under the button, inside the screen."""
         self._shelf.measure()
-        self.popup.adjustSize()
+        fit_popup(self.popup, 620)
         corner = self.mapToGlobal(QPoint(self.width() - self.popup.width(), self.height() + 4))
         area = self.screen().availableGeometry()
         corner.setX(max(area.left() + 4, corner.x()))

@@ -279,9 +279,10 @@ class FrameScrubber(QWidget):
         """Move the playhead to the frame that is already on screen."""
         self.slider.set_playhead(frame)
         frame = self.playhead()
-        self.transport.readout.setText(
-            tr("Frame {frame} / {max}    {timecode}", frame=frame,
-               max=max(0, self._frame_count - 1), timecode=timecode(frame, self._fps)))
+        said = {"frame": frame, "max": max(0, self._frame_count - 1),
+                "timecode": timecode(frame, self._fps)}
+        self.transport.readout.setText(tr("Frame {frame} / {max}    {timecode}", **said),
+                                       "{frame} / {max}    {timecode}".format(**said))
 
     def mark_in(self):
         """Put In at the playhead.  Out moves to the end if it's in the way."""

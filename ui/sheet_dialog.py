@@ -30,7 +30,7 @@ from utils.language import tr
 _MAIN, _SIDES, _VIEW = "", "sides", "3d view"
 _PREVIEW = 1400, 420            # of a picture in the preview, in pixels
 _VIEW_PREVIEW = 1000, 1000      # of a volume
-_VIEW_PICTURE = Picture(_VIEW, tr("3D view"), "")
+_VIEW_PICTURE = Picture(_VIEW, tr("3D View"), "")
 _WIDTHS = (2000, 3000, 4000, 6000, 8000, 12000, 16000)
 
 
@@ -189,7 +189,7 @@ class SheetDialog(QDialog):
             for key, name in found.items():
                 self.picture_combo.addItem(name, key)
         if self._views is not None and any(has_3d(item.result) for item in self._facts):
-            self.picture_combo.addItem(tr("3D view"), _VIEW)
+            self.picture_combo.addItem(tr("3D View"), _VIEW)
             if not self._views.is_free():
                 row = self.picture_combo.model().item(self.picture_combo.count() - 1)
                 row.setEnabled(False)

@@ -505,7 +505,7 @@ class MovesPanel(QWidget):
             allow(button, chosen, first)
         if chosen:
             self.easing.setCurrentText(move.keyframes[self._chosen].easing)
-        self.add_button.setText(tr("Replace keyframe") if self._keyframe_near(self.t) >= 0
+        self.add_button.setText(tr("Replace Keyframe") if self._keyframe_near(self.t) >= 0
                                 else tr("Add Keyframe"))
         allow(self.undo_button, bool(self._undo), tr("Nothing to undo"))
         self.render_button.setEnabled(not self._recording)

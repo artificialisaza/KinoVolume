@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from models.job import CANCELLED, DONE, FAILED, RUNNING, WAITING
-from ui.results_list import POPUP_STYLE
+from ui.results_list import POPUP_STYLE, fit_popup
 from ui.widgets.allow import allow
 from ui.widgets.popup_button import PopupButton
 from utils.language import counted, tr
@@ -62,7 +62,6 @@ class QueueButton(PopupButton):
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
         self.popup.setStyleSheet(POPUP_STYLE)
-        self.popup.setFixedWidth(560)
         layout = QVBoxLayout(self.popup)
         layout.setContentsMargins(10, 10, 10, 10)
         self.hint = QLabel()
@@ -120,7 +119,7 @@ class QueueButton(PopupButton):
     def open(self):
         """Show the list under the button, inside the screen."""
         self._refresh_list()
-        self.popup.adjustSize()
+        fit_popup(self.popup, 560)
         corner = self.mapToGlobal(QPoint(self.width() - self.popup.width(), self.height() + 4))
         corner.setX(max(self.screen().availableGeometry().left() + 4, corner.x()))
         self.popup.move(corner)
