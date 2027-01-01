@@ -98,7 +98,7 @@ SIDES_2D = (
     Command("side_bottom", tr("Bottom"), "", _SIDE, "", True),
     Command("flip_sides", tr("Flip"), "",
             tr("Mirror the right and the bottom side, so that each side continues the one "
-               "before"), "", True),
+               "before"), "", True, tr("Mirror Right and Bottom")),
 )
 
 # -- the Lab --------------------------------------------------------------------------

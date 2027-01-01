@@ -77,3 +77,30 @@ def test_the_menus_do_it_in_the_2d_view(made):
     assert lines[tr("Picture of This View")].isEnabled()
     assert not lines[tr("Record What I Do")].isEnabled()
     assert _explained(lines) and _explained(_menu(window, "view"))
+
+
+def test_the_menus_choose_the_sides_of_a_cuboid(made):
+    window = made("rings")  # noqa: F811
+    lines = _menu(window, "view")
+    assert not any(_line(lines, side).isEnabled() for side in commands.SIDES_2D)
+    assert _explained(lines)
+    window = made("cuboid_void")
+    window.top_bar.places["2d"].click()
+    run_interface(0.2)
+    view = window.picture_view()
+
+    def ticked():
+        lines = _menu(window, "view")
+        assert all(_line(lines, side).isEnabled() for side in commands.SIDES_2D)
+        return [side.name for side in commands.SIDES_2D if _line(lines, side).isChecked()]
+
+    def shown():
+        return [side.name for side in commands.SIDES_2D if view.is_on(side.name)]
+    right, top, *_, flip = commands.SIDES_2D
+    assert len(shown()) == 5 and ticked() == shown()
+    _line(_menu(window, "view"), right).trigger()
+    assert ticked() == shown() == [right.name]  # alone it isn't mirrored
+    _line(_menu(window, "view"), top).trigger()
+    assert ticked() == shown() == [right.name, top.name]
+    _line(_menu(window, "view"), flip).trigger()
+    assert ticked() == shown() == [right.name, top.name, flip.name]
