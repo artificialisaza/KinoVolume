@@ -21,6 +21,7 @@ from ui.lab.volume_drawing import Scene
 from ui.preview.render_video import RATES, SIZES
 from ui.preview.video_recorder import (
     CLEAR_FRAMES, FRAMES, MP4, PRORES, find_ffmpeg, is_transparent)
+from ui.widgets.allow import allow
 from ui.widgets.number_field import NumberField
 from utils.language import tr
 from utils.settings import load_setting, save_setting
@@ -338,8 +339,8 @@ class FigureDialog(QDialog):
 
     def _draw(self):
         """The figure in small, with the small pictures that are there already."""
-        self.columns.setEnabled(self.is_sheet())
-        self.whole.setEnabled(self.which.currentData() == ONE)
+        allow(self.columns, self.is_sheet(), tr("Only for a sheet of several pictures"))
+        allow(self.whole, self.which.currentData() == ONE, tr("Only for one picture"))
         view, ratio = self.view(), self.devicePixelRatioF()
         room = [round(side * ratio) for side in _PREVIEW]
         self.moment.setVisible(self.is_video())
@@ -366,9 +367,10 @@ class FigureDialog(QDialog):
                     self.times.itemData(index), *size))
         self.preview.setPixmap(self._on_ground(image, view.ground, ratio))
         self.about.setText(self._say(view, drawing))
-        self.buttons.button(QDialogButtonBox.Save).setEnabled(
-            not self.is_video() or self.scan.isChecked()
-            or self.move.currentData() != figure.STILL)
+        allow(self.buttons.button(QDialogButtonBox.Save),
+              not self.is_video() or self.scan.isChecked()
+              or self.move.currentData() != figure.STILL,
+              tr("Nothing moves yet: choose a movement, or let the frame travel"))
 
     def _draw_sheet(self, room):
         sheet, planes = self.sheet().settled(), self._planes[:MOST_ON_SHEET]

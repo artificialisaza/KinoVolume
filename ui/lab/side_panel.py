@@ -84,7 +84,7 @@ class FilmList(QWidget):
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._menu)
         column = QVBoxLayout(self)
-        column.setContentsMargins(6, 6, 6, 0)
+        column.setContentsMargins(6, 6, 6, 6)
         column.setSpacing(4)
         self.find = small_button(tr("Find File…"), "", self.locate)
         column.addLayout(head(tr("Films"), "", small_button(

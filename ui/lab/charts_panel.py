@@ -22,6 +22,7 @@ from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
 from ui.lab.parts import ControlRow, form, label, line_up, tool_button
 from ui.lab.side_panel import row_of_buttons
+from ui.widgets.allow import hold
 from ui.widgets.info_button import InfoButton
 from ui.widgets.section import Section as Fold
 from ui.widgets.short_label import ShortLabel
@@ -340,8 +341,8 @@ class ChartsPanel(QWidget):
         menu.addAction(tr("Use It for New Charts from Now On"), self.keep_style)
         menu.addSeparator()
         menu.addAction(tr("Go Back to the Plain Style"), self.plain_style)
-        menu.aboutToShow.connect(lambda: self.for_all.setEnabled(
-            bool(self.session.project.charts)))
+        menu.setToolTipsVisible(True)
+        menu.aboutToShow.connect(self._show_kept)
         self.styles.setMenu(menu)
 
         self.form = form()
@@ -389,7 +390,7 @@ class ChartsPanel(QWidget):
         above.put(label(tr("Chart")), self.kind)
         above.add_widget(self.question, 1)
         above.put(
-            tool_button(tr("About this chart"), "",
+            tool_button(tr("About This Chart"), "",
                         tr("How this is calculated, and when it misleads"),
                         lambda: self.method_wanted.emit(self.spec["kind"])),
             tool_button(tr("Copy Picture"), "picture",
@@ -450,7 +451,7 @@ class ChartsPanel(QWidget):
         kind = charts.KINDS.get(spec.get("kind"))
         for widget in (self.kind, self.title, self.film, self.span, self.group, self.look,
                        self.size, self.some, self.words, self.style_fields, self.styles):
-            widget.setEnabled(self.is_known())
+            hold(widget, self.is_known(), tr("This kind of chart isn't known to this version"))
         if not self.is_known():
             self.question.setText("")
             self._make_fields(())
@@ -555,6 +556,11 @@ class ChartsPanel(QWidget):
                                          title=title), name) for title, name in tracks)]
 
     # -- changing the chart -------------------------------------------------------------
+
+    def _show_kept(self):
+        kept = bool(self.session.project.charts)
+        self.for_all.setEnabled(kept)
+        self.for_all.setToolTip("" if kept else tr("Keep a chart first"))
 
     def is_known(self):
         """Whether this version can draw the chart, and so change it."""

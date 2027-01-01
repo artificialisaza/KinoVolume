@@ -56,7 +56,7 @@ class Section(QWidget):
             close.setFixedSize(20, 20)
             close.setToolTip(tr("Close {title}", title=title))
             close.setAccessibleName(tr("Close {title}", title=title))
-            close.setFocusPolicy(Qt.NoFocus)
+            close.setFocusPolicy(Qt.TabFocus)
             close.clicked.connect(self.closed)
             head.addWidget(close)
         column.addLayout(head)

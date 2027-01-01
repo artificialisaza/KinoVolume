@@ -38,6 +38,7 @@ class Menus(QObject):
 
     def _edit(self, lines):
         window, menu = self._window, lines.menu
+        menu.aboutToShow.connect(window.settings_desk.refresh)      # the Lab may have changed
         menu.addAction(window.settings_desk.undo_action)
         menu.addAction(window.settings_desk.redo_action)
         menu.addSeparator()
@@ -100,7 +101,7 @@ class Menus(QObject):
     def _may_make(self, button):
         if self._window.is_generating():
             return False, tr("Wait until the result is finished, or cancel it.")
-        return button.isEnabled(), tr("Open a film first.")
+        return button.isEnabled(), button.toolTip()
 
     def _result(self, lines):
         window = self._window

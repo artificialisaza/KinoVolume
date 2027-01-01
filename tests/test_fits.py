@@ -71,6 +71,7 @@ def report():
     from ui.main_window import MainWindow
     from ui.tour import example_film
     from ui.widgets.section import Section
+    from utils.language import tr
     window, found = MainWindow(), {}
     window.resize(*SIZE)
     window.show()
@@ -110,6 +111,16 @@ def report():
         settle()
         above, below = window.mode_selector.geometry(), window.export_controls.geometry()
         gaps[mode] = below.top() - above.bottom() - page.sizeHint().height()
+    for button, number in ((window._btn_results, 88), (window.queue_desk.button, None)):
+        if number:
+            button.save_all_btn.setText(tr("Save All ({waiting})", waiting=number))
+            button.discard_all_btn.setText(
+                tr("Move All Unsaved to Trash ({waiting})", waiting=number))
+        button.open()
+        settle()
+        if texts := cut_off(button.popup):
+            found[type(button).__name__] = texts
+        button.popup.hide()
     window.show_lab()
     for number, name in enumerate(("One Film", "Films", "Sections", "Charts", "Pictures")):
         window._lab.show_page(number)

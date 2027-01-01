@@ -12,6 +12,7 @@ from lab import LabError, imports, shot_lists, tables
 from lab.units import clock, seconds
 from lab.wording import with_unit
 from ui.lab import style
+from ui.widgets.allow import allow
 from utils.language import counted, tr
 
 FILES = tr("Tables, shot lists and subtitles (*.csv *.tsv *.txt *.json *.edl *.srt *.vtt);;"
@@ -63,6 +64,7 @@ class ImportDialog(QDialog):
         self.form.setContentsMargins(0, 0, 0, 0)
         self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.preview = QTableWidget(0, 5)
+        self.preview.setTabKeyNavigation(False)
         self.preview.setHorizontalHeaderLabels(["", tr("Start"), tr("Length"), tr("Name"),
                                                 tr("Note")])
         self.preview.setAccessibleName(tr("Shots in the list"))
@@ -222,9 +224,9 @@ class ImportDialog(QDialog):
             raise LabError(tr("The film isn't in the project any more"))
         if self._tables:
             by_start = bool(self.start.currentData())
-            self.length.setEnabled(not by_start)
+            allow(self.length, not by_start, tr("Only when the list has no beginnings"))
             for field in (self.end, self.included, self.first):
-                field.setEnabled(by_start)
+                allow(field, by_start, tr("Say first which column has the beginnings"))
             found = shot_lists.shots_in(self._tables[0], source, self._columns())
         else:
             found = shot_lists.read_edl(self._path, source, self.first.text().strip() or None)
@@ -311,8 +313,9 @@ class ImportDialog(QDialog):
     def _check(self):
         """There must be something to do."""
         plan = self.plan
-        self.take.setEnabled(plan is not None and bool(
-            plan.new or plan.words or plan.members or self._taken))
+        allow(self.take, plan is not None and (
+            plan.new or plan.words or plan.members or self._taken),
+              tr("There is nothing new in this file"))
         self.every.setChecked(plan is not None and bool(plan.conflicts)
                               and len(self._taken) == len(plan.conflicts))
 

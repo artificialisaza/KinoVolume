@@ -8,8 +8,9 @@ from lab import LabError
 from lab.features import FEATURES
 from lab.sound import HEARD
 from lab.units import clock, parse_time, seconds
-from ui.lab.parts import ControlRow, allow, tool_button
+from ui.lab.parts import ControlRow, tool_button
 from ui.lab.timeline import TONES
+from ui.widgets.allow import allow
 from ui.widgets.info_button import InfoButton
 from utils.language import tr
 
@@ -71,7 +72,7 @@ class StretchBar(QWidget):
     def _button(self, text, tip, work=None, icon="", menu=None):
         button = tool_button(text, icon, tip, work, menu=menu, words=not icon)
         button.setAccessibleName(tip.split(",")[0])
-        button.setFocusPolicy(Qt.NoFocus)       # the keys stay with the views
+        button.setFocusPolicy(Qt.TabFocus)       # the keys stay with the views
         return button
 
     def _field(self, name):
@@ -83,7 +84,7 @@ class StretchBar(QWidget):
         figures = field.fontMetrics().horizontalAdvance("0:00:00.000")
         field.setFixedWidth(max(96, figures + 22))      # a time without its hour is a wrong time
         field.setAlignment(Qt.AlignCenter)
-        field.setFocusPolicy(Qt.ClickFocus)
+        field.setFocusPolicy(Qt.StrongFocus)
         field.editingFinished.connect(lambda: self._on_field(field))
         return field
 

@@ -165,7 +165,7 @@ EXPLANATIONS = {
     "charts": Explanation(
         tr("Charts"),
         tr("Your numbers and words as figures for a text or a slide. Choose what at the top left "
-           "and how it looks at the side. “About this chart” says how each number is "
+           "and how it looks at the side. “About This Chart” says how each number is "
            "calculated, and when it misleads."),
         "lab", "Charts"),
     "tools": Explanation(

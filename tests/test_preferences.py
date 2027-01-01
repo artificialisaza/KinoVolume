@@ -149,8 +149,8 @@ def paper():
 
 def test_sidebar_and_settings_say_the_same(window, dialog):
     side = window.export_controls
-    choose(box_of(dialog, "Image Format"), "tiff")
-    choose(box_of(dialog, "3D Format"), "OBJ (Wavefront)")
+    choose(box_of(dialog, "Image format"), "tiff")
+    choose(box_of(dialog, "3D format"), "OBJ (Wavefront)")
     choose(box_of(dialog, "Paper"), "A3")
     choose(box_of(dialog, "What happens"), "next")
     check_of(dialog, "Include video location in metadata").click()

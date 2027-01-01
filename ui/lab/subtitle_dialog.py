@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from ui.widgets.allow import allow
 
 from lab import LabError, imports, subtitles
 from lab.units import clock, seconds
@@ -71,6 +72,7 @@ class SubtitleDialog(QDialog):
             form.addRow(tr("{title}:", title=title), row)
 
         self.preview = QTableWidget(0, 3)
+        self.preview.setTabKeyNavigation(False)
         self.preview.setAccessibleName(tr("Subtitles"))
         self.preview.setHorizontalHeaderLabels([tr("Start"), tr("Length"), tr("Text")])
         self.preview.verticalHeader().hide()
@@ -141,7 +143,7 @@ class SubtitleDialog(QDialog):
                 self.preview.setItem(row, column, cell)
         self.problems.setPlainText("\n".join(self.plan.problems if self.plan else ()))
         self.problems.setVisible(bool(self.plan and self.plan.problems))
-        self.take.setEnabled(bool(self.plan and self.plan.new))
+        allow(self.take, self.plan and self.plan.new, tr("There is nothing new in this file"))
 
     def _put_here(self):
         """Move them all: the first one begins at the frame on screen."""

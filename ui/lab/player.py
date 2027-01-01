@@ -25,7 +25,7 @@ class LabPlayer(QObject):
         self.sound = FilmSound(self.bar, "lab", self)
         self.sound.silent.connect(session.message)
         self.bar.readout.setFont(style.digits(12))
-        self.bar.layout().setContentsMargins(6, 0, 0, 0)    # as the row above the timeline
+        self.bar.layout().setContentsMargins(6, 0, 6, 0)    # as the row above the timeline
         self._direction = 0
         self._arriving = False
         self._path = None

@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QCheckBox, QSlider, QWidget
 
 from ui.sidebar.panel import Panel, Rows, note, number_box
 from ui.sidebar.quiet import quiet
+from ui.widgets.allow import allow
 from ui.widgets.choice import Choice
 from utils.language import tr
 
@@ -205,7 +206,7 @@ class SliceControls(Panel):
                    self.position_spin, self.reverse_check, self.orthogonal_check,
                    self.ortho_slider, self.ortho_spin, self.ortho_width_spin):
             self.orientation_combo.setCurrentText(s.slit_orientation)
-            self.orientation_combo.setEnabled(not s.orthogonal_enabled)
+            self._allow_orientation(not s.orthogonal_enabled)
             self.width_spin.setValue(s.slit_width)
             self.ortho_width_spin.setValue(s.ortho_width)
             self.reverse_check.setChecked(s.slice_reverse_time)
@@ -220,10 +221,13 @@ class SliceControls(Panel):
 
     # --- Orthogonal handlers ---
 
+    def _allow_orientation(self, can):
+        allow(self.orientation_combo, can, tr("Crossed slices have both directions"))
+
     def _on_orthogonal_toggled(self, checked):
         self._state.orthogonal_enabled = checked
         self._ortho_container.setVisible(checked)
-        self.orientation_combo.setEnabled(not checked)  # the pair has both
+        self._allow_orientation(not checked)
         self._update_position_limits()
         self._update_output_label()
         self.orthogonal_toggled.emit(checked)

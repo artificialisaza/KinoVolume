@@ -64,14 +64,6 @@ def tool_button(text, icon="", tip="", work=None, checks=False, menu=None, words
     return button
 
 
-def allow(widget, can, why=""):
-    """Grey it or not; while it is grey, its tip says what it needs."""
-    if widget.property("usualTip") is None:
-        widget.setProperty("usualTip", widget.toolTip())
-    widget.setEnabled(bool(can))
-    widget.setToolTip(widget.property("usualTip") if can or not why else why)
-
-
 def label(text):
     """The name of the control beside it."""
     words = QLabel(text)

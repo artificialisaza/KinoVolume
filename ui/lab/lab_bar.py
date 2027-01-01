@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 
 from ui import icons
 from ui.commands import LAB_HELP, PAGES, Command
+from ui.widgets.focus_ring import one_stop
 from ui.widgets.short_label import ShortLabel
 from ui.widgets.view_bar import ViewBar
 from utils.language import tr
@@ -47,11 +48,11 @@ class PageSwitch(QWidget):
             button.setToolTip(command.hint)
             button.setAccessibleName(command.text)
             button.setCheckable(True)
-            button.setFocusPolicy(Qt.TabFocus)
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             icons.put(button, command.icon, 17)
             self._group.addButton(button, number)
             row.addWidget(button)
+        one_stop(self._group)
         self._group.idClicked.connect(self.chosen)
 
     def button(self, number):

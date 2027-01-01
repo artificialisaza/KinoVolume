@@ -48,7 +48,7 @@ class ViewBar(QWidget):
         button.setToolTip(command.hint)
         button.setAccessibleName(command.text)
         button.setCheckable(command.checks)
-        button.setFocusPolicy(Qt.NoFocus)
+        button.setFocusPolicy(Qt.TabFocus)
         if command.icon:
             icons.put(button, command.icon)
             button.setToolButtonStyle(

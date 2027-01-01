@@ -439,7 +439,7 @@ QMenu::icon {
 }
 
 /* === Sections: a title that folds what is below it (ui/widgets/section.py) === */
-QWidget#section, QWidget#sectionBody {
+QWidget#section, QWidget#sectionBody, QWidget#loadingRow {
     background: transparent;
 }
 QPushButton#sectionTitle {

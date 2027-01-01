@@ -11,6 +11,7 @@ from export.print_solid import (
     FLOOR, NOTHING, SUPPORTS, Print, can_stand, fitting, has_outlines, suggested,
 )
 from ui.print_preview import BodyMaker, BodyView, Wanted
+from ui.widgets.allow import allow
 from ui.widgets.number_field import NumberField
 from ui.widgets.visible_controls import VisibleControls
 from utils.language import tr
@@ -38,8 +39,6 @@ class PrintDialog(QDialog):
         self._wanted = self._body = None
 
         self.solid = VisibleControls(label=tr("Solid:"))
-        self.solid.title.setMinimumWidth(
-            self.fontMetrics().horizontalAdvance(tr("Leave out under: ")))
         self.solid.what.setAccessibleName(tr("What becomes solid"))
         self.solid.what.setToolTip(tr("Which parts of the frames become solid"))
         if has_outlines(paths):
@@ -98,8 +97,16 @@ class PrintDialog(QDialog):
         row = QHBoxLayout(self)
         row.addWidget(self.view, 1)
         row.addLayout(side)
+        # What is solid stands above the other rows and looks like one of them
+        form.setHorizontalSpacing(8)
+        self.solid.layout().setHorizontalSpacing(8)
+        labels = [form.labelForField(form.itemAt(row, QFormLayout.FieldRole).widget())
+                  for row in range(form.rowCount())]
+        for label in labels:
+            label.ensurePolished()
+        self.solid.title.setMinimumWidth(max(label.sizeHint().width() for label in labels))
         for widget in (self.solid, note, self.about):
-            widget.setFixedWidth(330)
+            widget.setFixedWidth(max(330, form.sizeHint().width()))
 
         self._maker = BodyMaker(paths, self)
         self._maker.made.connect(self._on_made)
@@ -176,7 +183,8 @@ class PrintDialog(QDialog):
 
     def _refresh(self, reason=None):
         body = self._body
-        self.buttons.button(QDialogButtonBox.Save).setEnabled(body is not None)
+        allow(self.buttons.button(QDialogButtonBox.Save), body is not None,
+              reason or tr("The model is still being made"))
         if body is None:
             if reason is not None:
                 self.about.setText("")
