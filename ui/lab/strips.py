@@ -18,7 +18,7 @@ from lab.wording import number, with_unit
 from ui.lab import style
 from ui.lab.choices import Section, fill
 from ui.lab.on_volume import WordTarget
-from ui.lab.parts import ControlRow, label, tool_button
+from ui.lab.parts import ControlRow, allow, label, tool_button
 from ui.lab.side_panel import swatch
 from ui.widgets.info_button import InfoButton
 from ui.widgets.short_label import ShortLabel
@@ -735,10 +735,11 @@ class StripsView(QWidget):
 
     def _show_state(self):
         canvas = self.canvas
-        self.all.setEnabled(bool(canvas.focus))
-        self.near.setEnabled(bool(canvas.topics))
-        self.whole.setEnabled(canvas.zoom > 1)
-        self.chart.setEnabled(bool(canvas.topics))
+        nothing = tr("There are no words or groups to show yet")
+        allow(self.all, canvas.focus, tr("All topics are shown. Click one to see it alone"))
+        allow(self.near, canvas.topics, nothing)
+        allow(self.whole, canvas.zoom > 1, tr("The whole films are shown already"))
+        allow(self.chart, canvas.topics, nothing)
         topic = next((entry for entry in canvas.topics if entry.id == canvas.focus), None)
         common = sum(len(entry.sources()) > 1 for entry in canvas.topics)
         self.words.setText(

@@ -8,7 +8,7 @@ from lab import LabError
 from lab.features import FEATURES
 from lab.sound import HEARD
 from lab.units import clock, parse_time, seconds
-from ui.lab.parts import ControlRow, tool_button
+from ui.lab.parts import ControlRow, allow, tool_button
 from ui.lab.timeline import TONES
 from ui.widgets.info_button import InfoButton
 from utils.language import tr
@@ -165,11 +165,13 @@ class StretchBar(QWidget):
             tr("Back to the part you were in (W)") if session.is_whole() and session.fragment
             else tr("Show the whole film, and again the part you were in (W)"))
         self.whole.setEnabled(not session.is_whole() or session.fragment is not None)
-        self.shot.setEnabled(self._shot() is not None)
-        self.marked.setEnabled(session.marks is not None)
-        self.chosen.setEnabled(self._chosen() is not None)
-        self.back.setEnabled(start > 0)
-        self.on.setEnabled(end < source.frame_count)
+        allow(self.shot, self._shot() is not None,
+              tr("There is no shot here yet. “Analyse” finds the shots"))
+        allow(self.marked, session.marks is not None,
+              tr("Mark a beginning with I and an end with O first"))
+        allow(self.chosen, self._chosen() is not None, tr("Choose a shot or a section first"))
+        allow(self.back, start > 0, tr("This is the beginning of the film"))
+        allow(self.on, end < source.frame_count, tr("This is the end of the film"))
         for field, frame in ((self.start, start), (self.end, end)):
             if not (field.hasFocus() and field.isModified()):
                 field.setText(clock(frame, source.fps))

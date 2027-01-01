@@ -55,6 +55,7 @@ PROJECTS = tr("Lab projects (*{suffix})", suffix=store.SUFFIX)
 _LISTS = (".csv", ".tsv", ".json", ".edl", *subtitles.ENDINGS)
 NARROW = 1200                   # below this the right panel is a drawer over the views
 _ALONE = 1050                   # and below this only one view of the film shows
+_TALL = 800                     # lower than this, the picture needs the room of the tables
 _DRAWER = 390
 _MESSAGE_MS = 7000
 _RECENT, _MOST_RECENT = "lab_recent", 8
@@ -89,7 +90,7 @@ class LabWorkspace(QWidget):
         self.notice = Notice()
         self._seen = None               # the result that was brought here last
         self._unwanted = False          # changes that the user doesn't want to save
-        self._narrow = False
+        self._narrow, self._tall = False, True
         self._chosen = {}               # page -> the panels somebody opened or closed there
         self._placing = False           # the panels change because the page does
         self._sizes = {}                # of splitters, from when all their parts were seen
@@ -375,7 +376,9 @@ class LabWorkspace(QWidget):
 
     def _beside(self, name):
         """Which panels the page with this name has: as they were left there, or as usual."""
-        return self._chosen.get(name) or {panel: panel in _BESIDE[name] for panel in _PANELS}
+        return self._chosen.get(name) or {
+            panel: panel in _BESIDE[name] and (panel != "tables" or self._tall)
+            for panel in _PANELS}
 
     def _place_panels(self):
         """The panels of the page that is shown.  A drawer stays closed until it is wanted."""
@@ -400,7 +403,8 @@ class LabWorkspace(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        narrow = self.width() < NARROW
+        narrow, tall = self.width() < NARROW, self.height() >= _TALL
+        turned, self._tall = tall != self._tall, tall
         self.page.set_alone(self.width() < _ALONE)
         if narrow != self._narrow:
             self._narrow = narrow
@@ -413,6 +417,8 @@ class LabWorkspace(QWidget):
                 left = self._across.sizes()[0]
                 self._across.setSizes([left, self.width() - left - self._right_wide,
                                        self._right_wide])
+            self._place_panels()
+        elif turned:
             self._place_panels()
         elif narrow:
             self._place_drawer()

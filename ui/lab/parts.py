@@ -1,7 +1,9 @@
 """Small things that all parts of the Lab are made of, so that they look and sit alike."""
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QLayout, QToolButton
+from PySide6.QtWidgets import (
+    QFormLayout, QHBoxLayout, QLabel, QLayout, QSizePolicy, QToolButton, QWidget,
+)
 
 from ui import icons
 from ui.widgets.info_button import InfoButton
@@ -60,6 +62,14 @@ def tool_button(text, icon="", tip="", work=None, checks=False, menu=None, words
     if work is not None:
         button.clicked.connect(lambda _=False: work())
     return button
+
+
+def allow(widget, can, why=""):
+    """Grey it or not; while it is grey, its tip says what it needs."""
+    if widget.property("usualTip") is None:
+        widget.setProperty("usualTip", widget.toolTip())
+    widget.setEnabled(bool(can))
+    widget.setToolTip(widget.property("usualTip") if can or not why else why)
 
 
 def label(text):
@@ -151,6 +161,23 @@ class FlowRow(QLayout):
         margins = self.contentsMargins()
         return QSize(wide + margins.left() + margins.right(),
                      high + margins.top() + margins.bottom())
+
+
+class FlowBar(QWidget):
+    """Controls below a view, in as many lines as they need; no line is ever cut."""
+
+    def __init__(self, *widgets, parent=None):
+        super().__init__(parent)
+        self.setObjectName("controlsBelow")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self._row = FlowRow(*widgets)
+        self._row.setContentsMargins(6, 4, 6, 3)
+        self.setLayout(self._row)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setMinimumHeight(self._row.heightForWidth(self.width()))
 
 
 def form():

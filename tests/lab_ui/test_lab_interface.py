@@ -134,6 +134,38 @@ def test_the_panels_of_an_older_project_are_on_every_page(filled, tmp_path):
         assert [filled.is_on(name) for name in ("left", "tables", "right")] == [True, False, False]
 
 
+def test_a_low_window_leaves_the_tables_closed_until_somebody_opens_them(filled):
+    filled.resize(1280, 700)
+    assert not filled.is_on("tables")
+    filled.resize(1280, 860)
+    assert filled.is_on("tables")
+    filled.resize(1280, 700)
+    filled.do("tables")
+    filled.show_page(1)
+    filled.show_page(0)
+    assert filled.is_on("tables")
+
+
+def test_the_volume_shows_all_its_buttons_in_a_low_window(filled):
+    filled.resize(1100, 665)
+    filled.do("tables")
+    run_interface(0.1)
+    assert filled.is_on("tables")
+    volume = filled.page.volume
+    bar = volume.save.parentWidget()
+    assert volume.save.geometry().bottom() < bar.height()
+    assert bar.geometry().bottom() < volume.height()
+
+
+def test_a_grey_button_says_what_it_needs(filled):
+    marked = filled.page.stretch.marked
+    usual = "Show only what is between"
+    assert not marked.isEnabled() and marked.toolTip().startswith("Mark a beginning")
+    filled.session.set_marks((10, 40))
+    run_interface(0.05)
+    assert marked.isEnabled() and marked.toolTip().startswith(usual)
+
+
 # -- the first minutes --------------------------------------------------------------------------
 
 def test_an_empty_lab_shows_three_steps_and_asks_for_a_film(lab, film_files, monkeypatch):

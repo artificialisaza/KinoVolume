@@ -3440,5 +3440,14 @@
 "Not found on this computer: {join}. Use “Find file…” on the left": "No se encontró en este computador: {join}. Usa “Buscar archivo…”, a la izquierda",
 "The cuts you made or confirmed stay as they are": "Los cortes que hiciste o confirmaste quedan como están",
 "Shots, words or whole films as small volumes, side by side. “Volumes of” says which, and the button beside it of which films.": "Planos, palabras o películas enteras como pequeños volúmenes, uno junto a otro. “Volúmenes de” dice cuáles, y el botón de al lado, de qué películas.",
-"Your numbers and words as figures for a text or a slide. Choose what at the top left and how it looks at the side. “About this chart” says how each number is calculated, and when it misleads.": "Tus números y palabras como figuras para un texto o una diapositiva. Arriba a la izquierda eliges qué, y al lado cómo se ve. “Sobre este gráfico” dice cómo se calcula cada número, y cuándo engaña."
+"Your numbers and words as figures for a text or a slide. Choose what at the top left and how it looks at the side. “About this chart” says how each number is calculated, and when it misleads.": "Tus números y palabras como figuras para un texto o una diapositiva. Arriba a la izquierda eliges qué, y al lado cómo se ve. “Sobre este gráfico” dice cómo se calcula cada número, y cuándo engaña.",
+"There are no words or groups to show yet": "Todavía no hay palabras ni grupos que mostrar",
+"All topics are shown. Click one to see it alone": "Se muestran todos los temas. Haz clic en uno para verlo solo",
+"The whole films are shown already": "Las películas ya se ven enteras",
+"There is no shot here yet. “Analyse” finds the shots": "Aquí todavía no hay ningún plano. “Analizar” encuentra los planos",
+"Mark a beginning with I and an end with O first": "Marca primero un comienzo con I y un final con O",
+"Choose a shot or a section first": "Elige primero un plano o una sección",
+"This is the beginning of the film": "Este es el comienzo de la película",
+"This is the end of the film": "Este es el final de la película",
+"There is only one section here": "Aquí solo hay una sección"
 }

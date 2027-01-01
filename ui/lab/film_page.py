@@ -38,9 +38,8 @@ class FilmPage(QWidget):
         self.views = {"frame": self.picture, "volume": self.volume, "side": self.side,
                       "top": self.top}
         for name, view in self.views.items():
-            view.setMinimumHeight(90)
             if view is not self.volume:                     # it knows itself what its buttons need
-                view.setMinimumWidth(120)
+                view.setMinimumSize(120, 90)
         self._alone = False             # there is only room for one view
 
         self._upper, self._lower = QSplitter(Qt.Horizontal), QSplitter(Qt.Horizontal)

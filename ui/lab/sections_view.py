@@ -24,7 +24,7 @@ from ui.lab.figure_dialog import FigureDialog, Volume
 from ui.lab.film_view import Tools
 from ui.lab.marks_list import MarksButton
 from ui.lab.on_volume import FIT, LookFrom, Marker, MarkingButton, WordTarget
-from ui.lab.parts import ControlRow, label, tool_button
+from ui.lab.parts import ControlRow, allow, label, tool_button
 from ui.lab.section_loader import FINE, SectionLoader
 from ui.lab.volume_drawing import Scene, VolumeDrawing
 from ui.lab.volume_view import Hand, ghost_of, target_at
@@ -551,7 +551,7 @@ class SectionsView(QWidget):
         current, count = self.canvas.current(), len(self.canvas.sections)
         self.count.setText(f"{'–' if current is None else current + 1} / {count}")
         for button in (self.back, self.next):
-            button.setEnabled(count > 1)
+            allow(button, count > 1, tr("There is only one section here"))
 
     def _fill(self):
         fill(self.what, kinds(self.session))
