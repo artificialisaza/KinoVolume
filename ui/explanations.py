@@ -20,14 +20,14 @@ EXPLANATIONS = {
         tr("The border of the picture through time, as the six sides of a box. Quick and light, "
            "and it can be folded from paper.\n\n"
            "Drag the red frame on the film inwards to cut through its middle."),
-        "app", "Cuboid: Void or Fill"),
+        "app", "Void or fill"),
     "cuboid_fill": Explanation(
         tr("Cuboid Fill"),
         tr("Every picture of the part, one behind the other, so that you can look inside. Choose "
            "later what stays visible, for example only what moves.\n\n"
            "It needs far more room on the disk: the line above “Generate” says how much. Short "
            "parts are best to begin with."),
-        "app", "Cuboid: Void or Fill"),
+        "app", "Void or fill"),
     "cylinder": Explanation(
         tr("Cylinder"),
         tr("A circle of the picture through time becomes a tube. Its wall shows what crosses the "
@@ -59,6 +59,12 @@ EXPLANATIONS = {
         tr("Draw lines on the film. Each becomes a strip that shows what happened along it, from "
            "the first frame to the last. Good for one path, one door, one hand."),
         "app", "The seven kinds"),
+    "area": Explanation(
+        tr("Area"),
+        tr("The part of the picture that is used: what is inside the red frame.\n\n"
+           "Drag its sides and corners on the film, or type how much is left out at each side. "
+           "A smaller area needs less room and is made sooner."),
+        "app", "Choose a part of the film"),
     "cut_out": Explanation(
         tr("Cut something out"),
         tr("Takes the background away before the volume is made: one colour, everything without "

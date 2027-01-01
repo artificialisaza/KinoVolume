@@ -105,7 +105,7 @@ def test_what_a_text_names_is_called_so_in_the_app(code):
     shown |= {"captures", "read me.txt", "pictures.csv"}
     shown |= {"backup", "hacia atrás", "promedio ± desviación", "z", "cielo con primer plano",
               "primer plano con cielo", "no anotado", "no aparece",
-              "sonoridad integrada"}                                # examples, no names
+              "sonoridad integrada", "i"}                              # examples, no names
     lost = {}
     for key, text in spoken.items():
         named = re.findall(r"“([^”{]+)”", key)
@@ -191,8 +191,8 @@ def report():
     window.show()
     view = preview_3d.Preview3D()
     found = texts_of(view)
-    for mode in ("Cuboid", "Cylinder", "Rings", "Slice", "Slit-scan", "Slit-tear"):
-        window.mode_selector.combo.setCurrentText(mode)
+    for kind in window.mode_selector.tiles:
+        window.mode_selector.choose(kind)
         app.processEvents()
         found |= texts_of(window)
     window.show_lab()
@@ -238,6 +238,7 @@ def windows_in(code):
 #: what stays as it is in every language
 _AS_IT_IS = re.compile(
     r"English|Español|Language · Idioma|KinoVolume|PNG|TIFF|glTF/GLB|OBJ \(Wavefront\)"
+    r"|(PNG|TIFF)( · (GLB|OBJ))? · .+|→ .+/"        # kinds of file, and names of folders
     r"|Scroll (Left|Right)")                        # the last are Qt's, which has its own words
 
 

@@ -28,6 +28,7 @@ class Section(QWidget):
     def __init__(self, title, name="", about="", opens=True, closes=False, parent=None):
         super().__init__(parent)
         self.setObjectName("section")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self._name, self._summary = name, ""
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         column = QVBoxLayout(self)
@@ -41,8 +42,9 @@ class Section(QWidget):
         self.title.setFlat(True)
         self.title.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         head.addWidget(self.title)
+        self.info = InfoButton(about) if about else None
         if about:
-            head.addWidget(InfoButton(about))
+            head.addWidget(self.info)
         self._line = ShortLabel(least=20)
         self._line.setObjectName("sectionSummary")
         self._line.setAlignment(Qt.AlignRight | Qt.AlignVCenter)

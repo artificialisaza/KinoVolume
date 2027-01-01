@@ -58,6 +58,12 @@ class SessionDesk(QObject):
         self._add(menu, tr("Save Session"), self.save, QKeySequence.Save)
         self._add(menu, tr("Save Session As…"), self.save_as, QKeySequence("Ctrl+Shift+S"))
 
+        # The same beside the name of the film
+        more = self._window.video_panel.more_menu
+        self._add(more, tr("Open Result Folder…"), self._window.video_panel.ask_result)
+        self._add(more, tr("Open Session…"), self.ask_open)
+        more.addMenu(self.recent_menu)
+
     def _add(self, menu, text, action, key=None):
         made = QAction(text, self)
         made.triggered.connect(lambda: self._when_free(action))

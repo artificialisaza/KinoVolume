@@ -70,6 +70,7 @@ def report():
     from ui.lab.export_dialog import CHARTS, PACKAGE, TABLES
     from ui.main_window import MainWindow
     from ui.tour import example_film
+    from ui.widgets.section import Section
     window, found = MainWindow(), {}
     window.resize(*SIZE)
     window.show()
@@ -87,8 +88,10 @@ def report():
     look("start")
     window.video_panel.open_path(example_film())
     stack, gaps = window.mode_controls_stack, {}
-    for mode in ("Cuboid", "Cylinder", "Rings", "Slice", "Slit-scan", "Slit-tear", "Cuboid"):
-        window.mode_selector.combo.setCurrentText(mode)
+    for section in window.sidebar_widget.findChildren(Section):
+        section.set_open(True)
+    for mode in (*window.mode_selector.tiles, "cuboid_void"):
+        window.mode_selector.choose(mode)
         look(mode)
         page = stack.currentWidget()
         lists = [box for box in page.findChildren(QComboBox) if box.isVisible()]

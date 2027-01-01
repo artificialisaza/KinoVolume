@@ -231,4 +231,4 @@ def test_from_the_menu_to_the_file(window, monkeypatch, tmp_path):
 def test_the_menu_has_it(window):
     texts = [action.text() for menu in window.menuBar().actions()
              for action in menu.menu().actions()]
-    assert "Save for 3D Printing…" in texts
+    assert "For 3D Printing…" in texts

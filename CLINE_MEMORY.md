@@ -48,6 +48,9 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `models/session_file.py`, `ui/session_desk.py`, `utils/recent.py`, `ui/start_page.py` | sessions, the File menu, recent files, the first page |
 | `ui/tour.py`, `resources/example/`, `scripts/example_film.py` | the first steps: a strip, a frame around the place, ten `Step`s; its film |
 | `ui/commands.py` | what one can do in each view and in the Lab, by name; the bars and the menus are made from it |
+| `ui/top_bar.py`, `ui/widgets/popup_button.py` | the four places, and at the right what comes out: queue, results, save, export, settings |
+| `ui/menus.py`, `ui/command_menu.py` | the menu bar, the index of everything; a menu that asks the views each time it opens |
+| `ui/export_desk.py`, `ui/paper_dialog.py` | the Export menu and why something can't be exported; the paper box, its size and folder |
 | `ui/icons.py`, `scripts/theme_icons.py` | the line icons, as SVG in code; the few that the style sheet needs as files |
 | `ui/widgets/view_bar.py`, `section.py`, `info_button.py` | the bar above a view; a part of a panel that folds; the small "i" |
 | `ui/explanations.py` | what is behind each "i": a few sentences and the part of the guide |
@@ -90,7 +93,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `export/backdrop.py`, `ui/preview/two_colors.py` | the background as one word (`#top-#bottom`, one colour, "clear", None): read, drawn, asked for |
 | `ui/preview/blender_job.py`, `export/blender_scene.py`, `resources/blender/open_in_blender.py` | asks the view for every moment of a film; writes pictures and `scene.json` and starts Blender; builds the scene inside Blender |
 | `export/print_solid.py`, `print_file.py`, `print_picture.py` | a Fill as one closed body; STL and 3MF; a picture of it without a graphics card |
-| `ui/print_dialog.py`, `ui/print_preview.py` | "Save for 3D Printing…"; the body that turns, made on a thread |
+| `ui/print_dialog.py`, `ui/print_preview.py` | "For 3D Printing…" in Export; the body that turns, made on a thread |
 | `ui/preview/record_panel.py` | records the view live |
 | `ui/preview/captions.py` | title, credit, timecode, time ruler and fades, drawn on a picture |
 | `ui/preview/moves_panel.py`, `safe_frame.py`, `ui/widgets/move_timeline.py` | the strip for camera moves, and the frame of the video |
@@ -123,7 +126,7 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | `utils/find_video.py` | describes a film in metadata and finds it again |
 | `ui/widgets/fill_sliders.py` | Frames, Spacing and "Keep total length"; sidebar and 3D view |
 | `ui/preview/texture_tiles.py` | splits very large pictures into tiles the graphics card accepts |
-| `ui/preview/frame_viewer.py` | the Mask Selection view: overlays and dragging |
+| `ui/preview/frame_viewer.py` | the film in Set Up: overlays and dragging |
 | `ui/preview/frame_scrubber.py`, `ui/widgets/range_slider.py`, `ui/widgets/transport_bar.py` | timeline: playhead, In/Out marks, buttons, boxes |
 | `ui/preview/playback.py` | play, step, mark, shortcuts, cut search |
 | `models/frame_service.py` | background decoder; newest request wins, late pictures are skipped |
@@ -145,6 +148,25 @@ Runtime (AI cut-outs), ReportLab (PDF). One process; each generation runs in a Q
 | Slit-scan, planar cut | yes | yes | no | `sampling_mode` |
 | Slit-scan, other | no | no | no | `image_path` |
 | Slit-tear | yes | yes | no | `rasterized_lines` |
+
+## The window
+
+Left is what will be made, above a picture is how one looks at it, at its right how it looks, below
+it time, and at the top right what comes out of it. Plan 040 says why. The rules:
+
+- The four places are "frame" (Set Up), "2d", "3d" and "lab" (`PLACES`). The code still says
+  `_btn_mask`, `_btn_2d`, `_btn_3d`, `_btn_lab`.
+- The sidebar shows **kinds** (`KINDS` in `ui/sidebar/mode_selector.py`). Cuboid Void and Cuboid Fill
+  are two kinds and one mode: results, metadata, presets and sessions keep mode "Cuboid"
+  with `cuboid_fill_mode`.
+- What can't be used stays in its place, is grey and says why in its tooltip. Nothing disappears
+  because something else was chosen, except settings that belong to another kind.
+- A command has one name and one entry in `ui/commands.py`. Views answer `can(name)`,
+  `why_not(name)`, `is_on(name)` and carry out `do(name)`; bars and menus only ask.
+- What is rarely needed is in a `Section` that folds, with a line that says what it is set to.
+- An "i" (`InfoButton`) needs an entry in `ui/explanations.py` and a part of a guide.
+- `CommandMenu` lets go of the greyness when a menu closes: otherwise a key of the menu would stay
+  dead after things changed. The button behind it refuses what can't be done.
 
 ## Coordinates (easy to get wrong)
 

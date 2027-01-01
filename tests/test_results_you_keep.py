@@ -11,7 +11,7 @@ from models.result_shelf import ResultShelf, moved
 from models.video_source import VideoSource
 from tests.conftest import finish_exports, run_interface, wait
 from ui.results_list import KeepDialog
-from utils import unsaved
+from utils import preferences, unsaved
 from utils.captures import capture_path, captures_dir
 
 
@@ -24,7 +24,7 @@ def window(fake_interactor, monkeypatch, numbered_video, tmp_path):
     window.frame_scrubber.last_spin.setValue(9)
     window.frame_scrubber.commit_pending_edits()
     window.state.output_dir = str(tmp_path / "out")
-    window.mode_selector.combo.setCurrentText("Slice")
+    window.mode_selector.choose("Slice")
     names = iter(f"numbers_{number}" for number in range(1, 99))
     monkeypatch.setattr(window.export_controls, "_build_subfolder_name", lambda: next(names))
     yield window
@@ -147,7 +147,7 @@ def test_every_view_saves_beside_the_results(window, tmp_path):
     assert name.startswith("numbered_slice_2d_") and "Captures" not in os.listdir(item.folder)
     assert name in window.statusBar().currentMessage()
 
-    window.mode_selector.combo.setCurrentText("Cylinder")
+    window.mode_selector.choose("Cylinder")
     _generate(window)
     assert window._preview_3d.captures_dir() == str(captures)
     assert window._preview_3d._capture_name == "numbered_cylinder"
@@ -158,35 +158,33 @@ def test_every_view_saves_beside_the_results(window, tmp_path):
 def test_a_new_result_waits_for_a_decision(window):
     item = _generate(window)
     assert not item.saved and unsaved.is_marked(item.folder)
-    assert not window._btn_save.isHidden() and window._btn_results.text() == "Results: 1 ▾"
+    assert window._btn_save.isEnabled() and window._btn_results.text() == "Results: 1"
     assert item.thumbnail is not None and item.size > 1000
     window._btn_save.click()
     assert item.saved and not unsaved.is_marked(item.folder)
-    assert window._btn_save.isHidden() and window._btn_results.list.count() == 1
+    assert not window._btn_save.isEnabled() and window._btn_results.list.count() == 1
 
 
 @pytest.mark.parametrize("change", ["policy", "folder"])
 def test_saved_at_once_if_the_user_wants_that(window, change):
     controls = window.export_controls
     if change == "policy":
-        controls.keep_combo.setCurrentIndex(controls.keep_combo.findData("keep"))
+        preferences.put("unsaved_results", "keep")
     else:
         controls.auto_subfolder_check.setChecked(False)
-        assert not controls.keep_combo.isEnabled()
     item = _generate(window)
     assert item.saved and unsaved.MARK not in os.listdir(item.folder)
 
 
 def test_a_cancelled_run_leaves_no_folder(window):
-    window.mode_selector.combo.setCurrentText("Cuboid")
-    window.state.cuboid_fill_mode = "Fill"
+    window.mode_selector.choose("cuboid_fill")
     _generate(window, stop=True)
     assert os.listdir(window.state.output_dir) == [] and window.shelf.items == []
 
 
 def test_going_back_to_an_earlier_result(window):
     first = _generate(window)
-    window.mode_selector.combo.setCurrentText("Cylinder")
+    window.mode_selector.choose("Cylinder")
     second = _generate(window)
     assert window._btn_3d.isChecked() and window.shelf.current is second
 
@@ -207,14 +205,13 @@ def test_deleting_the_open_result_shows_the_one_before(window):
     assert window._last_result is first.result
     window._btn_results.discard_wanted.emit([first])
     assert window._last_result is None and window._btn_mask.isChecked()
-    assert window._btn_results.isHidden() and window._btn_save.isHidden()
+    assert not window._btn_results.isEnabled() and not window._btn_save.isEnabled()
     assert not window._btn_2d.isEnabled()
 
 
 @pytest.mark.parametrize("mode", ["Cylinder", "Cuboid", "Slice"])
 def test_deleting_a_volume_empties_the_view(window, mode):
-    window.mode_selector.combo.setCurrentText(mode)
-    window.state.cuboid_fill_mode = "Fill"
+    window.mode_selector.choose("cuboid_fill" if mode == "Cuboid" else mode)
     window.slice_controls.orthogonal_check.setChecked(True)
     item = _generate(window)
     assert window._btn_3d.isChecked()
@@ -257,12 +254,13 @@ def test_the_lab_follows_a_renamed_result(window):
 
 def test_exporting_into_the_folder_saves_the_result(window, monkeypatch, tmp_path):
     monkeypatch.setattr(window, "_report_export_done", lambda path: None)
-    window.mode_selector.combo.setCurrentText("Cylinder")
+    window.mode_selector.choose("Cylinder")
     item = _generate(window)
     window._run_view_export(str(tmp_path / "else.glb"), lambda progress: None)
     assert not item.saved  # it went somewhere else
     window._run_view_export(item.folder + "_2/a.glb", lambda progress: None)
     assert not item.saved
+    monkeypatch.setattr("ui.paper_dialog.PaperDialog.exec", lambda dialog: 1)
     window._on_export_pdf()
     assert item.saved
     finish_exports(window)
@@ -336,8 +334,7 @@ def test_not_asked_twice_when_an_export_has_to_finish(window, monkeypatch):
 
 
 def test_asking_before_each_new_one(window, monkeypatch):
-    combo = window.export_controls.keep_combo
-    combo.setCurrentIndex(combo.findData("next"))
+    preferences.put("unsaved_results", "next")
     first = _generate(window)
     asked = _answer(monkeypatch, window, lambda items: None)
     assert _generate(window) is None and len(asked) == 1  # changed their mind

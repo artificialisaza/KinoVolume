@@ -3,12 +3,13 @@
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QToolButton,
+    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
     QVBoxLayout,
 )
 
 from models.job import CANCELLED, DONE, FAILED, RUNNING, WAITING
 from ui.results_list import POPUP_STYLE
+from ui.widgets.popup_button import PopupButton
 from utils.language import counted, tr
 
 _ROW = 44
@@ -46,7 +47,7 @@ def describe(job):
     return f"{job.title}\n{details}"
 
 
-class QueueButton(QToolButton):
+class QueueButton(PopupButton):
     """Shown while there is something in the queue.  The queue does what is asked for."""
 
     chosen = Signal(object)         # a finished job, to be shown
@@ -151,7 +152,7 @@ class QueueButton(QToolButton):
         else:
             text = tr("Queue: {made} made", made=made) + (
                 tr(", {failed} not", failed=failed) if failed else "")
-        self.setText(f"{text} ▾")
+        self.setText(text)
         if self.popup.isVisible():
             self._refresh_list()
 

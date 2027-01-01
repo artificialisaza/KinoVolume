@@ -19,7 +19,6 @@ from scripts.guide_pictures_app import OffScreen, make, whole_window
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QToolButton
 
-_MODES = "Cuboid", "Cylinder", "Rings", "Slice", "Slit-scan", "Slit-tear"
 _SIZE = 1280, 860
 _SMALL = 1100, 750
 
@@ -75,27 +74,32 @@ class Atlas:
 
 def start(atlas, window):
     atlas.window(window, "01-start")
+    menus(atlas, window, "02")
+
+
+def menus(atlas, window, number):
     for action in window.menuBar().actions():
-        atlas.menu(action.menu(), f"02-menu-{action.text().replace('&', '').lower()}")
+        atlas.menu(action.menu(), f"{number}-menu-{action.text().replace('&', '').lower()}")
+    atlas.menu(window.top_bar.export.menu(), f"{number}-menu-export")
 
 
 def sidebars(atlas, window):
     """The settings of every mode, as they stand in the window and in full length."""
-    for number, mode in enumerate(_MODES):
-        window.mode_selector.combo.setCurrentText(mode)
-        atlas.window(window, f"1{number}-mode-{mode.lower()}")
+    for number, kind in enumerate(window.mode_selector.tiles):
+        window.mode_selector.choose(kind)
+        atlas.window(window, f"1{number}-{kind}")
         area = window._sidebar_scroll
         height = area.height()
         inside = area.widget()
         size = inside.size()
         inside.resize(area.viewport().width(), inside.sizeHint().height())
-        atlas.shot(inside, f"1{number}-mode-{mode.lower()}-long")
+        atlas.shot(inside, f"1{number}-{kind}-long")
         inside.resize(size)
         assert area.height() == height
 
 
 def presets(atlas, window):
-    window.mode_selector.combo.setCurrentText("Cuboid")
+    window.mode_selector.choose("Cuboid")
     atlas.menu(window.settings_desk.menu, "18-menu-presets")
 
 
@@ -104,7 +108,10 @@ def volumes(atlas, window):
             ("fill", "Cuboid", {"cuboid_fill_mode": "Fill"}),
             ("void", "Cuboid", {"cuboid_fill_mode": "Void"}),
             ("cylinder", "Cylinder", None), ("rings", "Rings", None), ("slice", "Slice", None),
-            ("slit-scan", "Slit-scan", None), ("slit-tear", "Slit-tear", None))):
+            ("slit-scan", "Slit-scan", None),
+            ("slit-tear", "Slit-tear", {
+                "slittear_lines": [[(150, 130), (240, 190), (330, 120)]],
+                "slittear_line_width": 2}))):
         make(atlas.app, window, mode, settings)
         view = window._preview_3d
         until(atlas.app, lambda: view is None or not view.fill_is_loading())
@@ -129,6 +136,7 @@ def panels(atlas, window):
         switch(True)
         atlas.window(window, f"30-panel-{name}", 0.6)
         switch(False)
+    menus(atlas, window, "29")
     from export.time_shape import TimeShape
     from processing.visible_parts import Show
     view.set_visible_parts(Show.of("bright"))
@@ -151,7 +159,7 @@ def lists(atlas, window):
     atlas.shot(window._btn_results.popup, "40-results")
     window._btn_results.popup.close()
     window._btn_mask.click()
-    window.mode_selector.combo.setCurrentText("Cylinder")
+    window.mode_selector.choose("Cylinder")
     window.queue_desk.add_current()
     atlas.window(window, "41-queue")
     button = window.queue_desk.button
@@ -172,7 +180,7 @@ def settings(atlas, window):
 def small(atlas, window):
     window.resize(*_SMALL)
     window._btn_mask.click()
-    window.mode_selector.combo.setCurrentText("Cuboid")
+    window.mode_selector.choose("Cuboid")
     atlas.window(window, "60-small-mask", 0.6)
     window._btn_3d.click()
     atlas.window(window, "61-small-3d", 0.6)
