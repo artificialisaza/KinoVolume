@@ -643,7 +643,7 @@ class PicturesView(QWidget):
             self.kind.setItemData(self.kind.count() - 1, kind.about, Qt.ToolTipRole)
         self.kind.currentIndexChanged.connect(lambda _: self._on_kind())
         self.explain = tool_button(
-            tr("About this picture"), "", tr("How this picture is made, and when it misleads"),
+            tr("About This Picture"), "", tr("How this picture is made, and when it misleads"),
             lambda: self.method_wanted.emit(
                 self.canvas.kind if self.canvas.kind not in pictures.STILLS else "stills"))
         self.sort = QComboBox()

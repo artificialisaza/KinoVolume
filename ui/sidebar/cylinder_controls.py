@@ -26,7 +26,7 @@ class CylinderControls(Panel):
         self.cx_spin = number_box(
             0, 99, tr("The middle of the circle, from the left"))
         self.cy_spin = number_box(0, 99, tr("The middle of the circle, from the top"))
-        rows.add(tr("Center X, Y:"), self.cx_spin, self.cy_spin,
+        rows.add(tr("Centre X, Y:"), self.cx_spin, self.cy_spin,
                  tip=tr("Or drag the circle on the film"))
         self.radius_slider = QSlider(Qt.Horizontal)
         self.radius_slider.setToolTip(tr("Larger takes a wider tube out of the film"))

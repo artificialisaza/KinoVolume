@@ -129,7 +129,7 @@ class PreferencesWindow(QDialog):
         self._stack = QStackedWidget()
         for name, build in (
                 (tr("General"), self._general), (tr("Saving"), self._saving),
-                (tr("3D view"), self._view), (tr("Video"), self._video),
+                (tr("3D View"), self._view), (tr("Video"), self._video),
                 (tr("Lab"), self._lab), (tr("Storage"), self._storage)):
             page = _Page()
             build(page)
@@ -275,10 +275,10 @@ class PreferencesWindow(QDialog):
             tr("Those that you don't want go to the Trash."))
 
         page.head(tr("New files"))
-        page.row(tr("Image Format:"), self._choice(
+        page.row(tr("Image format:"), self._choice(
             "image_format", (("PNG", "png"), ("TIFF", "tiff"))),
             tr("PNG is smaller. TIFF is what archives ask for."))
-        page.row(tr("3D Format:"), self._choice(
+        page.row(tr("3D format:"), self._choice(
             "mesh_format", (("glTF/GLB", "glTF/GLB"), ("OBJ (Wavefront)", "OBJ (Wavefront)"))),
             tr("glTF is one file with its pictures inside. OBJ is older, with files beside it."))
         page.row(tr("Paper:"), self._choice(
@@ -336,7 +336,7 @@ class PreferencesWindow(QDialog):
             (readable_size(amount * 1e6), amount) for amount in amounts)), tr(
             "For the frames inside a filled volume. More keeps them sharp when many are shown."))
 
-        page.head(tr("“Picture”, above the volume"))
+        page.head(tr("Pictures of the 3D View"))
         page.row(tr("Size of a picture:"), self._choice("capture_size", (
             (tr("As on screen"), preferences.SCREEN),
             (tr("4K, 3840 pixels on the longer side"), preferences.LARGE))), tr(

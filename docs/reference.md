@@ -95,7 +95,7 @@ What can be set:
 
 | Setting | What it changes | Notes |
 | --- | --- | --- |
-| Center X / Center Y | Center of the circular sample | Can be entered numerically or dragged on the film |
+| Centre X / Centre Y | Centre of the circular sample | Can be entered numerically or dragged on the film |
 | Radius | Size of the sampled circle | Larger radii produce denser textures and larger caps |
 | 3D quality | High, Medium, Low, Ultra, Full or No preview | Lower is faster to turn |
 
@@ -120,10 +120,10 @@ What can be set:
 
 | Setting | What it changes | Notes |
 | --- | --- | --- |
-| Center X / Center Y | Center of the ring system | Can be adjusted numerically or dragged |
+| Centre X / Centre Y | Centre of the ring system | Can be adjusted numerically or dragged |
 | Sampling | `Fit to frame size`, `All frames (scaled)`, `Equal-area` | Each mode balances chronology, density, and radial spacing differently |
 | Largest size | Maximum diameter in pixels | Strongly affects output size and memory use |
-| Reverse time | Reverses chronology | Makes the last frame sit at the center instead of the first |
+| Reverse time | Reverses chronology | Makes the last frame sit at the centre instead of the first |
 
 Outputs:
 
@@ -225,7 +225,7 @@ What can be set:
 | Setting | What it changes | Notes |
 | --- | --- | --- |
 | Lines | The actual paths being sampled | Draw on the film by clicking and dragging |
-| Line Width | Width of the sampled band around each line | Wider values capture a thicker region around the path |
+| Line width | Width of the sampled band around each line | Wider values capture a thicker region around the path |
 | Undo / Clear All | Line editing controls | ⌘Z (Ctrl+Z on Windows) also takes back the last line |
 
 Outputs:
@@ -554,7 +554,7 @@ KinoVolume can process very large amounts of image data. The most important fact
 | Cylinder with large radius and high preview quality | Denser textures and slower interaction | “3D quality” | Use Medium, Low, or No preview while exploring settings |
 | Rings with a very large size | Large square image files | “Largest size” | Keep it only as high as your print or screen output requires |
 | Slit-scan with a sampling of all frames | Large output images | “Sampling”, “Area” | Use Fit to frame size for lighter outputs |
-| Slit-tear with many long lines or wide line width | Taller output images and heavier previews | “Line Width”, “Undo”, “Clear All” | Keep the line set focused and increase width only when conceptually needed |
+| Slit-tear with many long lines or wide line width | Taller output images and heavier previews | “Line width”, “Undo”, “Clear All” | Keep the line set focused and increase width only when conceptually needed |
 
 ### Warnings in the app
 

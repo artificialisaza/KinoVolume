@@ -234,7 +234,7 @@ def main(with_sound=None):
         (window.video_panel, 0.93, 0.5), (window.mode_selector, 0.5, 0.5),
         (window.generate_panel.generate_btn, 0.12, 0.5), (window._btn_lab, 1.05, 0.05),
         (window.preview_stack, 0.06, 0.08), (scrubber.slider, 0.62, 0.5),
-        (scrubber.transport, 0.84, 0.2))), "window")
+        (scrubber.transport, 0.93, 0.2))), "window")
     settings_window(app, window)
     if with_sound:
         sound(app, window, with_sound)

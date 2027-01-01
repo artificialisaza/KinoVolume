@@ -383,7 +383,7 @@ class ChartsPanel(QWidget):
         above.put(label(tr("Chart")), self.kind)
         above.add_widget(self.question, 1)
         above.put(
-            tool_button(tr("About this chart"), "",
+            tool_button(tr("About This Chart"), "",
                         tr("How this is calculated, and when it misleads"),
                         lambda: self.method_wanted.emit(self.spec["kind"])),
             tool_button(tr("Copy Picture"), "picture",

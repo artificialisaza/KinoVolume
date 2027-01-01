@@ -170,7 +170,7 @@ To hear the film while it plays, turn on the small loudspeaker below the picture
 until you turn it off.
 
 Loudness says how loud the file is, not how loud the cinema was, so compare it inside one film.
-“Pitch” follows one voice; with several at once it jumps. “About this chart” in “Charts” has the
+“Pitch” follows one voice; with several at once it jumps. “About This Chart” in “Charts” has the
 rest.
 
 ## Subtitles, and what a program finds
@@ -260,7 +260,7 @@ it as what kind of picture.
   large as the film and a table with the numbers.
 - “Whole Films” as “Average” gives one picture for each film.
 
-“About this picture” says how it is made and when it misleads.
+“About This Picture” says how it is made and when it misleads.
 
 [Show me the page “Pictures”](#show-pictures)
 
@@ -332,7 +332,7 @@ a colour under “Colours in this chart” to change only that one.
 the project; it follows your corrections. “Copy Picture” puts it in the clipboard. “Export Charts…”
 writes SVG, PDF or PNG.
 
-“About this chart” explains how each number is calculated, and when it misleads. “What the Numbers
+“About This Chart” explains how each number is calculated, and when it misleads. “What the Numbers
 Mean”, in the menu “Help”, has all of them together.
 
 [Show me the page “Charts”](#show-charts)

@@ -268,12 +268,12 @@ go on where you were.
 | --- | --- |
 | “General” | The language, and whether the app begins with the first page or with what was open the last time |
 | “Saving” | The folders for results and for pictures and videos, what happens to results that you didn't save, the kinds of file |
-| “3D view” | The look that a new volume begins with, its quality, the size of the pictures you take, how the mouse zooms |
+| “3D View” | The look that a new volume begins with, its quality, the size of the pictures you take, how the mouse zooms |
 | “Video” | What “Render video” begins with |
 | “Lab” | Whether a new film is analysed by itself |
 | “Storage” | What the app keeps on this computer, how much it is, and buttons that delete it |
 
-![The page “3D view” of the settings](../pictures/settings.png)
+![The page “3D View” of the settings](../pictures/settings.png)
 
 To change the language, choose it on the first page or at “General”. The app opens again, and what
 was open comes back. [Show me the settings](#show-settings)

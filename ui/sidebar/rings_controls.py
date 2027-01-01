@@ -27,7 +27,7 @@ class RingsControls(Panel):
             0, 99, tr("The middle of the rings, from the left"))
         self.cy_spin = number_box(
             0, 99, tr("The middle of the rings, from the top"))
-        rows.add(tr("Center X, Y:"), self.cx_spin, self.cy_spin,
+        rows.add(tr("Centre X, Y:"), self.cx_spin, self.cy_spin,
                  tip=tr("Or drag the middle on the film"))
         self.sampling_combo = Choice([
             "Fit to frame size",
