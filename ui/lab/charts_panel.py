@@ -8,7 +8,7 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QListWidget,
+    QApplication, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QScrollArea, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from lab import charts, topics
@@ -19,7 +19,7 @@ from lab.wording import with_unit
 from ui.lab import style
 from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
-from ui.lab.parts import ControlRow, label, tool_button
+from ui.lab.parts import ControlRow, form, label, line_up, tool_button
 from ui.lab.side_panel import row_of_buttons
 from ui.widgets.info_button import InfoButton
 from ui.widgets.section import Section as Fold
@@ -29,7 +29,7 @@ from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
 _DELAY = 80                     # ms after a change
-_SIDE = 286
+_SIDE = 300
 _MARGIN = 12
 _DOT = 5.0
 _LEAST = 2.5                    # a chosen bar is never thinner
@@ -338,16 +338,17 @@ class ChartsPanel(QWidget):
             bool(self.session.project.charts)))
         self.styles.setMenu(menu)
 
-        self.form = self._form()
-        about = self._form()
+        self.form = form()
+        about = form()
         self.about = about
         for text, widget in ((tr("Films"), self.film), ("", self.some), (tr("Words"), self.words),
                              (tr("Stretch", sense="film"), self.span), (tr("Only in"), self.group)):
             about.addRow(text, widget)
-        looks = self._form()
+        looks = form()
         for text, widget in ((tr("Title"), self.title), (tr("Look"), self.look),
                              (tr("Size"), self.size)):
             looks.addRow(text, widget)
+        self._looks = looks
         inside = QWidget()
         column = QVBoxLayout(inside)
         column.setContentsMargins(8, 2, 8, 8)
@@ -400,15 +401,6 @@ class ChartsPanel(QWidget):
         everything.addLayout(row, 1)
         row.addWidget(side)
         row.addWidget(self.canvas, 1)
-
-    @staticmethod
-    def _form():
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setVerticalSpacing(5)
-        form.setLabelAlignment(Qt.AlignLeft)
-        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-        return form
 
     @staticmethod
     def _box(name, work):
@@ -527,6 +519,7 @@ class ChartsPanel(QWidget):
                 self.form.addRow(option.label, field)
             field.setProperty("label", option.label)
             self._fields[option.name] = field
+        line_up(self.form, self.about, self._looks, self.style_fields.form)
 
     def _choices(self, option):
         """``(title, value)`` for a box; what is set stays in it even if nothing has it now."""

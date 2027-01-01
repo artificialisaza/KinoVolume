@@ -6,11 +6,11 @@ películas nunca se modifican.
 
 ## En cinco minutos
 
-1. Abre la pestaña “Laboratorio” y añade una película con “Añadir…”, o suelta una película en
-   la ventana.
+1. Abre la pestaña “Laboratorio” y añade una película con “Añadir película…”, o suelta una película
+   en la ventana.
 2. Elige “Analizar” y luego “Brillo, color y cortes”. El Laboratorio encuentra los planos.
    Revísalos: algunos cortes estarán mal.
-3. Crea una pista con “Pistas”, por ejemplo *Temas*, y añade palabras con “+ Palabra”: *Carro*,
+3. Crea una pista con “Pista”, por ejemplo *Temas*, y añade palabras con “+ Palabra”: *Carro*,
    *Rostro*, *Máquina*.
 4. Haz clic en un plano y pulsa la tecla de una palabra, por ejemplo `1`. O arrastra la palabra
    a la línea de tiempo.
@@ -109,14 +109,14 @@ El volumen 3D muestra siempre la misma parte que la línea de tiempo.
 
 ## El volumen 3D
 
-- Arrastrar lo gira, la rueda acerca. “Encajar”, en la lista “Vista…”, vuelve a mostrarlo
+- Arrastrar lo gira, la rueda acerca. “Encajar”, en la lista “Mirar desde”, vuelve a mostrarlo
   todo.
-- “Marcas” es una lista con casillas: qué pistas, palabras, grupos y mediciones se dibujan. La
+- “Mostrar” es una lista con casillas: qué pistas, palabras, grupos y mediciones se dibujan. La
   misma lista está en la página “Secciones” y en la ventana para guardar.
-- “Marcar”: mientras está activo, arrastrar a lo largo de la película marca un tramo, igual que
-  en la línea de tiempo. También puedes soltar una palabra sobre el volumen.
-- “Guardar…” hace una imagen o un video. Sale el volumen entero con todas sus marcas, aunque te
-  hayas acercado tanto que una parte no se veía. “Como en la pantalla” conserva el recorte.
+- “Marcar tiempo”: mientras está activo, arrastrar a lo largo de la película marca un tramo, igual
+  que en la línea de tiempo. También puedes soltar una palabra sobre el volumen.
+- “Guardar vista…” hace una imagen o un video. Sale el volumen entero con todas sus marcas, aunque
+  te hayas acercado tanto que una parte no se veía. “Como en la pantalla” conserva el recorte.
 
 ## Sonido: sonoridad, altura y tonos
 
@@ -138,7 +138,7 @@ hasta que lo apagues.
 
 La sonoridad dice qué tan fuerte suena el archivo, no qué tan fuerte sonaba el cine; compárala
 dentro de una misma película. “Altura” sigue una sola voz; con varias a la vez salta de una a otra.
-“Qué significa”, en “Gráficos”, explica el resto.
+“Sobre este gráfico”, en “Gráficos”, explica el resto.
 
 ## Subtítulos, y lo que encuentra un programa
 
@@ -151,7 +151,7 @@ fotograma. Si las palabras llegan demasiado pronto o demasiado tarde, ve al foto
 la primera y pulsa “El primero aquí”. Después las palabras aparecen en la imagen, y el filtro de la
 tabla “Observaciones” encuentra cada lugar donde se dice una palabra.
 
-**Deja que un programa mire primero.** Haz clic en la flecha junto a “Analizar” y elige “Encontrar
+**Deja que un programa mire primero.** Haz clic en “Analizar” y elige “Encontrar
 automáticamente…”. Marca lo que quieras que señale:
 
 - “Habla” y “Música”.
@@ -185,16 +185,16 @@ tan cerca de las personas se quedan dos películas.
 
 ![La página Secciones](../pictures/es/sections.png)
 
-- “Mostrar” dice qué: películas enteras, planos, las secciones de una pista o de una palabra, un
-  grupo, lo que está elegido, o el tramo marcado.
+- “Volúmenes de” dice qué: películas enteras, planos, las secciones de una pista o de una palabra,
+  un grupo, lo que está elegido, o el tramo marcado.
 - El botón de al lado dice **de qué películas**. Para ver una sola película entera, elige
   “Películas enteras” y marca solo esa película.
 - “De uno en uno” le da toda la página a uno solo; ◀ y ▶ pasan al siguiente.
-- “Marcas” pone palabras, grupos y mediciones sobre los volúmenes, o los quita.
+- “Mostrar” pone palabras, grupos y mediciones sobre los volúmenes, o los quita.
 - “Segundos iguales”: un segundo tiene la misma profundidad en todos, así que los planos largos
   son largos. “Longitud igual”: todos son tan profundos como el más largo, para comparar qué pasa
   en ellos.
-- “Guardar…” guarda un volumen, o todos en una hoja a la misma escala.
+- “Guardar vista…” guarda un volumen, o todos en una hoja a la misma escala.
 
 [Muéstrame la página “Secciones”](#show-sections)
 
@@ -204,8 +204,8 @@ tan cerca de las personas se quedan dos películas.
 
 La imagen muestra dónde hay movimiento en los planos de una película, los más oscuros primero.
 
-Aquí cada plano o sección es una imagen. En “Mostrar” eliges qué quieres ver, y al lado, como qué
-tipo de imagen.
+Aquí cada plano o sección es una imagen. En “Imágenes de” eliges qué quieres ver, y al lado, como
+qué tipo de imagen.
 
 | Imagen | Qué muestra |
 | --- | --- |
@@ -226,11 +226,11 @@ tipo de imagen.
 - Haz doble clic en una imagen para mirar ese plano en “Una película”.
 - Con “Una sola escala”, un color de movimiento significa lo mismo en todas las imágenes. “Cada
   una la suya” deja ver más en las tranquilas.
-- “Guardar…” hace una hoja con todas, para un texto o una pared, o una carpeta con cada una tan
-  grande como la película y una tabla con los números.
+- “Guardar imágenes…” hace una hoja con todas, para un texto o una pared, o una carpeta con cada una
+  tan grande como la película y una tabla con los números.
 - “Películas enteras” como “Promedio” da una imagen por película.
 
-El “?” junto al tipo de imagen explica cómo se hace y cuándo engaña.
+“Sobre esta imagen” explica cómo se hace y cuándo engaña.
 
 [Muéstrame la página “Imágenes”](#show-pictures)
 
@@ -278,28 +278,27 @@ letras, grosor de las líneas, los nombres y extremos de los ejes, la leyenda, y
 abajo. Haz clic en un color en “Colores de este gráfico” para cambiar solo ese.
 
 “Este estilo…” le da ese aspecto a todos los gráficos conservados, o a cada gráfico nuevo.
-“Conservar” guarda un gráfico en el proyecto; sigue tus correcciones. “Copiar” pone la imagen en
-el portapapeles. “Exportar…” escribe SVG, PDF o PNG.
+“Conservar” guarda un gráfico en el proyecto; sigue tus correcciones. “Copiar imagen” la pone en
+el portapapeles. “Exportar gráficos…” escribe SVG, PDF o PNG.
 
-“Qué significa” explica cómo se calcula cada número y cuándo engaña.
+“Sobre este gráfico” explica cómo se calcula cada número y cuándo engaña.
 
 [Muéstrame la página “Gráficos”](#show-charts)
 
 ## Medir
 
-Los botones encima de la imagen son herramientas. Toma una y haz clic o arrastra en la imagen o en
-un corte: “Punto” lee un color, “Línea” una longitud, “Ángulo” tres puntos, “Zona” el brillo y el
-color, “Tramo” una duración, “Pendiente” la velocidad de un movimiento,
-“Caja” una zona a lo largo del tiempo. Cada medición es una fila en “Tablas” y puede tener una
-etiqueta.
+El menú encima de la imagen, a la izquierda, tiene las herramientas. Toma una y haz clic o arrastra
+en la imagen o en un corte: “Punto” lee un color, “Línea” una longitud, “Ángulo” tres puntos, “Zona”
+el brillo y el color, “Tramo” una duración, “Pendiente” la velocidad de un movimiento, “Caja” una
+zona a lo largo del tiempo. Cada medición es una fila en “Tablas” y puede tener una etiqueta.
 
 ## Publicar
 
-En el menú “Proyecto”:
+En el menú “Proyecto”, en “Exportar”:
 
-- “Exportar gráficos…” y “Exportar tablas…” para archivos sueltos.
-- “Exportar la vista 3D como imagen o video…” para una imagen o un video.
-- “Exportar un paquete de investigación…” para una carpeta con todo lo que otra persona necesita
+- “Gráficos…” y “Tablas…” para archivos sueltos.
+- “La vista 3D como imagen o video…” para una imagen o un video.
+- “Todo como paquete de investigación…” para una carpeta con todo lo que otra persona necesita
   para comprobar tu trabajo: proyecto, tablas, gráficos, libro de códigos. No contiene películas.
   Tus notas sí: léelas una vez más.
 - “Importar tablas, listas de planos o subtítulos…” trae de vuelta tablas que cambiaste en una
@@ -314,13 +313,14 @@ tecla. `X` quita las marcas, Escape lo que está elegido.
 vez. Crea una segunda pista.
 
 **En “Secciones” siempre aparecen dos películas juntas.** Abre el botón que está al lado de
-“Mostrar” y marca una sola película.
+“Volúmenes de” y marca una sola película.
 
-**Hay demasiados nombres sobre el volumen.** Abre “Marcas” y desmarca “Nombres”, o algunas pistas.
+**Hay demasiados nombres sobre el volumen.** Abre “Mostrar” y desmarca “Nombres”, o algunas pistas.
 
 **Mis palabras no se conectan en “Películas”.** Tienen que estar escritas igual en las dos
 películas. *Puerta* y *puertas* son dos temas; cambia el nombre de una.
 
-**No se encuentra la película.** Se movió o cambió de nombre. Elígela y haz clic en “Buscar…”.
+**No se encuentra la película.** Se movió o cambió de nombre. Elígela y haz clic en “Buscar
+archivo…”.
 
 **Algo desapareció.** ⌘Z, tantas veces como quieras.

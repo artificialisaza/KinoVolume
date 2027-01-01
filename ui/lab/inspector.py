@@ -8,7 +8,7 @@ from html import escape
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+    QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
     QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from lab import coding, compare, shots, stats
@@ -17,7 +17,7 @@ from lab.tools import needs
 from lab.units import clock, seconds, timecode
 from lab.wording import lines, number, with_unit
 from ui.lab import actions, style
-from ui.lab.parts import FlowRow
+from ui.lab.parts import FlowRow, form, line_up
 from ui.lab.side_panel import small_button
 from ui.widgets.frame_spin_box import FrameSpinBox
 from ui.widgets.info_button import InfoButton
@@ -112,6 +112,7 @@ class Inspector(QScrollArea):
     def _rebuild(self):
         self._shown = self._signature()
         self._fresh = []
+        self._forms = []
         page = QWidget()
         self._column = QVBoxLayout(page)
         self._column.setContentsMargins(10, 8, 10, 8)
@@ -128,6 +129,7 @@ class Inspector(QScrollArea):
             self._words(tr("Add a film, or open a project, to begin."))
         self._page.addStretch(1)
         self.setWidget(page)
+        line_up(*self._forms)
         self._refresh(True)
 
     def _refresh(self, built=False):
@@ -167,13 +169,10 @@ class Inspector(QScrollArea):
         return label
 
     def _form(self):
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
-        form.setSpacing(5)
-        form.setLabelAlignment(Qt.AlignLeft)
-        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
-        self._column.addLayout(form)
-        return form
+        fields = form()
+        self._forms.append(fields)
+        self._column.addLayout(fields)
+        return fields
 
     def _values(self, get, tip=""):
         """A list of names and numbers that can be copied; *get* returns the pairs."""
@@ -237,6 +236,7 @@ class Inspector(QScrollArea):
         field.setMinimum(limits[0])
         field.setAccessibleName(tr("{title}, frame", title=title))
         field.setToolTip(tr("A frame, or a time as H:MM:SS or H:MM:SS:FF"))
+        field.setMinimumWidth(36 + field.fontMetrics().horizontalAdvance(f"{limits[1]}"))
         when = QLabel()
         when.setFont(style.digits(11))
         when.setObjectName("aside")

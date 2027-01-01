@@ -18,7 +18,7 @@ from ui.lab.boxes import BoxCamera, Pictures, clamp_zoom, place_under
 from ui.lab.canvas import image_of
 from ui.lab.marks_list import MarksButton
 from ui.lab.on_volume import FIT, LookFrom, Marker, MarkingButton, WordTarget
-from ui.lab.parts import ControlRow, tool_button
+from ui.lab.parts import FlowRow, tool_button
 from ui.lab.volume_drawing import Scene, VolumeDrawing, measured
 from ui.preview.navigation import Navigation, NavigationSettings
 from ui.widgets.info_button import InfoButton
@@ -250,12 +250,14 @@ class VolumeView(QWidget):
         self.save = tool_button(tr("Save view…"), "camera",
                                 tr("Save this view as a picture or a video"),
                                 lambda: self.figure_wanted.emit())
-        self._bar = bar = ControlRow(below=True)
-        bar.put(self.view, self.solid, self.marks, InfoButton("volume_marks"), self.marking)
-        bar.add_widget(self.depth_name)
-        bar.add_widget(self.depth)
-        bar.add_stretch()
-        bar.put(self.save)
+        # In two lines when the panel is narrow: here the words matter more than some height
+        bar = QWidget()
+        bar.setObjectName("controlsBelow")
+        bar.setAttribute(Qt.WA_StyledBackground, True)
+        row = FlowRow(self.view, self.solid, self.marks, InfoButton("volume_marks"),
+                      self.marking, self.save, self.depth_name, self.depth)
+        row.setContentsMargins(6, 4, 6, 3)
+        bar.setLayout(row)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)

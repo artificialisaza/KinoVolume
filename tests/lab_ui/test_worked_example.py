@@ -155,8 +155,7 @@ def test_from_a_result_to_a_saved_comparison(window, tmp_path, monkeypatch):
     # 9. Save, close, open again
     path = str(tmp_path / "work.kvlab")
     monkeypatch.setattr("ui.lab.workspace.QFileDialog.getSaveFileName", lambda *_: (path, ""))
-    QTest.mouseClick(next(button for button in lab.findChildren(type(window._btn_lab))
-                          if button.text() == "Save"), Qt.LeftButton)
+    lab.do("save")
     counts = {name: len(getattr(session.project, name)) for name in
               ("shots", "annotations", "measurements", "groups", "sources", "charts")}
     assert counts["charts"] == 1

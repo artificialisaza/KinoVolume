@@ -1,7 +1,7 @@
 """Small things that all parts of the Lab are made of, so that they look and sit alike."""
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLayout, QToolButton
+from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QLayout, QToolButton
 
 from ui import icons
 from ui.widgets.info_button import InfoButton
@@ -121,22 +121,55 @@ class FlowRow(QLayout):
         self._lay_out(area.x(), area.y(), area.width(), place=True)
 
     def _lay_out(self, left, top, width, place=False):
-        x, y, high = left, top, 0
+        margins = self.contentsMargins()
+        left, width = left + margins.left(), width - margins.left() - margins.right()
+        y, lines, x = top + margins.top(), [[]], 0
         for item in self._items:
             if item.isEmpty():          # hidden
                 continue
-            size = item.sizeHint()
-            if x > left and x + size.width() > left + width:
-                x, y, high = left, y + high + self._gap, 0
-            if place:
-                item.widget().setGeometry(x, y, min(size.width(), width), size.height())
-            x += size.width() + self._gap
-            high = max(high, size.height())
-        return y + high - top
+            wide = item.sizeHint().width()
+            if x and x + wide > width:
+                lines.append([])
+                x = 0
+            lines[-1].append((item, x))
+            x += wide + self._gap
+        for line in lines:
+            high = max((item.sizeHint().height() for item, _ in line), default=0)
+            for item, x in line if place else ():
+                size = item.sizeHint()
+                item.widget().setGeometry(left + x, y + (high - size.height()) // 2,
+                                          min(size.width(), width), size.height())
+            y += high + self._gap
+        return y - self._gap + margins.bottom() - top
 
     def sizeHint(self):
         return self.minimumSize()
 
     def minimumSize(self):
         wide = max((item.minimumSize().width() for item in self._items), default=0)
-        return QSize(wide, max((item.sizeHint().height() for item in self._items), default=0))
+        high = max((item.sizeHint().height() for item in self._items), default=0)
+        margins = self.contentsMargins()
+        return QSize(wide + margins.left() + margins.right(),
+                     high + margins.top() + margins.bottom())
+
+
+def form():
+    """Names at the left, fields at the right, as all the panels have them."""
+    made = QFormLayout()
+    made.setContentsMargins(0, 0, 0, 0)
+    made.setSpacing(5)
+    made.setLabelAlignment(Qt.AlignLeft)
+    made.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+    return made
+
+
+def line_up(*forms):
+    """The fields of several forms under each other begin at the same place."""
+    names = [(named.widget(), each.itemAt(row, QFormLayout.FieldRole)) for each in forms
+             for row in range(each.rowCount())
+             if (named := each.itemAt(row, QFormLayout.LabelRole)) and named.widget()]
+    wide = max((name.sizeHint().width() for name, _ in names), default=0)
+    for name, field in names:
+        # As high as its field, because the form puts both at the top of the row
+        name.setMinimumSize(wide, field.sizeHint().height() if field else 0)
+        name.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)

@@ -120,6 +120,7 @@ def save(picture, name):
 
 
 def main(first, second):
+    from ui.lab.on_volume import FIT
     from ui.lab.workspace import LabWorkspace
     app = QApplication([])
     with open(os.path.join(ROOT, "resources", "styles", "theme.qss"), encoding="utf-8") as file:
@@ -185,7 +186,7 @@ def main(first, second):
     view.show_key(next(view.what.itemData(row) for row in range(view.what.count())
                        if car in str(view.what.itemData(row))))
     run(app, 6)
-    view._on_view(view.view.findText("Fit"))
+    view._on_view(FIT)
     run(app, 1)
     save(view.grab().toImage(), "sections")
 

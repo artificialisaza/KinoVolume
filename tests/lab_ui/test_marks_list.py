@@ -57,7 +57,7 @@ def test_hiding_a_word_hides_it_everywhere(coded):
     assert [item.category for item in row.items] == [far.id, ""]
     assert "hidden" in button.text()
     button.list.show_all()
-    assert not tools.hidden and button.text() == "Marks"
+    assert not tools.hidden and button.text() == "Show"
 
 
 def test_a_kind_of_measurement_ticks_all_of_its_items(coded):

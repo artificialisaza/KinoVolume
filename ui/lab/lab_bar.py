@@ -60,6 +60,12 @@ class PageSwitch(QWidget):
     def show_page(self, number):
         self.button(number).setChecked(True)
 
+    def show_icons(self, on):
+        """The words of the pages are enough in a narrow window."""
+        for button in self._group.buttons():
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon if on else Qt.ToolButtonTextOnly)
+        self.updateGeometry()               # now, and not when the next event comes
+
 
 class LabBar(ViewBar):
     """What its buttons do is asked with ``asked``, by the names of ``ui/commands.py``.
@@ -100,6 +106,21 @@ class LabBar(ViewBar):
             fill(menu)
         menu.aboutToShow.connect(renew)
         return menu
+
+    def _fit(self):
+        """The icons of the pages go before the word of "Analyse", which every film needs."""
+        for icons_shown in (True, False):
+            self.pages.show_icons(icons_shown)
+            self._show_words(0)
+            self._row.invalidate()
+            if self._row.minimumSize().width() <= self.width():
+                return
+        super()._fit()
+
+    def show_unsaved(self, on):
+        if on is self.unsaved.isHidden():
+            self.unsaved.setVisible(on)
+            self._fit()
 
     def add_commands(self, menu, commands):
         """Commands as lines of a menu; what can't be done says why."""

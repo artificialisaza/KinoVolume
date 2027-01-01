@@ -371,6 +371,7 @@ class LabWorkspace(QWidget):
         if now != seen:
             self._chosen[name] = now
         self._show_panels()
+        self._stands.start()
 
     def _beside(self, name):
         """Which panels the page with this name has: as they were left there, or as usual."""
@@ -458,7 +459,7 @@ class LabWorkspace(QWidget):
         history = self.session.history
         self.title.setText(self.session.title())
         self.title.setToolTip(self.session.path or tr("This project has no file yet"))
-        self.bar.unsaved.setVisible(self.session.has_changes())
+        self.bar.show_unsaved(bool(self.session.has_changes()))
         for name, title, text in (("undo", tr("Undo"), history.undo_text()),
                                   ("redo", tr("Redo"), history.redo_text())):
             self.bar.set_enabled(name, bool(text),

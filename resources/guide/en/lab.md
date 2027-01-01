@@ -6,10 +6,10 @@ changed.
 
 ## In five minutes
 
-1. Open the tab “Lab” and add a film with “Add…”, or drop a film on the window.
+1. Open the tab “Lab” and add a film with “Add film…”, or drop a film on the window.
 2. Choose “Analyse”, then “Brightness, colour and cuts”. The Lab finds the shots. Look
    through them: a few cuts will be wrong.
-3. Make a track with “Tracks”, for example *Themes*, and add words with “+ Word”: *Car*,
+3. Make a track with “Track”, for example *Themes*, and add words with “+ Word”: *Car*,
    *Face*, *Machine*.
 4. Click a shot and press the key of a word, such as `1`. Or drag the word to the timeline.
 5. Look at the result under “Charts”: choose “Bars of words, labels and groups”.
@@ -102,13 +102,13 @@ The 3D volume always shows the same part as the timeline.
 
 ## The 3D volume
 
-- Drag turns it, the wheel comes closer. “Fit”, in the list “View…”, brings everything
+- Drag turns it, the wheel comes closer. “Fit”, in the list “Look from”, brings everything
   into sight.
-- “Marks” is a list with ticks: which tracks, words, groups and measurements are drawn. The
+- “Show” is a list with ticks: which tracks, words, groups and measurements are drawn. The
   same list is on the page “Sections” and in the window for saving.
-- “Mark”: while it is on, dragging along the film marks a stretch, as in the timeline. A word
+- “Mark time”: while it is on, dragging along the film marks a stretch, as in the timeline. A word
   can be dropped on the volume too.
-- “Save…” makes a picture or a video. The whole volume with all its marks is on it, even if
+- “Save view…” makes a picture or a video. The whole volume with all its marks is on it, even if
   you had come so close that part of it was out of sight. “As on the screen” keeps the cut.
 
 ## Sound: loudness, pitch and tones
@@ -130,7 +130,7 @@ To hear the film while it plays, turn on the small loudspeaker below the picture
 until you turn it off.
 
 Loudness says how loud the file is, not how loud the cinema was, so compare it inside one film.
-“Pitch” follows one voice; with several at once it jumps. “What it means” in “Charts” has the
+“Pitch” follows one voice; with several at once it jumps. “About this chart” in “Charts” has the
 rest.
 
 ## Subtitles, and what a program finds
@@ -144,7 +144,7 @@ too late, go to the frame where the first one is said and press “First one her
 words are in the picture, and the filter of the table “Observations” finds every place where a
 word is said.
 
-**Let a program look first.** Click the arrow beside “Analyse” and choose “Find automatically…”.
+**Let a program look first.** Click “Analyse” and choose “Find automatically…”.
 Tick what you want to have marked:
 
 - “Speech” and “Music”.
@@ -176,15 +176,15 @@ film at a glance. A chart of the words of “Shot scale” compares how near two
 
 ![The page Sections](../pictures/sections.png)
 
-- “Show” says what: whole films, shots, the sections of a track or of one word, a group, what
+- “Volumes of” says what: whole films, shots, the sections of a track or of one word, a group, what
   is chosen, or the marked stretch.
 - The button beside it says **of which films**. To see one whole film alone, choose
   “Whole films” and tick only that film.
 - “One at a time” gives the whole page to one of them; ◀ and ▶ go on.
-- “Marks” puts words, groups and measurements on the volumes, or takes them off.
+- “Show” puts words, groups and measurements on the volumes, or takes them off.
 - “Equal seconds”: a second is as deep in all, so long shots are long. “Equal length”: all
   are as deep as the longest, to compare what happens in them.
-- “Save…” saves one volume, or all on one sheet in the same scale.
+- “Save view…” saves one volume, or all on one sheet in the same scale.
 
 [Show me the page “Sections”](#show-sections)
 
@@ -194,7 +194,7 @@ film at a glance. A chart of the words of “Shot scale” compares how near two
 
 The picture shows where it moves in the shots of a film, the darkest shots first.
 
-Here each shot or section is one picture. Choose at “Show” what you want to see, and beside
+Here each shot or section is one picture. Choose at “Pictures of” what you want to see, and beside
 it as what kind of picture.
 
 | Picture | What it shows |
@@ -216,11 +216,11 @@ it as what kind of picture.
 - Double-click a picture to look at that shot in “One film”.
 - With “One scale” a colour of movement means the same in all pictures. “Each its own” shows
   more in quiet ones.
-- “Save…” makes one sheet with all of them for a text or a wall, or a folder with each as
+- “Save pictures…” makes one sheet with all of them for a text or a wall, or a folder with each as
   large as the film and a table with the numbers.
 - “Whole films” as “Average” gives one picture for each film.
 
-The “?” beside the kind of picture says how it is made and when it misleads.
+“About this picture” says how it is made and when it misleads.
 
 [Show me the page “Pictures”](#show-pictures)
 
@@ -268,27 +268,27 @@ thickness of lines, the names and ends of the axes, the legend, and your own tex
 a colour under “Colours in this chart” to change only that one.
 
 “This style…” gives the look to all kept charts, or to every new one. “Keep” stores a chart in
-the project; it follows your corrections. “Copy” puts the picture in the clipboard. “Export…”
+the project; it follows your corrections. “Copy picture” puts it in the clipboard. “Export charts…”
 writes SVG, PDF or PNG.
 
-“What it means” explains how each number is calculated, and when it misleads.
+“About this chart” explains how each number is calculated, and when it misleads.
 
 [Show me the page “Charts”](#show-charts)
 
 ## Measure
 
-The buttons above the picture are tools. Take one, then click or drag in the picture or in a
-slice: “Point” reads a colour, “Line” a length, “Angle” three points, “Region” brightness and
-colour, “Time span” a duration, “Motion slope” the speed of a movement, “Box” a region over
+The menu above the picture, at the left, has the tools. Take one, then click or drag in the picture
+or in a slice: “Point” reads a colour, “Line” a length, “Angle” three points, “Region” brightness
+and colour, “Time span” a duration, “Motion slope” the speed of a movement, “Box” a region over
 time. Every measurement is a row in “Tables” and can have a label.
 
 ## Publish
 
-In the menu “Project”:
+In the menu “Project”, under “Export”:
 
-- “Export charts…” and “Export tables…” for single files.
-- “Export the 3D view as a picture or video…” for a picture or a video.
-- “Export a research package…” for one folder with everything another person needs to check
+- “Charts…” and “Tables…” for single files.
+- “The 3D view as a picture or video…” for a picture or a video.
+- “Everything as a research package…” for one folder with everything another person needs to check
   your work: project, tables, charts, codebook. No films are in it. Your notes are: read them
   once more.
 - “Import tables, shot lists or subtitles…” brings back tables that you changed in a
@@ -302,14 +302,14 @@ the key. `X` clears the marks, Escape what is chosen.
 **I can't put a second word on the same moment.** A track holds one word at a time. Make a
 second track.
 
-**Two films always show together in “Sections”.** Open the button beside “Show” and tick only
+**Two films always show together in “Sections”.** Open the button beside “Volumes of” and tick only
 one film.
 
-**There are too many names on the volume.** Open “Marks” and untick “Names”, or some tracks.
+**There are too many names on the volume.** Open “Show” and untick “Names”, or some tracks.
 
 **My words aren't connected on “Films”.** They must be written alike in both films. *Door* and
 *doors* are two topics; rename one.
 
-**The film isn't found.** It was moved or renamed. Choose it and click “Find…”.
+**The film isn't found.** It was moved or renamed. Choose it and click “Find file…”.
 
 **Something is gone.** ⌘Z, as often as you like.
