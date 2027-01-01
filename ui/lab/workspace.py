@@ -309,7 +309,7 @@ class LabWorkspace(QWidget):
         known = {session.file_of(source_id) for source_id in session.project.sources}
         self.welcome.show_page(name, film if film not in known else None)
         self._stack.setCurrentIndex(0 if session.project.sources else 1)
-        self.next_step.renew(name, session.project)
+        self.next_step.renew(name, session.project, session.source_id)
         if self.tour.is_running():          # one thing at a time
             self.next_step.hide()
         if self.notice.words.text() == _NOT_ANALYSED:       # said once is enough

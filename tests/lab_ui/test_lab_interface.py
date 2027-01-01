@@ -189,6 +189,16 @@ def test_the_next_step_changes_with_the_work_and_then_goes(filled, monkeypatch):
     assert filled.next_step.isHidden() == bool(filled.session.project.annotations)
 
 
+def test_a_film_that_nobody_analysed_gets_no_tick_for_another_film(filled):
+    from ui.lab.welcome import NextStep
+    with_shots(filled.session)
+    line = NextStep()
+    line.renew("one_film", filled.session.project, filled.session.source_id)
+    assert line.button.text() == "Add a First Word"
+    line.renew("one_film", filled.session.project, "another")
+    assert line.button.text() == "Analyse the Film"
+
+
 def test_the_line_of_steps_stays_closed(filled):
     close = next(each for each in filled.next_step.findChildren(QAbstractButton)
                  if each.accessibleName() == "Close this line")
