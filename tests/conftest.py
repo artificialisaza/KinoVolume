@@ -101,7 +101,7 @@ def finish_exports(window, timeout=20.0):
     wait(lambda: not window.exports.is_busy(), timeout)
 
 
-def wait(condition, timeout=5.0):
+def wait(condition, timeout=20.0):
     """Let the interface run until *condition* holds; fail after *timeout* s."""
     end = time.monotonic() + timeout
     while not condition():

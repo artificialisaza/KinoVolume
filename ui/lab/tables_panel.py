@@ -294,6 +294,7 @@ class _View(QTableView):
     def __init__(self):
         super().__init__()
         self.on_key = None
+        self.setTabKeyNavigation(False)         # Tab goes on; arrows go from cell to cell
 
     def keyPressEvent(self, event):
         if event.matches(QKeySequence.Copy):
@@ -594,7 +595,7 @@ class TablesPanel(QTabWidget):
         export.clicked.connect(lambda: self.export_wanted.emit())
         corner = QWidget()
         row = QHBoxLayout(corner)
-        row.setContentsMargins(0, 0, 0, 0)
+        row.setContentsMargins(0, 0, 5, 0)      # ends where the row below it ends
         row.setSpacing(4)
         row.addWidget(InfoButton("tables"))
         row.addWidget(export)

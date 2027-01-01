@@ -23,9 +23,9 @@ class SettingsDesk(QObject):
             window.state, lambda: QApplication.mouseButtons() != Qt.NoButton, self)
 
         self.undo_action = QAction(tr("Undo"), self)
-        self.undo_action.triggered.connect(self.undo)
+        self.undo_action.triggered.connect(lambda: self._step("undo"))
         self.redo_action = QAction(tr("Redo"), self)
-        self.redo_action.triggered.connect(self.redo)
+        self.redo_action.triggered.connect(lambda: self._step("redo"))
         self.history.changed.connect(self._refresh)
         self.set_keys(True)
         self._refresh()
@@ -53,17 +53,39 @@ class SettingsDesk(QObject):
         """The Lab has its own undo under the same keys."""
         self.undo_action.setShortcut(QKeySequence.Undo if on else QKeySequence())
         self.redo_action.setShortcut(QKeySequence.Redo if on else QKeySequence())
+        self._refresh()
 
     def _on_change(self, *_):
         if not self._showing:
             self.history.note()
 
     def _refresh(self):
-        for action, verb, text in (
-                (self.undo_action, tr("Undo"), self.history.undo_text()),
-                (self.redo_action, tr("Redo"), self.history.redo_text())):
+        lab = self._lab_on_screen()
+        history = self.history if lab is None else lab.session.history
+        waits = lab is None and self._window.is_generating()
+        for action, verb, text, nothing in (
+                (self.undo_action, tr("Undo"), history.undo_text(), tr("Nothing to undo")),
+                (self.redo_action, tr("Redo"), history.redo_text(), tr("Nothing to redo"))):
             action.setText(f"{verb}: {text}" if text else verb)
-            action.setEnabled(bool(text) and not self._window.is_generating())
+            action.setEnabled(bool(text) and not waits)
+            action.setToolTip(
+                nothing if not text else action.text() if not waits
+                else tr("Wait until the result is finished, or cancel it."))
+
+    def _lab_on_screen(self):
+        """The Lab while it is shown: undo is about its project then."""
+        window = self._window
+        return window.lab_view() if window.current_view() == "lab" else None
+
+    def _step(self, name):
+        """Undo or redo, from the menu."""
+        lab = self._lab_on_screen()
+        if lab is not None:
+            lab.do(name)
+        elif name == "undo":
+            self.undo()
+        else:
+            self.redo()
 
     def refresh(self):
         self._refresh()

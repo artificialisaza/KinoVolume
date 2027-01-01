@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from ui import icons
+from ui.widgets.focus_ring import one_stop
 from ui.widgets.section import Section
 from utils.language import tr
 
@@ -82,6 +83,7 @@ class ModeSelector(Section):
             for kind in kinds:
                 row.addWidget(self._tile(kind), 1)
             self.body.addLayout(row)
+        one_stop(self._group)
         self.description_label = QLabel()
         self.description_label.setWordWrap(True)
         self.description_label.setObjectName("infoLabel")

@@ -93,6 +93,7 @@ class FrameScrubber(QWidget):
         info_row.addWidget(start_label)
         self.initial_spin = FrameSpinBox()
         self.initial_spin.setFixedWidth(100)
+        self.initial_spin.setAccessibleName(tr("First frame"))
         self.initial_spin.setToolTip(
             tr("First frame to include in generation.\n"
                "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF.")
@@ -112,6 +113,7 @@ class FrameScrubber(QWidget):
         info_row.addWidget(end_label)
         self.last_spin = FrameSpinBox()
         self.last_spin.setFixedWidth(100)
+        self.last_spin.setAccessibleName(tr("Last frame"))
         self.last_spin.setToolTip(
             tr("Last frame to include in generation.\n"
                "Type a frame number, or a time as HH:MM:SS or HH:MM:SS:FF.")
@@ -137,6 +139,7 @@ class FrameScrubber(QWidget):
         self.sampling_spin.setRange(1, 1000)
         self.sampling_spin.setValue(1)
         self.sampling_spin.setFixedWidth(80)
+        self.sampling_spin.setAccessibleName(tr("Skip:").rstrip(":"))
         self.sampling_spin.setToolTip(
             tr("Process every Nth frame. 1 = all frames, 2 = every other frame, 10 = every 10th "
                "frame.\n"
@@ -276,9 +279,10 @@ class FrameScrubber(QWidget):
         """Move the playhead to the frame that is already on screen."""
         self.slider.set_playhead(frame)
         frame = self.playhead()
-        self.transport.readout.setText(
-            tr("Frame {frame} / {max}    {timecode}", frame=frame,
-               max=max(0, self._frame_count - 1), timecode=timecode(frame, self._fps)))
+        said = {"frame": frame, "max": max(0, self._frame_count - 1),
+                "timecode": timecode(frame, self._fps)}
+        self.transport.readout.setText(tr("Frame {frame} / {max}    {timecode}", **said),
+                                       "{frame} / {max}    {timecode}".format(**said))
 
     def mark_in(self):
         """Put In at the playhead.  Out moves to the end if it's in the way."""

@@ -21,7 +21,7 @@ STEPS = (
     (ANALYSE, tr("Analyse it"), tr("KinoVolume finds the shots and measures light and colour."),
      tr("Analyse the Film")),
     (WORDS, tr("Say what is there"), tr("Put your own words on shots, and compare films by them."),
-     tr("Add a first word")))
+     tr("Add a First Word")))
 #: What a page is for, while there is no film
 _PAGES = {
     "one_film": (tr("Study a film"), ""),
@@ -37,7 +37,7 @@ _PAGES = {
 _ANALYSIS = tr("Find the shots now"), ANALYSE
 _HINTS = {
     "films": (tr("Words and groups give these strips their colours. There are none yet."),
-              tr("Put words on a film"), "one_film"),
+              tr("Put Words on a Film"), "one_film"),
     "sections": (tr("Only whole films can be shown so far. An analysis finds the shots."),
                  *_ANALYSIS),
     "pictures": (tr("Only whole films can be shown so far. An analysis finds the shots."),

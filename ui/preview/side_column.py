@@ -87,14 +87,21 @@ class SideColumn(QScrollArea):
                     control, QAbstractSpinBox):
                 control.setFocusPolicy(Qt.TabFocus)
 
-        rows.align([tool.grid for tool in self.tools] + [
-            self._looks, self.visible.layout(), self._opacities, self.shape.layout(),
-            self.planes.layout()])
+        self._line_up()
         # As wide as the widest section needs, also those that aren't there yet: nothing may
         # move sideways while one works
         least = max(section.body.parentWidget().sizeHint().width() for section in sections
                     if section is not self.about)
         self.setFixedWidth(max(_LEAST_WIDTH, least + 24))
+
+    def _line_up(self):
+        rows.align([tool.grid for tool in self.tools] + [
+            self._looks, self.visible.layout(), self._opacities, self.shape.layout(),
+            self.planes.layout()])
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._line_up()                 # only now the texts have the font of the theme
 
     def _make_room(self, _least, most):
         """The scroll bar takes the margin, so that the controls stay as wide as they are."""
@@ -119,7 +126,7 @@ class SideColumn(QScrollArea):
         self.looks_button = SideMenuButton(tr("Choose or Save…"))
         self.looks_button.setToolTip(
             tr("Looks: choose how the volume looks, or save how it looks now"))
-        self.looks_button.setFocusPolicy(Qt.NoFocus)
+        self.looks_button.setFocusPolicy(Qt.TabFocus)
         self._looks.row(tr("Look:"), self.looks_button)
         section.body.addLayout(self._looks)
 
@@ -152,7 +159,7 @@ class SideColumn(QScrollArea):
         self.background = SideMenuButton()
         self.background.setToolTip(tr("Change background colour"))
         self.background.setMenu(self.background_menu)
-        self.background.setFocusPolicy(Qt.NoFocus)
+        self.background.setFocusPolicy(Qt.TabFocus)
         self.show_background(None)
         grid.row(tr("Background:"), self.background)
         self.quality = Choice(QUALITIES)
@@ -187,6 +194,7 @@ class SideColumn(QScrollArea):
         self.planes = FillSliders()
         section.body.addWidget(self.planes)
         self.loading = QWidget()
+        self.loading.setObjectName("loadingRow")
         row = QHBoxLayout(self.loading)
         row.setContentsMargins(0, 0, 0, 0)
         self.loading_note = QLabel()
@@ -194,7 +202,7 @@ class SideColumn(QScrollArea):
         row.addWidget(self.loading_note, 1)
         self.loading_button = QPushButton()
         self.loading_button.setObjectName("rowButton")
-        self.loading_button.setFocusPolicy(Qt.NoFocus)
+        self.loading_button.setFocusPolicy(Qt.TabFocus)
         row.addWidget(self.loading_button)
         self.loading.setVisible(False)
         section.body.addWidget(self.loading)
@@ -203,7 +211,7 @@ class SideColumn(QScrollArea):
         self.flip.setToolTip(
             tr("Invert time — flip the volume so the last frame\nbecomes the readable front"))
         icons.put(self.flip, "flip_time", 16)
-        self.flip.setFocusPolicy(Qt.NoFocus)
+        self.flip.setFocusPolicy(Qt.TabFocus)
         section.body.addWidget(self.flip, 0, Qt.AlignLeft)
         return section
 

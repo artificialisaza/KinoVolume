@@ -1,10 +1,12 @@
 """The line at the top of the window: the four places at the left, what comes out at the right."""
 
 from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QSizePolicy, QToolButton, QWidget
 
 from ui import icons
 from ui.results_list import ResultsButton
+from ui.widgets.focus_ring import one_stop
 from utils.language import tr
 
 #: Name, number, text, icon and key of each place.  The names are those of ``current_view``.
@@ -45,10 +47,11 @@ class TopBar(QWidget):
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
             icons.put(button, picture, 16)
             button.setCheckable(True)
-            button.setToolTip(tip)
+            self.say(name, tip)
             self.group.addButton(button, number)
             line.addWidget(button)
         self.places["frame"].setChecked(True)
+        one_stop(self.group)
         self.row.addLayout(line)
         self.row.addStretch(1)
 
@@ -57,7 +60,7 @@ class TopBar(QWidget):
         self.export = self._tool("export", "", tr("Export"))
         self.export.setPopupMode(QToolButton.InstantPopup)
         self.settings = self._tool(
-            "settings", tr("Settings: language, folders, 3D view, video, storage"))
+            "settings", tr("Settings: language, folders, 3D View, video, storage"))
         self.settings.setAccessibleName(tr("Settings"))
         for button in (self.results, self.save, self.export, self.settings):
             self.row.addWidget(button)
@@ -79,6 +82,12 @@ class TopBar(QWidget):
         else:
             button.setAccessibleName(tip)
         return button
+
+    def say(self, name, tip, more=""):
+        """The tip of a place, with its key."""
+        number = [place[0] for place in PLACES].index(name) + 1
+        key = QKeySequence(f"Ctrl+{number}").toString(QKeySequence.NativeText)
+        self.places[name].setToolTip(f"{tip} ({key}){more}")
 
     def add_queue(self, button):
         """What is being made in the background, while there is something."""

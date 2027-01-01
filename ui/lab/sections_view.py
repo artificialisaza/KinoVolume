@@ -24,11 +24,12 @@ from ui.lab.figure_dialog import FigureDialog, Volume
 from ui.lab.film_view import Tools
 from ui.lab.marks_list import MarksButton
 from ui.lab.on_volume import FIT, LookFrom, Marker, MarkingButton, WordTarget
-from ui.lab.parts import ControlRow, allow, label, tool_button
+from ui.lab.parts import ControlRow, label, tool_button
 from ui.lab.section_loader import FINE, SectionLoader
 from ui.lab.volume_drawing import Scene, VolumeDrawing
 from ui.lab.volume_view import Hand, ghost_of, target_at
 from ui.preview.navigation import NavigationSettings
+from ui.widgets.allow import allow
 from ui.widgets.info_button import InfoButton
 from ui.widgets.transport_bar import transport_icon
 from utils.language import tr

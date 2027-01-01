@@ -17,6 +17,7 @@ from models.presets import BUILT_IN
 from processing import estimates
 from processing.generation import reason_against
 from ui.results_list import readable_size
+from ui.widgets.allow import allow
 from utils.language import counted, tr
 
 EVERY, MOST = "every", "most"
@@ -97,6 +98,7 @@ class BatchDialog(QDialog):
         layout.addWidget(head)
 
         self.table = QTableWidget(0, 5)
+        self.table.setTabKeyNavigation(False)
         self.table.setHorizontalHeaderLabels(
             [tr("Film"), tr("Length"), tr("Part"), tr("Frames taken"), tr("To know")])
         self.table.verticalHeader().setVisible(False)
@@ -358,7 +360,8 @@ class BatchDialog(QDialog):
                 row.error = str(error)
         self.every_spin.setVisible(self.frames_combo.currentData() == EVERY)
         self.most_spin.setVisible(self.frames_combo.currentData() == MOST)
-        self.part_combo.setEnabled(any(row.own is None for row in self._rows) or not self._rows)
+        allow(self.part_combo, any(row.own is None for row in self._rows) or not self._rows,
+              tr("The films of this list have their own parts"))
         self._fill_table()
         self._refresh_summary()
         self._refresh_buttons()
@@ -416,10 +419,12 @@ class BatchDialog(QDialog):
         self.summary.setStyleSheet(f"color: {_BAD};" if size > free else "color: #b0b0b0;")
         self.accept_btn.setText(
             counted(len(jobs), "Make 1 Volume", "Make {n} Volumes"))
-        self.accept_btn.setEnabled(bool(jobs) and not waiting)
+        allow(self.accept_btn, jobs and not waiting,
+              tr("The films are still being read") if waiting else text)
 
     def _refresh_buttons(self):
-        self.remove_btn.setEnabled(self.table.selectionModel().hasSelection())
+        allow(self.remove_btn, self.table.selectionModel().hasSelection(),
+              tr("Choose films in the list first"))
 
     def done(self, code):
         self._reader.stop()

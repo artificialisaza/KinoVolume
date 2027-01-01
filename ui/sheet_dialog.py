@@ -23,13 +23,14 @@ from models.sheet_pictures import (
 from ui.results_list import fill_results
 from ui.sheet_views import OWN, common_box
 from ui.small_reader import SmallReader
+from ui.widgets.allow import allow
 from utils.captures import capture_path
 from utils.language import tr
 
 _MAIN, _SIDES, _VIEW = "", "sides", "3d view"
 _PREVIEW = 1400, 420            # of a picture in the preview, in pixels
 _VIEW_PREVIEW = 1000, 1000      # of a volume
-_VIEW_PICTURE = Picture(_VIEW, tr("3D view"), "")
+_VIEW_PICTURE = Picture(_VIEW, tr("3D View"), "")
 _WIDTHS = (2000, 3000, 4000, 6000, 8000, 12000, 16000)
 
 
@@ -188,7 +189,7 @@ class SheetDialog(QDialog):
             for key, name in found.items():
                 self.picture_combo.addItem(name, key)
         if self._views is not None and any(has_3d(item.result) for item in self._facts):
-            self.picture_combo.addItem(tr("3D view"), _VIEW)
+            self.picture_combo.addItem(tr("3D View"), _VIEW)
             if not self._views.is_free():
                 row = self.picture_combo.model().item(self.picture_combo.count() - 1)
                 row.setEnabled(False)
@@ -294,32 +295,36 @@ class SheetDialog(QDialog):
             shapes.append(self._shapes[key])
         return shapes
 
+    def _refuse(self, text):
+        """It can't be saved like this, and why."""
+        self.size_label.setText(text)
+        allow(self.save_btn, False, text)
+
     def _refresh_size(self, sheet):
         shapes = self._shapes_on(sheet)
         width = self.width_combo.currentData()
-        self.save_btn.setEnabled(False)
         if not shapes:
-            self.size_label.setText(tr("Tick at least one result."))
+            self._refuse(tr("Tick at least one result."))
             return
         height = arrange(sheet, width, shapes)[2]
         if width * height > MOST_PIXELS:
-            self.size_label.setText(tr("{width:,} × {height:,} pixels are too many. Choose a "
-                                       "smaller size, or fewer results.", width=width,
-                                       height=height))
+            self._refuse(tr("{width:,} × {height:,} pixels are too many. Choose a "
+                            "smaller size, or fewer results.", width=width,
+                            height=height))
             return
         volumes = self._volumes(self._rows())
         left = self._views.left() if volumes else 0
         if left:
-            self.size_label.setText(
+            self._refuse(
                 tr("Taking picture {value} of {volumes}…", value=len(volumes) - left + 1,
                    volumes=len(volumes)))
             return
         failed = [entry.title for entry in sheet.entries if not entry.path]
         if failed:
-            self.size_label.setText(tr("These volumes can't be drawn: ") + ", ".join(failed)
-                                    + tr(". Untick them, or choose another picture."))
+            self._refuse(tr("These volumes can't be drawn: ") + ", ".join(failed)
+                         + tr(". Untick them, or choose another picture."))
             return
-        self.save_btn.setEnabled(True)
+        allow(self.save_btn, True)
         text = tr("{width:,} × {height:,} pixels as a picture. In a PDF the words stay words.",
                   width=width, height=height)
         most = max(shape[0] for shape in shapes)

@@ -6,7 +6,7 @@ from PySide6.QtGui import QKeySequence
 from ui.command_menu import CommandMenu, StaysHere
 from ui.commands import (
     ANALYSE, FROM_LAB, INTO_LAB, LAB_HELP, LOOK_3D, LOOK_FROM, PAGES, PICTURE_2D, PROJECT,
-    TOOLS_3D, VIEWING, ZOOM,
+    SIDES_2D, TOOLS_3D, VIEWING, ZOOM,
 )
 from ui.sidebar.mode_selector import PICTURES, VOLUMES
 from ui.top_bar import PLACES
@@ -38,6 +38,7 @@ class Menus(QObject):
 
     def _edit(self, lines):
         window, menu = self._window, lines.menu
+        menu.aboutToShow.connect(window.settings_desk.refresh)      # the Lab may have changed
         menu.addAction(window.settings_desk.undo_action)
         menu.addAction(window.settings_desk.redo_action)
         menu.addSeparator()
@@ -69,7 +70,12 @@ class Menus(QObject):
         lines.line()
         lines.commands((*VIEWING[1:], *LOOK_3D), window.volume_view, first)
         lines.line()
-        lines.commands(PICTURE_2D[1:], window.picture_view, tr("Open the 2D View first."))
+        flat = tr("Open the 2D View first.")
+        lines.commands(PICTURE_2D[1:], window.picture_view, flat)
+        sides = CommandMenu(lines.menu.addMenu(tr("Sides of the Cuboid")))
+        sides.commands(SIDES_2D[:4], window.picture_view, flat)
+        sides.line()
+        sides.commands(SIDES_2D[4:], window.picture_view, flat)
 
     def _may_go(self, name):
         button = self._window.top_bar.places[name]
@@ -95,7 +101,7 @@ class Menus(QObject):
     def _may_make(self, button):
         if self._window.is_generating():
             return False, tr("Wait until the result is finished, or cancel it.")
-        return button.isEnabled(), tr("Open a film first.")
+        return button.isEnabled(), button.toolTip()
 
     def _result(self, lines):
         window = self._window

@@ -184,10 +184,11 @@ def test_only_the_ball_is_left(view):
 
 
 def test_the_slider_reads_nothing_again(view):
+    look_straight(view)
+    finish_loading(view)  # a new distance may ask for sharper pictures
     reads = []
     read = view._fill._read
     view._fill._read = lambda path, limit: reads.append(path) or read(path, limit)
-    look_straight(view)
     on_white(view, Show.of("moves"))
     assert len(reads) == N
     reads.clear()

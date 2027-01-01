@@ -19,6 +19,7 @@ from processing import models
 from ui.preview.video_recorder import PRORES, find_ffmpeg
 from ui.results_list import readable_size
 from ui.sidebar.quiet import quiet
+from ui.widgets.allow import allow
 from ui.widgets.short_label import ShortLabel
 from utils import language, preferences, recent
 from utils.captures import captures_dir
@@ -241,7 +242,8 @@ class PreferencesWindow(QDialog):
         page.row("", [self.reset])
         page.note(tr("Puts back every page of this window, but for the language and the folders. "
                      "Your films, results, looks and presets stay as they are."))
-        self._shown.append(lambda: self.reset.setEnabled(not preferences.is_usual()))
+        self._shown.append(lambda: allow(self.reset, not preferences.is_usual(),
+                                         tr("Everything is as at the beginning")))
         page.head(APP_NAME)
         page.note(tr("Version {version}", version=APP_VERSION))
 
@@ -298,7 +300,7 @@ class PreferencesWindow(QDialog):
         if own and own != place:
             note = tr("{folder} isn't there now, so they go beside the results.", folder=own)
         else:
-            note = tr("What “Picture” and “Render video” save.")
+            note = tr("What “Picture” and “Render Video…” save.")
         self._captures_note.setText(note)
 
     def _choose_output(self):
@@ -444,7 +446,7 @@ class PreferencesWindow(QDialog):
             size=readable_size(sum(os.path.getsize(path) for path in files)))
             if files else tr("None is kept now."))
         self.forget.setVisible(bool(files))
-        self.clear_recent.setEnabled(bool(recent.entries()))
+        allow(self.clear_recent, recent.entries(), tr("The list is empty"))
 
     def sure(self, question, detail):
         """Whether something may be deleted."""

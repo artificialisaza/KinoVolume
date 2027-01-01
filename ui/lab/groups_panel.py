@@ -241,6 +241,7 @@ def _table(columns, name):
     table = QTableWidget(0, len(columns))
     table.setHorizontalHeaderLabels(columns)
     table.setAccessibleName(name)
+    table.setTabKeyNavigation(False)
     table.verticalHeader().hide()
     table.verticalHeader().setDefaultSectionSize(20)
     table.setEditTriggers(QAbstractItemView.NoEditTriggers)

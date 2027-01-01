@@ -13,6 +13,7 @@ from export.comparison_sheet import GRID, MOST_PIXELS, Entry, Sheet, arrange, gr
 from lab import pictures
 from lab.package import file_name
 from ui.lab import picture_files, style
+from ui.widgets.allow import allow
 from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
@@ -132,7 +133,7 @@ class PicturesDialog(QDialog):
             text += tr(" For the files many more frames are read than on screen, which takes a "
                        "while.")
         self.words.setText(text)
-        self.buttons.button(QDialogButtonBox.Save).setEnabled(works)
+        allow(self.buttons.button(QDialogButtonBox.Save), works, text)
         self.adjustSize()
 
     def ask(self):

@@ -8,7 +8,8 @@ from PySide6.QtWidgets import (
 )
 
 from models.job import CANCELLED, DONE, FAILED, RUNNING, WAITING
-from ui.results_list import POPUP_STYLE
+from ui.results_list import POPUP_STYLE, fit_popup
+from ui.widgets.allow import allow
 from ui.widgets.popup_button import PopupButton
 from utils.language import counted, tr
 
@@ -61,7 +62,6 @@ class QueueButton(PopupButton):
         self.popup = QFrame(self, Qt.Popup | Qt.FramelessWindowHint)
         self.popup.setObjectName("resultsPopup")
         self.popup.setStyleSheet(POPUP_STYLE)
-        self.popup.setFixedWidth(560)
         layout = QVBoxLayout(self.popup)
         layout.setContentsMargins(10, 10, 10, 10)
         self.hint = QLabel()
@@ -119,7 +119,7 @@ class QueueButton(PopupButton):
     def open(self):
         """Show the list under the button, inside the screen."""
         self._refresh_list()
-        self.popup.adjustSize()
+        fit_popup(self.popup, 560)
         corner = self.mapToGlobal(QPoint(self.width() - self.popup.width(), self.height() + 4))
         corner.setX(max(self.screen().availableGeometry().left() + 4, corner.x()))
         self.popup.move(corner)
@@ -164,10 +164,10 @@ class QueueButton(PopupButton):
         self.pause_btn.setChecked(queue.paused)
         self.pause_btn.blockSignals(False)
         self.pause_btn.setText(tr("Go On") if queue.paused else tr("Pause"))
-        self.pause_btn.setEnabled(queue.paused or not queue.is_empty())
-        self.stop_btn.setEnabled(not queue.is_empty())
-        self.clear_btn.setEnabled(bool(queue.ended()))
-        self.compare_btn.setEnabled(bool(self._made()))
+        allow(self.pause_btn, queue.paused or not queue.is_empty(), tr("Nothing is waiting"))
+        allow(self.stop_btn, not queue.is_empty(), tr("Nothing is waiting"))
+        allow(self.clear_btn, queue.ended(), tr("Nothing is finished yet"))
+        allow(self.compare_btn, self._made(), tr("Nothing is finished yet"))
         self._refresh_buttons()
 
     def _hint(self):
@@ -214,9 +214,13 @@ class QueueButton(PopupButton):
     def _refresh_buttons(self, *_):
         job, waiting = self.selected(), self._queue.waiting()
         place = waiting.index(job) if job in waiting else None
-        self.up_btn.setEnabled(bool(place))
-        self.down_btn.setEnabled(place is not None and place < len(waiting) - 1)
-        self.again_btn.setEnabled(job is not None and job.state in (FAILED, CANCELLED))
-        self.remove_btn.setEnabled(job is not None)
+        moves = (tr("Choose one of the list first") if job is None
+                 else tr("Only what is waiting can be moved") if place is None else "")
+        allow(self.up_btn, place, moves or tr("It is the next one already"))
+        allow(self.down_btn, place is not None and place < len(waiting) - 1,
+              moves or tr("It is the last one already"))
+        allow(self.again_btn, job is not None and job.state in (FAILED, CANCELLED),
+              tr("Only what failed or was stopped can be made again"))
+        allow(self.remove_btn, job is not None, tr("Choose one of the list first"))
         self.remove_btn.setText(
             tr("Stop") if job is not None and job.state == RUNNING else tr("Remove"))

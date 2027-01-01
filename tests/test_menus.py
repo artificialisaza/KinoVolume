@@ -68,6 +68,34 @@ def test_nothing_is_hidden_before_there_is_a_film(window):
     assert not window.frame_scrubber.isVisible()
 
 
+def test_a_filled_volume_says_why_it_has_no_flat_view(window, numbered_video):
+    window.video_panel.video_loaded.emit(VideoSource(str(numbered_video)))
+    _make(window, "cuboid_fill")
+    places = window.top_bar.places
+    assert places["3d"].isEnabled() and not places["2d"].isEnabled()
+    assert places["2d"].toolTip() == tr(
+        "A filled volume has no flat pictures. Turn it in the 3D View.")
+
+
+def test_undo_in_the_menu_is_about_what_is_on_screen(window, numbered_video):
+    window.video_panel.video_loaded.emit(VideoSource(str(numbered_video)))
+    assert _menu(window, "edit")[tr("Undo")].toolTip() == tr("Nothing to undo")
+    window.mode_selector.tiles["rings"].click()
+    lab = window.show_lab()
+    menu = window.menus.named["edit"]
+    menu.aboutToShow.emit()
+    undo = menu.actions()[0]
+    assert undo.text() == f"{tr('Undo')}: {lab.session.history.undo_text()}"
+    assert lab.session.project.sources          # the film came along
+    undo.trigger()
+    assert not lab.session.project.sources and window.mode_selector.kind() == "rings"
+    window.top_bar.places["frame"].click()
+    menu.aboutToShow.emit()
+    wait(undo.isEnabled)
+    undo.trigger()
+    assert window.mode_selector.kind() != "rings"
+
+
 def test_a_picture_says_why_it_has_no_volume(window, numbered_video):
     window.video_panel.video_loaded.emit(VideoSource(str(numbered_video)))
     _make(window, "rings")

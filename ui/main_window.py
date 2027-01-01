@@ -103,8 +103,10 @@ from ui.sidebar.generate_panel import GeneratePanel
 from ui.preview.frame_viewer import FrameViewer
 from ui.preview.frame_scrubber import FrameScrubber
 from ui.preview.playback import Playback
+from ui.widgets.allow import hold
 from ui.widgets.drawing_canvas import DrawingCanvas
 from ui.widgets.export_status import ExportStatus
+from ui.widgets.focus_ring import FocusRings
 from utils import recent, unsaved
 from utils.captures import capture_name, captures_dir, captures_name, default_output
 from utils.crash_log import log_dir
@@ -122,6 +124,7 @@ _MANY_BYTES = 5_000_000_000
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        FocusRings.begin()              # before the players, which ask who has the keyboard
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
 
@@ -228,9 +231,11 @@ class MainWindow(QMainWindow):
         sidebar_scroll = QScrollArea()
         sidebar_scroll.setObjectName("sidebarScroll")
         sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setFocusPolicy(Qt.NoFocus)       # the keyboard goes to what is in it
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sidebar_scroll.setWidget(self.sidebar_widget)
         self._sidebar_scroll = sidebar_scroll
+        sidebar_scroll.verticalScrollBar().rangeChanged.connect(self._make_room)
 
         # Below the settings, always in sight however many there are
         self.generate_panel = GeneratePanel(self.state)
@@ -733,12 +738,15 @@ class MainWindow(QMainWindow):
         nothing = tr("There is no result yet. “Generate” makes one.")
         self._btn_2d.setEnabled("2d" in views)
         self._btn_3d.setEnabled("3d" in views)
-        self._btn_2d.setToolTip(
-            tr("Show generated textures laid out flat (time on horizontal axis)") + shown
-            if "2d" in views else nothing)
-        self._btn_3d.setToolTip(
-            tr("Show the result as a 3D volume") + shown if "3d" in views
-            else nothing if self._last_result is None else self.export_desk.flat_reason())
+        for name, tip, reason in (
+                ("2d", tr("Show generated textures laid out flat (time on horizontal axis)"),
+                 tr("A filled volume has no flat pictures. Turn it in the 3D View.")),
+                ("3d", tr("Show the result as a 3D volume"), self.export_desk.flat_reason())):
+            if name in views:
+                self.top_bar.say(name, tip, shown)
+            else:
+                self.top_bar.places[name].setToolTip(
+                    nothing if self._last_result is None else reason)
 
     def _ensure_preview_3d(self):
         """Return the 3D widget, creating it on first use (it is slow to start)."""
@@ -816,13 +824,21 @@ class MainWindow(QMainWindow):
             self._fit_sidebar()
         return super().eventFilter(watched, event)
 
+    def _make_room(self, _least, most):
+        """The scroll bar takes the margin, so that the controls stay as wide as they are."""
+        left, top, _, bottom = self.sidebar_layout.getContentsMargins()
+        bar = self._sidebar_scroll.verticalScrollBar().sizeHint().width() if most else 0
+        self.sidebar_layout.setContentsMargins(left, top, left - bar, bottom)
+
     def _fit_sidebar(self):
         """Never narrower than its texts, which are longer in some languages than in others."""
         edges = self.sidebar_layout.contentsMargins()
+        bar = self._sidebar_scroll.verticalScrollBar()
         needed = max(self.sidebar_widget.minimumSizeHint().width(),
                      self.mode_controls_stack.width_needed() + edges.left() + edges.right())
-        bar = self._sidebar_scroll.verticalScrollBar().sizeHint().width()
-        self._sidebar.setMinimumWidth(min(needed + bar, self._sidebar.maximumWidth()))
+        if edges.right() < edges.left():            # see _make_room
+            needed += bar.sizeHint().width()
+        self._sidebar.setMinimumWidth(min(needed, self._sidebar.maximumWidth()))
 
     def closeEvent(self, event):
         if (self._lab is not None and not self._lab.may_leave()) or (
@@ -1658,6 +1674,7 @@ class MainWindow(QMainWindow):
     def _on_slittear_lines_changed(self):
         """Called when the DrawingCanvas model's lines change."""
         self.slittear_controls.update_line_list(self._drawing_canvas)
+        self.generate_panel.refresh()
         self.frame_viewer.update()
 
     def _show_slittear_3d_preview(self, result):
@@ -1815,10 +1832,8 @@ class MainWindow(QMainWindow):
         # 3D is only enabled after generation — do nothing here
 
     def _set_controls_enabled(self, enabled):
-        self.video_panel.setEnabled(enabled)
-        self.mode_selector.setEnabled(enabled)
-        self.mode_controls_stack.setEnabled(enabled)
-        self.export_controls.setEnabled(enabled)
-        self.frame_scrubber.setEnabled(enabled)
+        for panel in (self.video_panel, self.mode_selector, self.mode_controls_stack,
+                      self.export_controls, self.frame_scrubber):
+            hold(panel, enabled, tr("Wait until the result is finished, or cancel it."))
         self.playback.update_shortcuts()
         self.settings_desk.refresh()

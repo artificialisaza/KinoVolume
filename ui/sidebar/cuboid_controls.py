@@ -15,6 +15,7 @@ from processing.object_detector import is_onnxruntime_available, is_model_availa
 from ui.results_list import readable_size
 from ui.sidebar.panel import Borders, Panel, Rows, note, number_box
 from ui.sidebar.quiet import quiet
+from ui.widgets.allow import allow
 from ui.widgets.choice import Choice
 from ui.widgets.fill_sliders import FillSliders
 from utils.language import tr
@@ -402,7 +403,7 @@ class CuboidControls(Panel):
                    "In a terminal: pip install onnxruntime")
             )
             self.ai_download_btn.setVisible(False)
-            self.ai_confidence.setEnabled(False)
+            allow(self.ai_confidence, False, tr("Something is missing, see above"))
             return
 
         model_name = "u2netp" if self.ai_model_combo.currentIndex() == 0 else "u2net"
@@ -410,11 +411,11 @@ class CuboidControls(Panel):
             self.ai_status_label.setText(
                 tr("The model is here ({model_name})", model_name=model_name))
             self.ai_download_btn.setVisible(False)
-            self.ai_confidence.setEnabled(True)
+            allow(self.ai_confidence, True)
         else:
             self.ai_status_label.setText(tr("The model has to be fetched once."))
             self.ai_download_btn.setVisible(True)
-            self.ai_confidence.setEnabled(False)
+            allow(self.ai_confidence, False, tr("The model has to be fetched once."))
 
     def set_ai_download_complete(self):
         """Called after model download finishes."""
@@ -443,7 +444,7 @@ class CuboidControls(Panel):
     def _show_point(self):
         """The button says which object is selected."""
         point = self._state.extraction_prompt_point
-        self.clear_prompt_btn.setEnabled(point is not None)
+        allow(self.clear_prompt_btn, point is not None, tr("No object is selected"))
         self.prompt_btn.setText(
             tr("Select Object") if point is None
             else tr("Point: ({point}, {point2})", point=point[0], point2=point[1]))

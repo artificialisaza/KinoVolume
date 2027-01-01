@@ -15,6 +15,7 @@ from ui import icons
 from ui.lab import style
 from ui.lab.side_panel import row_of_buttons, swatch
 from ui.lab.volume_drawing import EVERYTHING
+from ui.widgets.allow import allow
 from utils.language import tr
 
 KINDS = (("sections", tr("Sections"), tr("The brackets of all tracks")),
@@ -115,7 +116,7 @@ class MarksList(QWidget):
         for name, box in self.boxes.items():
             box.setChecked(name in shows)
         self.only.setChecked(only)
-        self.only.setEnabled(can_choose or only)
+        allow(self.only, can_choose or only, tr("Choose one in the list first"))
         place = self.tree.verticalScrollBar().value()
         closed = {entry.data(0, _ID) for entry in self._parents() if not entry.isExpanded()}
         first = self.tree.topLevelItemCount() == 0

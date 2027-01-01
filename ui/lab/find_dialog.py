@@ -13,6 +13,7 @@ from processing.picture_finder import PeopleCache, ThingsCache, find_people, fin
 from processing.speech_finder import ScoreCache
 from processing.speech_finder import find as find_in_sound
 from ui.lab.parts import head
+from ui.widgets.allow import allow
 from utils.language import counted, tr
 from utils.settings import load_setting, save_setting
 
@@ -138,7 +139,7 @@ class FindDialog(QDialog):
 
     def renew(self, *_):
         wanted = self._wanted()
-        self.find.setEnabled(bool(wanted))
+        allow(self.find, wanted, tr("Tick what should be found first"))
         missing = [finder.model for finder, _ in wanted if not models.is_here(finder.model)]
         text = tr("Everything happens on this computer.") if not missing else tr(
             "The first time it needs {models}, fetched from {host} ({size} MB). After that no "

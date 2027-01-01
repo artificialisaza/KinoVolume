@@ -16,11 +16,13 @@ from lab.model import Shot
 from lab.sound import MEASURES
 from lab.units import clock, seconds
 from lab.wording import with_unit
+from ui import icons
 from ui.lab import style
 from ui.lab.chart_style import StyleFields, TickButton
 from ui.lab.choices import Section
 from ui.lab.parts import ControlRow, form, label, line_up, tool_button
 from ui.lab.side_panel import row_of_buttons
+from ui.widgets.allow import hold
 from ui.widgets.info_button import InfoButton
 from ui.widgets.section import Section as Fold
 from ui.widgets.short_label import ShortLabel
@@ -45,6 +47,11 @@ def image_of(figure, width):
     picture = np.ascontiguousarray(figures.pixels(figure, width))
     height, width = picture.shape[:2]
     return QImage(picture.data, width, height, 4 * width, QImage.Format_RGBA8888).copy()
+
+
+def _arrow(is_open):
+    """The one that stands before the title of a part that folds."""
+    return icons.icon("down" if is_open else "right", "#8a8a8a", 11)
 
 
 class ChartCanvas(QWidget):
@@ -318,7 +325,7 @@ class ChartsPanel(QWidget):
         self.more.setText(tr("More"))
         self.more.setToolTip(tr("Colours, font, size, names of the axes, background …"))
         self.more.setCheckable(True)
-        self.more.setArrowType(Qt.RightArrow)
+        self.more.setIcon(_arrow(False))
         self.more.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.more.toggled.connect(self._show_more)
         self.style_fields = StyleFields()
@@ -334,8 +341,8 @@ class ChartsPanel(QWidget):
         menu.addAction(tr("Use It for New Charts from Now On"), self.keep_style)
         menu.addSeparator()
         menu.addAction(tr("Go Back to the Plain Style"), self.plain_style)
-        menu.aboutToShow.connect(lambda: self.for_all.setEnabled(
-            bool(self.session.project.charts)))
+        menu.setToolTipsVisible(True)
+        menu.aboutToShow.connect(self._show_kept)
         self.styles.setMenu(menu)
 
         self.form = form()
@@ -444,7 +451,7 @@ class ChartsPanel(QWidget):
         kind = charts.KINDS.get(spec.get("kind"))
         for widget in (self.kind, self.title, self.film, self.span, self.group, self.look,
                        self.size, self.some, self.words, self.style_fields, self.styles):
-            widget.setEnabled(self.is_known())
+            hold(widget, self.is_known(), tr("This kind of chart isn't known to this version"))
         if not self.is_known():
             self.question.setText("")
             self._make_fields(())
@@ -550,6 +557,11 @@ class ChartsPanel(QWidget):
 
     # -- changing the chart -------------------------------------------------------------
 
+    def _show_kept(self):
+        kept = bool(self.session.project.charts)
+        self.for_all.setEnabled(kept)
+        self.for_all.setToolTip("" if kept else tr("Keep a chart first"))
+
     def is_known(self):
         """Whether this version can draw the chart, and so change it."""
         return (self.spec.get("kind") in charts.KINDS
@@ -598,7 +610,7 @@ class ChartsPanel(QWidget):
     # -- how it looks -------------------------------------------------------------------
 
     def _show_more(self, on):
-        self.more.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
+        self.more.setIcon(_arrow(on))
         if on:
             from lab import figures
             self.style_fields.show_fonts(figures.fonts())
