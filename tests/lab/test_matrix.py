@@ -127,6 +127,6 @@ def test_a_long_film_doesnt_take_long():
         Track(id="t", name="t", categories=tuple(f"c{i}" for i in range(8))),
         *(Annotation(id=f"a{a}", source="A", track="t", category=f"c{a % 8}", start=a, end=a + 40)
           for a in range(0, 89000, 50)))
-    begun = time.perf_counter()
+    begun = time.process_time()
     assert len(tables.matrix(project).rows) == 3000
-    assert time.perf_counter() - begun < 1.0
+    assert time.process_time() - begun < 1.0

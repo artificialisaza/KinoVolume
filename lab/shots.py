@@ -162,7 +162,11 @@ def _join_blends(scores, frames, values, start, settings):
     comes back.  Each of them also has to stand out, though less than a cut in one step.
     """
     for steps in (3, 2):
-        for first in range(1, len(scores) - steps + 1):
+        if len(scores) <= steps:
+            continue
+        # Few places have enough change.  None is added below: only such places are changed
+        enough = np.convolve(scores >= settings.least, np.ones(steps, int), "valid") == steps
+        for first in np.flatnonzero(enough[1:]) + 1:
             parts = scores[first:first + steps]
             last = frames[first + steps - 1]
             span = last - frames[first] + 1             # a repeat may lie between them
