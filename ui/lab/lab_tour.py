@@ -106,6 +106,7 @@ class LabTour(QObject):
                     "as volumes or as pictures, and charts."),
                  1, "", lambda: lab.bar.pages),
             Step(tr("Keep it"),
-                 tr("“Project” saves your work and exports tables, charts and pictures. The "
-                    "guide, in the help menu, explains everything with examples."),
+                 tr("“Project” saves your work. “Export”, at the top of the window, makes files of "
+                    "your tables, charts and pictures. The guide, in the help menu, explains "
+                    "everything with examples."),
                  0, "", lambda: lab.bar.buttons["project"]))

@@ -1,8 +1,8 @@
 # KinoVolume: working memory for agents
 
-> Read this first. Last checked against the code: 2026-12-29, plan 025.
+> Read this first. Last checked against the code: 2027-01-01, plan 045.
 > Trust the code over this file, and correct this file when they differ.
-> The roadmap is in `plans/README.md`. "Development Manual" and `EFFICIENCY_PLAN.md`
+> The roadmap is in `plans/README.md`. "Development Manual" (no longer here) and `EFFICIENCY_PLAN.md`
 > are older and partly out of date; plan 010 has the verdict on each efficiency idea.
 
 ## What it is
@@ -396,7 +396,14 @@ it time, and at the top right what comes out of it. Plan 040 says why. The rules
 - The guides are `resources/guide/<language>/lab.md` and `app.md`, shown by `ui/guide_window.py`.
   A test finds every “name” of a guide in the code, so rename buttons in both. Links `#show-films`
   open a page. `scripts/guide_pictures.py` (Lab, two films) and `scripts/guide_pictures_app.py`
-  (the example film) make the pictures anew.
+  (the example film) make the pictures anew, `scripts/readme_pictures.py` the still ones of the
+  README and `scripts/readme_movies.py` its moving ones. `PICTURES_HOME=folder` keeps the analysis
+  of the long film between runs. They draw without a screen; never photograph the real one.
+- The README is the way in, `docs/reference.md` has every detail. `tests/test_readme.py` checks
+  links, alt texts, “names” on the screen, unused pictures and that they stay under 15 MB.
+- The small "i" beside a head shows a text of `ui/explanations.py`: what it is, when it helps and
+  at most one tip. The guide says the rest.
+- Spanish in the Lab: a film has “cortes”, a picture through time is a “rebanada”. Never mix them.
 - `StripsCanvas._fill_height`: few films use the whole page. Buttons in a narrow bar: hide the
   slider before letting text be cut.
 - `tests/lab_ui/test_worked_example.py` is the acceptance test of the Lab.

@@ -16,7 +16,7 @@ from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from scripts.guide_pictures import HOME, ROOT, numbered, run, save, until  # first: sets the home
+from scripts.guide_pictures import HOME, ROOT, numbered, run, said, save, until  # first: sets the home
 
 import pyvista as pv
 from PySide6.QtCore import QPoint, QRect, Qt
@@ -31,7 +31,7 @@ from utils.language import tr
 _DANCE = (0, 199)
 _CARS = (4000, 4600)                            # of the film with sound
 _TILE = 420, 300
-_FLAT = "Rings", "Slice", "Slit-scan", "Slit-tear"
+_FLAT = "The film", "Rings", "Slice", "Slit-scan", "Slit-tear"
 #: kind of line, how much, where to look from (turn, height)
 _SHAPES = (("arc", 270, 20, 40), ("twist", 180, 55, 15), ("stairs", 720, 30, 22),
            ("snail", 720, 10, 55), ("wave", 55, 35, 45), ("path", 100, 30, 50))
@@ -84,20 +84,20 @@ def tile(picture, name):
     font.setPixelSize(17)
     painter.setFont(font)
     painter.setPen(QColor("#e8e0dc"))
-    painter.drawText(QRect(0, high - 4, wide, 30), Qt.AlignCenter, tr(name))
+    painter.drawText(QRect(0, high - 4, wide, 30), Qt.AlignCenter, said(tr(name)))
     painter.end()
     return result
 
 
-def page_of(tiles, name):
-    """Saves a page with three tiles in each row."""
+def page_of(tiles, name, columns=3):
+    """Saves a page with so many tiles in each row."""
     wide, high = tiles[0].width(), tiles[0].height()
-    rows = math.ceil(len(tiles) / 3)
-    page = QImage(3 * wide + 20, rows * (high + 10) - 10, QImage.Format_RGB32)
+    rows = math.ceil(len(tiles) / columns)
+    page = QImage(columns * (wide + 10) - 10, rows * (high + 10) - 10, QImage.Format_RGB32)
     page.fill(QColor("#101010"))
     painter = QPainter(page)
     for number, picture in enumerate(tiles):
-        painter.drawImage(number % 3 * (wide + 10), number // 3 * (high + 10), picture)
+        painter.drawImage(number % columns * (wide + 10), number // columns * (high + 10), picture)
     painter.end()
     save(page, name)
 
@@ -191,16 +191,22 @@ def main(with_sound=None):
     window.frame_scrubber.mark_out()
     window.frame_scrubber.go_to(70)
     run(app, 1)
-    tiles = []
+    tiles = [tile(pixels(window.state.video_source.get_frame(70)), "The film")]
+    make(app, window, "Cuboid", {"cuboid_fill_mode": "Void", "cuboid_border_left": 150,
+                                 "cuboid_border_right": 110, "cuboid_border_top": 60,
+                                 "cuboid_border_bottom": 40})
+    view = window._preview_3d                   # not there before the first volume
+    view.camera.jump(camera_math.orbit(view.camera.goal(), 50, 18))
+    run(app, 1)
+    tiles.append(tile(volume_image(view, 1000, 700), "Cuboid Void"))
     make(app, window, "Cuboid", {"cuboid_fill_mode": "Fill"})
-    view = window._preview_3d
     until(app, lambda: not view.fill_is_loading())
     view.set_visible_parts(Show.of("bright"))
     run(app, 1)
     view.camera.jump(camera_math.orbit(view.camera.goal(), 62, 14))
     run(app, 1)
     save(middle(window), "volume")
-    tiles.append(tile(volume_image(view, 1000, 700), "Cuboid"))
+    tiles.append(tile(volume_image(view, 1000, 700), "Cuboid Fill"))
     shapes(app, view)
     make(app, window, "Cylinder", {"cylinder_center_x": 240, "cylinder_center_y": 190,
                                    "cylinder_radius": 130})
@@ -217,7 +223,7 @@ def main(with_sound=None):
         path = result.get(key) or next(value for value in result.values() if isinstance(
             value, str) and value.endswith((".png", ".tiff")))
         tiles.append(tile(QImage(path), mode))
-    page_of(tiles, "modes")
+    page_of(tiles, "modes", 4)
 
     scrubber = window.frame_scrubber
     make(app, window, "Cuboid", {"cuboid_fill_mode": "Fill"})
@@ -228,7 +234,7 @@ def main(with_sound=None):
         (window.video_panel, 0.93, 0.5), (window.mode_selector, 0.5, 0.5),
         (window.generate_panel.generate_btn, 0.12, 0.5), (window._btn_lab, 1.05, 0.05),
         (window.preview_stack, 0.06, 0.08), (scrubber.slider, 0.62, 0.5),
-        (scrubber.transport, 0.98, 0.5))), "window")
+        (scrubber.transport, 0.93, 0.2))), "window")
     settings_window(app, window)
     if with_sound:
         sound(app, window, with_sound)

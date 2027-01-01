@@ -322,8 +322,8 @@ class PreferencesWindow(QDialog):
         self._shown.insert(-1, self._offer_looks)
         page.row(tr("Look:"), self.look, tr(
             "“Keep colours and shape” takes opacity, what is visible and the shape of time from the "
-            "volume before it. Your own looks are here too: save one with “Look” in the 3D "
-            "View."))
+            "volume before it. Your own looks are here too: save one at “Choose or Save…”, "
+            "in the column beside the volume."))
         page.row("", self._check("same_look", tr("Same look for every volume")), tr(
             "Volumes that you open next are shown like the one before them. Otherwise each one "
             "comes back as you left it."))

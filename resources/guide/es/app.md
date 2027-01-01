@@ -31,7 +31,11 @@ películas y compararlas, está la [guía del Laboratorio](lab.md).
 6. La parte que se usa, de Entrada a Salida.
 7. Reproducir, ir al siguiente corte, poner Entrada y Salida.
 
-El engranaje de arriba a la derecha abre los [ajustes](#ajustes). Ahí también está el idioma.
+Arriba a la derecha están “Resultados”, con todo lo que hiciste, “Guardar resultado”, “Exportar” para
+llevártelo, y el engranaje con los [ajustes](#ajustes). Ahí también está el idioma.
+
+Una “i” pequeña al lado de un título explica lo que hay debajo. Al final de esta guía está la lista de
+[todos los menús](#los-menús), por si buscas algo.
 
 ### Elegir una parte de la película
 
@@ -99,11 +103,34 @@ Un clic en la tira añade uno.
 | Verlo de frente, por detrás, izquierda, derecha, arriba, abajo | `1` `2` `3` `4` `5` `6` |
 | Verlo todo | `F` |
 
-En el panel de abajo a la derecha:
+La barra encima del volumen tiene lo que haces con él:
 
+| Botón | Qué hace |
+| --- | --- |
+| “Vistas” | Lados fijos, como de frente y desde arriba, y cómo gira el ratón |
+| “Encajar” | Hace que se vea todo |
+| “Girar” | Da vueltas al volumen solo |
+| “Corte” | Lo abre a lo largo de un plano, como con un cuchillo |
+| “Recorrido” | Manda un fotograma a través de él, mira [Recorrer el tiempo](#recorrer-el-tiempo) |
+| “Movimientos de cámara” | Prepara un video, mira [Un video](#un-video) |
+| “Sonido” | Pone al lado el sonido de la película |
+| “Imagen”, “Grabar” | Guardan lo que ves como imagen, o lo que haces como video |
+| “Aspecto y tiempo” | Muestra u oculta el panel de la derecha |
+
+El panel de la derecha tiene cómo se ve. En la parte “Aspecto”:
+
+- “Mostrar” elige qué queda visible, mira [Solo lo que se mueve](#solo-lo-que-se-mueve).
+- “Opacidad” hace transparentes los fotogramas, y “Mezcla” es cómo se combinan.
+- “Fondo” es lo que hay detrás del volumen.
+
+En la parte “Tiempo”:
+
+- “Forma” es la línea a lo largo de la cual están los fotogramas, mira
+  [Doblar el tiempo](#doblar-el-tiempo).
 - “Fotogramas” es cuántas imágenes del volumen se muestran. Más lo hacen más denso y más lento.
 - “Separación” las aleja unas de otras.
-- “Opacidad” las hace transparentes, y “Mezcla” es cómo se combinan.
+
+Nada de esto cambia el resultado, solo cómo lo ves.
 
 ### Solo lo que se mueve
 
@@ -216,8 +243,8 @@ la Papelera, y de ahí se pueden recuperar.
 “Resultados”, arriba a la derecha, lista todos los de esta sesión. Haz clic en uno para volver a él.
 Así puede haber varios abiertos al mismo tiempo, y “Usar sus ajustes” trae de vuelta cómo se hizo.
 
-Si prefieres guardarlo todo, o que te pregunte antes de cada resultado nuevo, elígelo en
-“Resultados sin guardar”.
+Si prefieres guardarlo todo, o que te pregunte antes de cada resultado nuevo, abre los
+ajustes, elige “Guardar” y luego “Resultados sin guardar”.
 
 ### Deshacer y preajustes
 
@@ -237,7 +264,7 @@ también te ofrece seguir donde estabas.
 - “Muchas películas…” hace el mismo volumen de cada película de una lista: de la película entera, del
   mismo tiempo, de la misma parte, de cada plano, o de cada tramo que tiene cierta palabra en el
   Laboratorio. Los planos y las palabras están detrás del botón “Del Laboratorio”.
-- “Hoja de comparación…”, en la lista de resultados, los pone en una página. “Una escala para todos”
+- “Hoja de comparación…”, en el menú “Exportar”, los pone en una página. “Una escala para todos”
   muestra un segundo igual de largo en cada película; “Todos igual de largos” pone el medio de uno
   debajo del medio del otro.
 
@@ -261,6 +288,21 @@ Para cambiar el idioma, elígelo en la primera página o en “General”. La ap
 vuelve lo que estaba abierto. [Muéstrame los ajustes](#show-settings)
 
 “Como al principio” deshace todo menos el idioma y las carpetas.
+
+## Los menús
+
+Todo lo que el programa puede hacer está también en los menús. Una línea gris dice por qué no se puede
+usar, si dejas el ratón encima.
+
+| Menú | Qué hay |
+| --- | --- |
+| Archivo | Películas y sesiones: abrir, guardar, seguir |
+| Edición | Deshacer, preajustes y ajustes |
+| Ver | Los cuatro lugares, los lados de un volumen y su tamaño |
+| Crear | Los siete tipos, y los botones que los hacen |
+| Resultado | Guardarlo, mirar adentro y llevártelo |
+| Laboratorio | Las cinco páginas, el proyecto, el análisis y la exportación |
+| Ayuda | Los primeros pasos, las dos guías y las teclas |
 
 ## Si algo no funciona
 

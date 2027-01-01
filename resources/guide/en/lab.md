@@ -6,16 +6,45 @@ changed.
 
 ## In five minutes
 
-1. Open the tab “Lab” and add a film with “Add Film…”, or drop a film on the window.
-2. Choose “Analyse”, then “Brightness, Colour and Cuts”. The Lab finds the shots. Look
-   through them: a few cuts will be wrong.
-3. Make a track with “Track”, for example *Themes*, and add words with “+ Word”: *Car*,
-   *Face*, *Machine*.
-4. Click a shot and press the key of a word, such as `1`. Or drag the word to the timeline.
-5. Look at the result under “Charts”: choose “Bars of words, labels and groups”.
-6. Save with ⌘S. A project is one small file; the films stay where they are.
+Or in ten, if you look around on the way. At the end you have a chart of your own film.
+
+1. **One film.** Open “Lab” at the top of the window. Press “Add Film…” at the left, or drop a
+   film on the window. Take a short one, or one that you know well.
+2. **Find the shots.** Choose “Analyse” at the top right, then “Brightness, Colour and Cuts”. The
+   shots appear as blocks in the timeline. Click through some of them: a few cuts will be wrong.
+3. **One track.** A track is a row for words of one kind. Press “Track”, below the list of words,
+   and call it *Themes*. Then press “+ Word” for each of three words that suit your film, for
+   example *Car*, *Face* and *Machine*. Each word gets a key: `1`, `2`, `3`.
+4. **Five marks.** Click a shot in the timeline and press the key of a word. Do this with five
+   shots. Coloured blocks appear in your track.
+5. **A chart.** Open the page “Charts” and choose “Bars of words, labels and groups”. It shows
+   how often each word occurs. Under “Measure” you can choose how long instead.
+
+Then look at the page “Pictures”: it shows all shots at once. Save with ⌘S. A project is one small
+file; the films stay where they are.
 
 [Show me the page “One Film”](#show-one-film)
+
+If you would like to see the places first, choose “Show Me Around the Lab” in the menu “Help”.
+
+## Which tool do I need?
+
+Begin with your question. The right column says where the answer is.
+
+| I want to know | Do this |
+| --- | --- |
+| How fast is the editing? | “Analyse”, then “Charts”: “Shot lengths over time” |
+| When is somebody on screen? | Make a word for the person and put it on those shots or stretches. “Films” shows when, “Charts” how long |
+| How long does this moment last? | The tool “Time span”: drag from its beginning to its end |
+| Which shots are the darkest, longest, most colourful? | “Pictures”, and there “Sort by” |
+| Where in the picture does something move? | “Pictures” as “Movement” |
+| What colour or how bright is this place? | The tools “Point” and “Region” |
+| How fast does something cross the picture? | The tool “Motion slope”, in one of the slices |
+| Do two films treat a topic alike? | Give sections in both the same word. Then look at “Films” |
+| How do these moments look in time? | “Sections”: each of them is a small volume |
+| How do two kinds of scenes differ? | Make two groups, then [compare them](#compare-two-groups) |
+| Where is a word said? | [Subtitles](#subtitles-and-what-a-program-finds), and the filter of the table “Observations” |
+| How loud or quiet is it? | “Loudness and Pitch” in the menu “Analyse” |
 
 ## The five pages
 
@@ -35,7 +64,8 @@ changed.
 4. The 3D volume of the stretch that is shown.
 5. Which part of the film is shown: “Whole Film”, “Shot”, “Marked”, “Chosen”, or two times.
 6. The timeline: shots, a row for each track, your groups.
-7. Tables of everything, and at the right the details of what you chose.
+7. Tables of everything, and at the right the details of what you chose. The three small buttons at
+   the top right show and hide these panels.
 
 ## The words of the Lab
 
@@ -90,6 +120,16 @@ Choose sections (Shift adds more) and press `G`. The group gets a letter; Shift 
 letter puts more in. Groups are good for ideas that aren't in your words, such as *moments
 that look like a painting*.
 
+### Compare two groups
+
+Open “Groups” in the panel at the right. Below the list of groups, choose one for each side: groups
+or words. Under “Compare” you read how many sections they have, how long and how bright they are.
+“Each film” counts them film by film, and “Beside each other” draws every section as a bar on one
+scale.
+
+With only a few sections a difference can be chance. Look at the moments themselves before you write
+about it.
+
 ## See the part or the whole
 
 - `W`, or “Whole Film”: the whole film, and back to the part you were in.
@@ -113,7 +153,7 @@ The 3D volume always shows the same part as the timeline.
 
 ## Sound: loudness, pitch and tones
 
-An extra: nothing is heard until you ask for it. Choose “Loudness and Pitch” in the list beside
+An extra: nothing is heard until you ask for it. Choose “Loudness and Pitch” in the menu
 “Analyse”. The film is listened to once, and what was found is kept on this computer.
 
 - “Curves”, below the film, chooses what is drawn under the tracks: what is seen (brightness,
@@ -130,7 +170,7 @@ To hear the film while it plays, turn on the small loudspeaker below the picture
 until you turn it off.
 
 Loudness says how loud the file is, not how loud the cinema was, so compare it inside one film.
-“Pitch” follows one voice; with several at once it jumps. “About this chart” in “Charts” has the
+“Pitch” follows one voice; with several at once it jumps. “About This Chart” in “Charts” has the
 rest.
 
 ## Subtitles, and what a program finds
@@ -220,7 +260,7 @@ it as what kind of picture.
   large as the film and a table with the numbers.
 - “Whole Films” as “Average” gives one picture for each film.
 
-“About this picture” says how it is made and when it misleads.
+“About This Picture” says how it is made and when it misleads.
 
 [Show me the page “Pictures”](#show-pictures)
 
@@ -247,6 +287,27 @@ pictures are alike.
 
 ## Charts
 
+Choose a kind at the top left. The question that it answers stands beside it. Click a bar or a dot
+to go to that moment in the film.
+
+### Which chart?
+
+| Chart | The question |
+| --- | --- |
+| “Bars of words, labels and groups” | How much is there of each word, in each film? |
+| “Shot lengths over time” | Does the film speed up? |
+| “How long shots are” | Is the editing regular or varied? |
+| “Measure over time” | Where do brightness, colour or movement change? |
+| “Colour ribbon” | Which colours does the film have, from beginning to end? |
+| “Tones over time” | What does the film sound like? |
+| “Words over time, and their totals” | When does each word occur, and for how long in all? |
+| “Words that occur together” | Which words occur at the same time? |
+| “The same words, connected” | Where does each film have it? |
+| “Rhythm of films of any length” | How do a short film and a long one compare? Both are cut into equally many parts |
+| “A measure of the same word in several films” | Are the close-ups of one film longer, darker or calmer? |
+| “Groups compared” | How do two groups of sections differ? |
+| “Two measures against each other” | Are the long shots also the calm ones? Every shot is a dot |
+
 ### Bars from your words
 
 Choose “Bars of words, labels and groups”. “Measure” says what the length of a bar is: how
@@ -271,28 +332,50 @@ a colour under “Colours in this chart” to change only that one.
 the project; it follows your corrections. “Copy Picture” puts it in the clipboard. “Export Charts…”
 writes SVG, PDF or PNG.
 
-“About this chart” explains how each number is calculated, and when it misleads.
+“About This Chart” explains how each number is calculated, and when it misleads. “What the Numbers
+Mean”, in the menu “Help”, has all of them together.
 
 [Show me the page “Charts”](#show-charts)
 
 ## Measure
 
-The menu above the picture, at the left, has the tools. Take one, then click or drag in the picture
-or in a slice: “Point” reads a colour, “Line” a length, “Angle” three points, “Region” brightness
-and colour, “Time span” a duration, “Motion slope” the speed of a movement, “Box” a region over
-time. Every measurement is a row in “Tables” and can have a label.
+The menu above the picture, at the left, has the tools. Take one, then click or drag. The line beside
+the menu always says what to do next. Escape brings “Select” back.
+
+| Tool | What it measures | Where |
+| --- | --- | --- |
+| “Time span” | How long something lasts | In a slice or in the timeline |
+| “Point” | The colour at a place | In the picture or in a slice |
+| “Line” | Length and direction | In the picture |
+| “Angle” | The angle between two directions, with three clicks | In the picture |
+| “Region” | Brightness, contrast and colour of a part | In the picture |
+| “Motion slope” | How fast something moves: drag along a slanted edge | In a slice |
+| “Box” | A region in every frame of a stretch | In the picture or in a slice |
+
+With “Snap” on, points jump to cuts and to the crosshair. Every measurement is a row in “Tables” and
+can have a label.
+
+## Tables
+
+The button in the middle of the three at the top right opens them, below the film. “Observations” has
+your sections and measurements, “Shots” has the shots, “Groups” the groups. “Matrix” is for
+statistics programs: one row for each shot or section, one column for each measure and word.
+
+Click a row to go to that moment. An empty cell means that the value isn't known. It never means zero.
 
 ## Publish
 
-In the menu “Project”, under “Export”:
+The menu “Export” at the top right has:
 
 - “Charts…” and “Tables…” for single files.
-- “The 3D View as a Picture or Video…” for a picture or a video.
+- “Pictures of the Shots…” for one sheet, or for a file of each shot.
+- “The 3D View as a Picture or Video…” for the volume with its marks.
 - “Everything as a Research Package…” for one folder with everything another person needs to check
   your work: project, tables, charts, codebook. No films are in it. Your notes are: read them
   once more.
-- “Import Tables, Shot Lists or Subtitles…” brings back tables that you changed in a
-  spreadsheet, and takes shot lists of other programs and subtitles.
+
+“Import Tables, Shot Lists or Subtitles…”, in the menu “Project”, brings back tables that you changed
+in a spreadsheet, and takes shot lists of other programs and subtitles.
 
 ## If something doesn't work
 

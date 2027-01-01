@@ -14,6 +14,7 @@ from lab import tables
 from lab.model import Annotation
 from lab.wording import number, unit_name
 from ui.lab import style
+from ui.widgets.info_button import InfoButton
 from utils.language import tr
 
 _DELAY = 120                    # ms after a change, so that a drag isn't a table each time
@@ -595,6 +596,8 @@ class TablesPanel(QTabWidget):
         corner = QWidget()
         row = QHBoxLayout(corner)
         row.setContentsMargins(0, 0, 5, 0)      # ends where the row below it ends
+        row.setSpacing(4)
+        row.addWidget(InfoButton("tables"))
         row.addWidget(export)
         self.setCornerWidget(corner)
         self.every_value = QCheckBox(tr("All values"))

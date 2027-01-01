@@ -168,6 +168,32 @@ EXPLANATIONS = {
            "and how it looks at the side. “About This Chart” says how each number is "
            "calculated, and when it misleads."),
         "lab", "Charts"),
+    "chart_kinds": Explanation(
+        tr("Which chart?"),
+        tr("Each kind answers one question, which stands beside its name above. Begin with “Bars "
+           "of words, labels and groups” for what you named, and with “Shot lengths over time” "
+           "for the editing.\n\n"
+           "Here you choose what goes in: which films, which words, and which part."),
+        "lab", "Which chart?"),
+    "chart_style": Explanation(
+        tr("How a chart looks"),
+        tr("Title, size and colours. None of this changes the numbers. Choose the size of the "
+           "page or slide first, because the letters go with it.\n\n"
+           "“More” has the font, the axes and the background. “This Style…” gives the look to "
+           "other charts."),
+        "lab", "Make it yours"),
+    "kept_charts": Explanation(
+        tr("Kept charts"),
+        tr("“Keep” puts the chart in the project, with everything you chose. It isn't a picture: "
+           "when you correct a cut or a word, the chart changes too."),
+        "lab", "Make it yours"),
+    "picture_kinds": Explanation(
+        tr("Kinds of picture"),
+        tr("A still is one frame. “Average” mixes all frames: what stays is sharp, what moves "
+           "becomes a veil. “Movement” shows in colours where something moves.\n\n"
+           "Use stills to find your way in a film, and the others to see what a still can't "
+           "show. “Movement without the camera” helps when the camera moves."),
+        "lab", "Pictures: every shot at a glance"),
     "tools": Explanation(
         tr("Tools"),
         tr("With “Select” you move the crosshair, and choose and change things. The others "
@@ -191,6 +217,32 @@ EXPLANATIONS = {
         tr("A collection of sections from any films, for ideas that aren't in your words. Choose "
            "some and press G. Shift and the letter of the group puts more in."),
         "lab", "Collect the same thing from several films"),
+    "compare": Explanation(
+        tr("Compare"),
+        tr("Two groups or words in numbers: how many sections, how long they are, how bright. "
+           "Choose one for each side. The last columns say how far they are apart.\n\n"
+           "With only a few sections, a difference can be chance. Look at them before you "
+           "write about it."),
+        "lab", "Compare two groups"),
+    "each_film": Explanation(
+        tr("Each film"),
+        tr("The same group, counted for each film: how many sections, how long they are "
+           "together, and which share of the film. ASL is the average length of a shot in "
+           "them."),
+        "lab", "Compare two groups"),
+    "beside": Explanation(
+        tr("Beside each other"),
+        tr("Every section is a bar, all on one scale, in the colour of its group. The list says "
+           "where a bar begins: at its place in the film, or all at the same point, to see which are "
+           "long.\n\n"
+           "Click a bar to go there."),
+        "lab", "Compare two groups"),
+    "project": Explanation(
+        tr("The films of the project"),
+        tr("The bold film is the one you see; click another to change. A project remembers where "
+           "the films are and never changes them. If one was moved, choose it and press “Find "
+           "File…”."),
+        "lab", "The words of the Lab"),
     "details": Explanation(
         tr("Details"),
         tr("What you chose, with everything that is known about it. Here you name it, write a "
@@ -200,7 +252,7 @@ EXPLANATIONS = {
         tr("Tables"),
         tr("Everything in rows: shots, sections, measurements. Click a row to go there. What you "
            "choose here is chosen everywhere, and each table can be saved for a spreadsheet."),
-        "lab", "Publish"),
+        "lab", "Tables"),
     "volume_marks": Explanation(
         tr("What is drawn on the volume"),
         tr("Tracks, words, groups and measurements can be seen on the volume, each for itself. "

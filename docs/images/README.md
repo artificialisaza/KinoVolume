@@ -1,19 +1,9 @@
-# Image Slots For GitHub
+# Pictures of the README
 
-This folder is a stable place for screenshots, GIFs, and output examples used by the repository README.
+- `outputs/`: what was made with KinoVolume. Its own README names the films.
+- `readme/`: the app itself. `scripts/readme_pictures.py` makes the still pictures and
+  `scripts/readme_movies.py` the moving ones, from films in the public domain. Run them again when the app
+  looks different, and look at the pictures before you commit them.
 
-Suggested structure:
-
-- `interface/hero.gif` for a short animated hero preview
-- `interface/main-window.png` for the main application screenshot
-- `outputs/slice.png`
-- `outputs/cuboid.png`
-- `outputs/cylinder.png`
-- `outputs/rings.png`
-- `outputs/slittear.png`
-
-Recommended practice:
-
-- Export images at widths that still look good on GitHub without being excessively heavy.
-- Prefer PNG for still screenshots and GIF only for short interface demonstrations.
-- If you later want cleaner performance and smaller file size than GIF, switch to MP4 and link it separately from the README.
+The README also uses pictures of the guide, in `resources/guide/pictures/`.
+`scripts/guide_pictures_app.py` and `scripts/guide_pictures.py` make those.
