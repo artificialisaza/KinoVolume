@@ -6,24 +6,54 @@ películas nunca se modifican.
 
 ## En cinco minutos
 
-1. Abre la pestaña “Laboratorio” y añade una película con “Añadir película…”, o suelta una película
-   en la ventana.
-2. Elige “Analizar” y luego “Brillo, color y cortes”. El Laboratorio encuentra los planos.
-   Revísalos: algunos cortes estarán mal.
-3. Crea una pista con “Pista”, por ejemplo *Temas*, y añade palabras con “+ Palabra”: *Carro*,
-   *Rostro*, *Máquina*.
-4. Haz clic en un plano y pulsa la tecla de una palabra, por ejemplo `1`. O arrastra la palabra
-   a la línea de tiempo.
-5. Mira el resultado en “Gráficos”: elige “Barras de palabras, etiquetas y grupos”.
-6. Guarda con ⌘S. Un proyecto es un solo archivo pequeño; las películas se quedan donde están.
+O en diez, si miras con calma por el camino. Al final tienes un gráfico de tu propia película.
+
+1. **Una película.** Abre “Laboratorio” en la parte de arriba de la ventana. Pulsa “Añadir
+   película…” a la izquierda, o suelta una película en la ventana. Toma una corta, o una que
+   conozcas bien.
+2. **Encuentra los planos.** Elige “Analizar” arriba a la derecha, y luego “Brillo, color y
+   cortes”. Los planos aparecen como bloques en la línea de tiempo. Haz clic en algunos: unos
+   pocos cortes estarán mal.
+3. **Una pista.** Una pista es una fila para palabras del mismo tipo. Pulsa “Pista”, debajo de la
+   lista de palabras, y llámala *Temas*. Luego pulsa “+ Palabra” para cada una de tres palabras
+   que le vayan bien a tu película, por ejemplo *Carro*, *Rostro* y *Máquina*. Cada palabra
+   recibe una tecla: `1`, `2`, `3`.
+4. **Cinco marcas.** Haz clic en un plano de la línea de tiempo y pulsa la tecla de una palabra.
+   Hazlo con cinco planos. En tu pista aparecen bloques de color.
+5. **Un gráfico.** Abre la página “Gráficos” y elige “Barras de palabras, etiquetas y grupos”.
+   Muestra cuántas veces aparece cada palabra. En “Medida” puedes elegir cuánto tiempo.
+
+Después mira la página “Imágenes”: muestra todos los planos a la vez. Guarda con ⌘S. Un proyecto es
+un solo archivo pequeño; las películas se quedan donde están.
 
 [Muéstrame la página “Una película”](#show-one-film)
+
+Si prefieres ver primero los lugares, elige “Enséñame el Laboratorio” en el menú “Ayuda”.
+
+## ¿Qué herramienta necesito?
+
+Empieza por tu pregunta. La columna derecha dice dónde está la respuesta.
+
+| Quiero saber | Haz esto |
+| --- | --- |
+| ¿Qué tan rápido es el montaje? | “Analizar”, y luego “Gráficos”: “Duración de los planos en el tiempo” |
+| ¿Cuándo aparece alguien? | Crea una palabra para esa persona y ponla en esos planos o tramos. “Películas” muestra cuándo, “Gráficos” cuánto tiempo |
+| ¿Cuánto dura este momento? | La herramienta “Tramo”: arrastra desde su comienzo hasta su final |
+| ¿Qué planos son los más oscuros, largos o coloridos? | “Imágenes”, y ahí “Ordenar por” |
+| ¿En qué parte de la imagen hay movimiento? | “Imágenes” como “Movimiento” |
+| ¿Qué color o cuánto brillo tiene este lugar? | Las herramientas “Punto” y “Zona” |
+| ¿Qué tan rápido cruza algo la imagen? | La herramienta “Pendiente”, en una de las rebanadas |
+| ¿Dos películas tratan igual un tema? | Dales la misma palabra a secciones de las dos. Luego mira “Películas” |
+| ¿Cómo se ven estos momentos en el tiempo? | “Secciones”: cada uno es un volumen pequeño |
+| ¿En qué se diferencian dos tipos de escenas? | Haz dos grupos y luego [compáralos](#comparar-dos-grupos) |
+| ¿Dónde se dice una palabra? | [Subtítulos](#subtítulos-y-lo-que-encuentra-un-programa), y el filtro de la tabla “Observaciones” |
+| ¿Dónde suena fuerte y dónde hay silencio? | “Sonoridad y altura” en el menú “Analizar” |
 
 ## Las cinco páginas
 
 | Página | Para qué sirve |
 | --- | --- |
-| “Una película” | Mirar de cerca: imagen, cortes en el tiempo, volumen 3D, línea de tiempo. Aquí marcas, nombras y mides |
+| “Una película” | Mirar de cerca: imagen, rebanadas a través del tiempo, volumen 3D, línea de tiempo. Aquí marcas, nombras y mides |
 | “Películas” | Todas las películas, una debajo de otra. El mismo tema tiene el mismo color y se conecta de una película a otra |
 | “Secciones” | Planos, palabras o tramos como volúmenes pequeños, lado a lado o de uno en uno |
 | “Imágenes” | Una imagen por cada plano o sección: un fotograma fijo, un promedio, o dónde se mueve. Ordenadas por cualquier medida |
@@ -38,7 +68,8 @@ películas nunca se modifican.
 5. Qué parte de la película se muestra: “Toda la película”, “Plano”, “Marcado”, “Elegido”, o
    entre dos tiempos.
 6. La línea de tiempo: los planos, una fila por cada pista, tus grupos.
-7. Las tablas de todo, y a la derecha los detalles de lo que elegiste.
+7. Las tablas de todo, y a la derecha los detalles de lo que elegiste. Los tres botones pequeños de
+   arriba a la derecha muestran y ocultan estos paneles.
 
 ## Las palabras del Laboratorio
 
@@ -96,6 +127,16 @@ Elige secciones (Shift añade más) y pulsa `G`. El grupo recibe una letra; Shif
 añaden más. Los grupos sirven para ideas que no están en tus palabras, como *momentos que
 parecen una pintura*.
 
+### Comparar dos grupos
+
+Abre “Grupos” en el panel de la derecha. Debajo de la lista de grupos, elige uno para cada lado:
+grupos o palabras. En “Comparar” lees cuántas secciones tienen, cuánto duran y qué tan claras son.
+“Cada película” las cuenta película por película, y “Uno junto al otro” dibuja cada sección como una
+barra, todas en una misma escala.
+
+Con pocas secciones, una diferencia puede ser casualidad. Mira los momentos mismos antes de escribir
+sobre ella.
+
 ## Ver la parte o el todo
 
 - `W`, o “Toda la película”: la película entera, y de vuelta a la parte donde estabas.
@@ -120,7 +161,7 @@ El volumen 3D muestra siempre la misma parte que la línea de tiempo.
 
 ## Sonido: sonoridad, altura y tonos
 
-Un extra: no se escucha nada hasta que lo pidas. Elige “Sonoridad y altura” en la lista al lado de
+Un extra: no se escucha nada hasta que lo pidas. Elige “Sonoridad y altura” en el menú
 “Analizar”. La película se escucha una sola vez, y lo encontrado se guarda en este computador.
 
 - “Curvas”, debajo de la película, elige qué se dibuja bajo las pistas: lo que se ve (brillo, color,
@@ -257,6 +298,27 @@ se parezcan.
 
 ## Gráficos
 
+Elige un tipo arriba a la izquierda. A su lado está la pregunta que responde. Haz clic en una barra o
+en un punto para ir a ese momento de la película.
+
+### ¿Qué gráfico?
+
+| Gráfico | La pregunta |
+| --- | --- |
+| “Barras de palabras, etiquetas y grupos” | ¿Cuánto hay de cada palabra, en cada película? |
+| “Duración de los planos en el tiempo” | ¿Se acelera la película? |
+| “Cuánto duran los planos” | ¿El montaje es regular o variado? |
+| “Una medida en el tiempo” | ¿Dónde cambian el brillo, el color o el movimiento? |
+| “Cinta de color” | ¿Qué colores tiene la película, de principio a fin? |
+| “Tonos en el tiempo” | ¿Cómo suena la película? |
+| “Palabras en el tiempo, y sus totales” | ¿Cuándo aparece cada palabra, y cuánto tiempo en total? |
+| “Palabras que aparecen juntas” | ¿Qué palabras aparecen al mismo tiempo? |
+| “Las mismas palabras, conectadas” | ¿Dónde lo tiene cada película? |
+| “Ritmo de películas de cualquier duración” | ¿Cómo se comparan una película corta y una larga? Las dos se dividen en el mismo número de partes |
+| “Una medida de la misma palabra en varias películas” | ¿Los primeros planos de una película son más largos, más oscuros o más tranquilos? |
+| “Grupos comparados” | ¿En qué se diferencian dos grupos de secciones? |
+| “Dos medidas, una frente a otra” | ¿Los planos largos son también los tranquilos? Cada plano es un punto |
+
 ### Barras a partir de tus palabras
 
 Elige “Barras de palabras, etiquetas y grupos”. “Medida” dice qué es el largo de una barra:
@@ -281,28 +343,52 @@ abajo. Haz clic en un color en “Colores de este gráfico” para cambiar solo 
 “Conservar” guarda un gráfico en el proyecto; sigue tus correcciones. “Copiar imagen” la pone en
 el portapapeles. “Exportar gráficos…” escribe SVG, PDF o PNG.
 
-“Sobre este gráfico” explica cómo se calcula cada número y cuándo engaña.
+“Sobre este gráfico” explica cómo se calcula cada número y cuándo engaña. “Qué significan los
+números”, en el menú “Ayuda”, los reúne todos.
 
 [Muéstrame la página “Gráficos”](#show-charts)
 
 ## Medir
 
-El menú encima de la imagen, a la izquierda, tiene las herramientas. Toma una y haz clic o arrastra
-en la imagen o en un corte: “Punto” lee un color, “Línea” una longitud, “Ángulo” tres puntos, “Zona”
-el brillo y el color, “Tramo” una duración, “Pendiente” la velocidad de un movimiento, “Caja” una
-zona a lo largo del tiempo. Cada medición es una fila en “Tablas” y puede tener una etiqueta.
+El menú encima de la imagen, a la izquierda, tiene las herramientas. Toma una y haz clic o arrastra.
+La línea al lado del menú dice siempre qué hacer después. Escape vuelve a “Elegir”.
+
+| Herramienta | Qué mide | Dónde |
+| --- | --- | --- |
+| “Tramo” | Cuánto dura algo | En una rebanada o en la línea de tiempo |
+| “Punto” | El color de un lugar | En la imagen o en una rebanada |
+| “Línea” | Longitud y dirección | En la imagen |
+| “Ángulo” | El ángulo entre dos direcciones, con tres clics | En la imagen |
+| “Zona” | Brillo, contraste y color de una parte | En la imagen |
+| “Pendiente” | Qué tan rápido se mueve algo: arrastra a lo largo de un borde inclinado | En una rebanada |
+| “Caja” | Una zona en cada fotograma de un tramo | En la imagen o en una rebanada |
+
+Con “Imán” activo, los puntos saltan a los cortes y a la cruz. Cada medición es una fila en “Tablas” y
+puede tener una etiqueta.
+
+## Tablas
+
+El botón del medio, de los tres de arriba a la derecha, las abre debajo de la película.
+“Observaciones” tiene tus secciones y mediciones, “Planos” los planos, “Grupos” los grupos. “Matriz”
+es para programas de estadística: una fila por cada plano o sección, una columna por cada medida y
+palabra.
+
+Haz clic en una fila para ir a ese momento. Una celda vacía significa que el valor no se conoce.
+Nunca significa cero.
 
 ## Publicar
 
-En el menú “Proyecto”, en “Exportar”:
+El menú “Exportar”, arriba a la derecha, tiene:
 
 - “Gráficos…” y “Tablas…” para archivos sueltos.
-- “La vista 3D como imagen o video…” para una imagen o un video.
+- “Imágenes de los planos…” para una hoja, o para un archivo por cada plano.
+- “La vista 3D como imagen o video…” para el volumen con sus marcas.
 - “Todo como paquete de investigación…” para una carpeta con todo lo que otra persona necesita
   para comprobar tu trabajo: proyecto, tablas, gráficos, libro de códigos. No contiene películas.
   Tus notas sí: léelas una vez más.
-- “Importar tablas, listas de planos o subtítulos…” trae de vuelta tablas que cambiaste en una
-  hoja de cálculo, y recibe listas de planos de otros programas y subtítulos.
+
+“Importar tablas, listas de planos o subtítulos…”, en el menú “Proyecto”, trae de vuelta tablas que
+cambiaste en una hoja de cálculo, y recibe listas de planos de otros programas y subtítulos.
 
 ## Si algo no funciona
 

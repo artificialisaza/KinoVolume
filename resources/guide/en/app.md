@@ -31,7 +31,11 @@ comparing them, there is the [guide to the Lab](lab.md).
 6. The part that is used, from In to Out.
 7. Play, go to the next cut, set In and Out.
 
-The gear at the top right opens the [settings](#settings). The language is there, too.
+At the top right are “Results” with everything that you made, “Save Result”, “Export” to take it
+with you, and the gear with the [settings](#settings). The language is there, too.
+
+A small “i” beside a heading explains what is below it. At the end of this guide is a list of
+[all menus](#the-menus), in case you look for something.
 
 ### Choose a part of the film
 
@@ -97,11 +101,33 @@ adds one.
 | See it from the front, back, left, right, top, bottom | `1` `2` `3` `4` `5` `6` |
 | See all of it | `F` |
 
-In the panel at the bottom right:
+The bar above the volume has what you do with it:
 
+| Button | What it does |
+| --- | --- |
+| “Views” | Fixed sides, such as front and top, and how the mouse turns |
+| “Fit” | Brings everything into sight |
+| “Spin” | Turns the volume by itself |
+| “Cut” | Opens it along a plane, as with a knife |
+| “Scan” | Sends one frame through it, see [Go through time](#go-through-time) |
+| “Camera Moves” | Plans a video, see [A video](#a-video) |
+| “Sound” | Puts the sound of the film beside it |
+| “Picture”, “Record” | Save what you see as a picture, or what you do as a video |
+| “Look and Time” | Shows or hides the panel at the right |
+
+The panel at the right has how it looks. In the part “Look”:
+
+- “Show” chooses what stays visible, see [Only what moves](#only-what-moves).
+- “Opacity” makes the frames see-through, and “Blend” is how they mix.
+- “Background” is what is behind the volume.
+
+In the part “Time”:
+
+- “Shape” is the line along which the frames stand, see [Bend time](#bend-time).
 - “Frames” is how many pictures of the volume are shown. More make it denser and slower.
 - “Spacing” pulls them apart.
-- “Opacity” makes them see-through, and “Blend” is how they mix.
+
+None of this changes the result, only how you see it.
 
 ### Only what moves
 
@@ -228,7 +254,7 @@ go on where you were.
 - “Many Films…” makes the same volume of every film in a list: of the whole film, of the same
   time, of the same part, of every shot, or of every stretch that has a certain word in the Lab.
   Shots and words are behind the button “From the Lab”.
-- “Comparison Sheet…”, in the list of results, puts them on one page. “One scale for all” shows
+- “Comparison Sheet…”, in the menu “Export”, puts them on one page. “One scale for all” shows
   a second equally long in every film; “All equally long” puts the middle of one under the
   middle of the other.
 
@@ -252,6 +278,21 @@ To change the language, choose it on the first page or at “General”. The app
 was open comes back. [Show me the settings](#show-settings)
 
 “As at the Beginning” takes back everything but the language and the folders.
+
+## The menus
+
+Everything that the program can do is also in the menus. A line that is grey says why, when you hold
+the mouse over it.
+
+| Menu | What is there |
+| --- | --- |
+| File | Films and sessions: open, save, go on |
+| Edit | Undo, presets and settings |
+| View | The four places, the sides of a volume, and how large it is |
+| Make | The seven kinds, and the buttons that make them |
+| Result | Save it, look into it, and take it with you |
+| Lab | The five pages, the project, analysis and export |
+| Help | The first steps, both guides and the keys |
 
 ## If something doesn't work
 
