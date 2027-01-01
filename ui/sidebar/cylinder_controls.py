@@ -1,71 +1,37 @@
-"""Sidebar controls for Cylinder mode: center, radius, fill mode, preview."""
+"""The settings of the cylinder: a circle on the picture."""
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (
-    
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
-    QSlider,
-    QSpinBox,
-    QVBoxLayout,
-)
+import math
+
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QSlider
 
+from ui.sidebar.panel import Panel, Rows, number_box
 from ui.sidebar.quiet import quiet
 from ui.widgets.choice import Choice
 from utils.language import tr
 
 
-class CylinderControls(QGroupBox):
+class CylinderControls(Panel):
     """Sidebar controls for Cylinder visualization mode."""
 
-    settings_changed = Signal()
-
     def __init__(self, project_state, parent=None):
-        super().__init__(tr("Cylinder Parameters"), parent)
-        self._state = project_state
+        super().__init__(project_state, parent)
         self._updating = False
         self._build_ui()
         self._connect_signals()
 
     def _build_ui(self):
-        layout = QVBoxLayout(self)
-
-        # Center X
-        cx_row = QHBoxLayout()
-        cx_row.addWidget(QLabel(tr("Center X:")))
-        self.cx_spin = QSpinBox()
-        self.cx_spin.setSuffix(" px")
-        self.cx_spin.setToolTip(tr("Horizontal center of the circle on the video frame"))
-        cx_row.addWidget(self.cx_spin)
-        layout.addLayout(cx_row)
-
-        # Center Y
-        cy_row = QHBoxLayout()
-        cy_row.addWidget(QLabel(tr("Center Y:")))
-        self.cy_spin = QSpinBox()
-        self.cy_spin.setSuffix(" px")
-        self.cy_spin.setToolTip(tr("Vertical center of the circle on the video frame"))
-        cy_row.addWidget(self.cy_spin)
-        layout.addLayout(cy_row)
-
-        # Radius
-        rad_row = QHBoxLayout()
-        rad_row.addWidget(QLabel(tr("Radius:")))
-        self.radius_spin = QSpinBox()
-        self.radius_spin.setSuffix(" px")
-        self.radius_spin.setToolTip(tr("Radius of the circular extraction area"))
-        rad_row.addWidget(self.radius_spin)
-        layout.addLayout(rad_row)
-
+        rows = Rows()
+        self.section(tr("Circle"), about="cylinder").body.addLayout(rows)
+        self.cx_spin = number_box(
+            0, 99, tr("Horizontal center of the circle on the video frame"))
+        self.cy_spin = number_box(0, 99, tr("Vertical center of the circle on the video frame"))
+        rows.add(tr("Center X, Y:"), self.cx_spin, self.cy_spin,
+                 tip=tr("Or drag the circle on the film"))
         self.radius_slider = QSlider(Qt.Horizontal)
         self.radius_slider.setToolTip(tr("Drag to adjust circle radius"))
-        layout.addWidget(self.radius_slider)
-
-        # --- Render Preview Quality ---
-        preview_row = QHBoxLayout()
-        preview_row.addWidget(QLabel(tr("3D Preview:")))
+        self.radius_spin = number_box(0, 99, tr("Radius of the circular extraction area"))
+        rows.add(tr("Radius:"), self.radius_slider, self.radius_spin)
         self.preview_quality_combo = Choice(
             ["High", "Medium", "Low", "Ultra", "Full", "No preview"])
         self.preview_quality_combo.setToolTip(
@@ -73,16 +39,7 @@ class CylinderControls(QGroupBox):
                "Lower quality = faster.  'No preview' doesn't open 3D by itself.\n"
                "The same quality is used for every 3D view.")
         )
-        preview_row.addWidget(self.preview_quality_combo)
-        layout.addLayout(preview_row)
-
-        # Output info
-        self.output_label = QLabel(tr("Output: —"))
-        self.output_label.setObjectName("infoLabel")
-        self.output_label.setWordWrap(True)
-        layout.addWidget(self.output_label)
-
-        layout.addStretch()
+        rows.add(tr("3D quality:"), self.preview_quality_combo)
 
     def _connect_signals(self):
         self.cx_spin.valueChanged.connect(self._on_setting_changed)
@@ -168,24 +125,25 @@ class CylinderControls(QGroupBox):
     def _update_output_label(self):
         vs = self._state.video_source
         if vs is None:
-            self.output_label.setText(tr("Output: —"))
+            self.tell()
             return
 
         radius = self.radius_spin.value()
-        circumference = max(int(2 * 3.14159 * radius), 6)
+        circumference = max(int(2 * math.pi * radius), 6)
         initial = self._state.initial_frame
         last = self._state.last_frame
         sampling = self._state.sampling_rate
         num_frames = max(1, (last - initial) // sampling + 1)
 
-        self.output_label.setText(
+        self.tell(
+            tr("A tube of {diameter} px across, {num_frames} frames long", diameter=radius * 2,
+               num_frames=num_frames),
             tr("Radius: {radius} px\n"
                "Circumference: {circumference} px\n"
                "Surface: {num_frames} × {circumference}\n"
                "Caps: {value} × {value}\n"
                "({num_frames} frames sampled)", radius=radius, circumference=circumference,
-               num_frames=num_frames, value=radius * 2)
-        )
+               num_frames=num_frames, value=radius * 2))
 
     def set_center_from_drag(self, cx, cy):
         """Called by FrameViewer when circle center is dragged."""

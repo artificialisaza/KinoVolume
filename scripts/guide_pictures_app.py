@@ -158,7 +158,7 @@ def settings_window(app, window):
 
 
 def make(app, window, mode, settings=None, frames=_DANCE):
-    window.mode_selector.combo.setCurrentText(mode)
+    window.mode_selector.choose(mode)
     if settings:
         window.settings_desk.show({"version": 1, "mode": mode, "size": [480, 360],
                                    "range": {"start": frames[0], "end": frames[1], "skip": 1},
@@ -223,7 +223,7 @@ def main(with_sound=None):
     scrubber.go_to(70)
     run(app, 1)
     save(numbered(window, (
-        (window.video_panel, 0.93, 0.5), (window.mode_selector.combo, 0.5, 0.5),
+        (window.video_panel, 0.93, 0.5), (window.mode_selector, 0.5, 0.5),
         (window.generate_panel.generate_btn, 0.12, 0.5), (window._btn_lab, 1.05, 0.05),
         (window.preview_stack, 0.06, 0.08), (scrubber.slider, 0.62, 0.5),
         (scrubber.transport, 0.98, 0.5))), "window")

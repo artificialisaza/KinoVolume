@@ -12,7 +12,7 @@ comparing them, there is the [guide to the Lab](lab.md).
 1. Choose “Open Film…”, or drop a film on the window.
 2. Choose a short part with the two red marks below the picture. A shot of 5 to 20 seconds is
    good to begin with.
-3. Choose a “Mode” at the left. “Cuboid” is the block itself.
+3. Choose what to make at the left. “Cuboid Void” is the outside of the block.
 4. Press “Generate”. The result opens by itself.
 5. Turn it with the mouse. If you like it, press “Save Result”.
 
@@ -23,10 +23,10 @@ comparing them, there is the [guide to the Lab](lab.md).
 ![The main window](../pictures/window.png)
 
 1. Your film, and how long and large it is.
-2. The mode: what is made of the film. Below it are its settings.
+2. What is made of the film: one of seven kinds. Below it are its settings.
 3. “Generate” makes it. “Add to Queue” makes it later, in the background.
-4. The four views: “Mask Selection” shows the film and where it is cut, “2D Preview” and
-   “3D Preview” the result, “Lab” is for studying.
+4. The four places: “Set Up” shows the film and where it is cut, “2D View” and “3D View” show
+   the result, “Lab” is for studying.
 5. The film. Frames and points on it can be dragged.
 6. The part that is used, from In to Out.
 7. Play, go to the next cut, set In and Out.
@@ -44,28 +44,30 @@ double click between two cuts takes the whole shot.
 
 ## The seven kinds
 
-![The same dance in six modes](../pictures/modes.png)
+![The same dance in seven kinds](../pictures/modes.png)
 
-| Mode | What you get | Good for |
+| Kind | What you get | Good for |
 | --- | --- | --- |
-| “Cuboid” | The block: only its outside, or filled with all pictures | Going around and into a scene |
+| “Cuboid Void” | The outside of the block: what happens at the border of the picture | Going around a scene; paper models |
+| “Cuboid Fill” | The block with all pictures in it, one behind the other | Going into a scene; only what moves |
 | “Cylinder” | A tube: a circle of the picture through time | A simple form to print and fold |
 | “Rings” | A disc, like the rings of a tree: the beginning in the middle | A whole film in one picture |
 | “Slice” | One line of the picture through time | Rhythm, camera moves, people who pass |
 | “Slit-scan” | A slanted cut: every place shows another moment | Bodies and places that bend |
 | “Slit-tear” | The lines that you draw, through time | One detail, or one path |
 
-### Cuboid: Void or Fill
+### Void or fill
 
-“Void (edges only)” takes the border of the picture through time: six sides, light and quick,
-and good for paper models. “Fill (all pixels)” keeps every picture, so you can look inside. It
-needs far more room on the disk; the line above “Generate” says how much.
+“Cuboid Void” takes the border of the picture through time: six sides, light and quick, and good
+for paper models. “Cuboid Fill” keeps every picture, so you can look inside. It needs far more
+room on the disk; the line above “Generate” says how much.
 
-To have only a part of the picture, drag its red frame inwards.
+To have only a part of the picture, drag its red frame inwards, or write numbers at “Area”.
 
 ### Cut something out
 
-With “Fill (all pixels)” you can take the background away before the volume is made:
+With “Cuboid Fill” you can take the background away before the volume is made. Open “Cut
+Something Out” at the left:
 
 - “Chroma Key”: everything of one colour goes.
 - “Edge Detect”: quick, finds clear outlines.
@@ -186,14 +188,14 @@ one of your own. For print, the settings have a larger size.
 
 ### Other 3D programs
 
-Beside every result with sides is a 3D file, GLB or OBJ. The menu “Export” saves a filled volume
-as it is shown. “Save for Blender…” in the menu “File” also takes the camera move with it.
+Beside every result with sides is a 3D file, GLB or OBJ. In the menu “Export”, “3D File of This
+View…” saves a filled volume as it is shown, and “For Blender…” also takes the camera move with it.
 
 ### An object
 
-- On paper: “Export PDF” makes a sheet to cut out and fold, for “Void (edges only)” and
-  “Cylinder”.
-- With a 3D printer: “Save for 3D Printing…” in the menu “File” turns what moves in a filled
+- On paper: “Paper Model (PDF)…” in the menu “Export” makes a sheet to cut out and fold, for
+  “Cuboid Void” and “Cylinder”.
+- With a 3D printer: “For 3D Printing…” in the menu “Export” turns what moves in a filled
   volume into one solid body, on a floor that holds it.
 
 ## Keep, undo, go on
@@ -255,7 +257,7 @@ was open comes back. [Show me the settings](#show-settings)
 
 | What you see | What to do |
 | --- | --- |
-| It takes very long, or the disk gets full | Take a shorter part, a higher “Skip”, a smaller frame, or “Void (edges only)” |
+| It takes very long, or the disk gets full | Take a shorter part, a higher “Skip”, a smaller area, or “Cuboid Void” |
 | The volume is slow to turn | Fewer “Frames”, or a lower “Quality” |
 | The app speaks the wrong language | Both languages are at the bottom of the first page |
 | It is only a black block | Lower the “Opacity”, or choose “What moves” or “Bright parts” under “Show” |

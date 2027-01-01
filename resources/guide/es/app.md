@@ -12,7 +12,7 @@ películas y compararlas, está la [guía del Laboratorio](lab.md).
 1. Elige “Abrir película…”, o suelta una película en la ventana.
 2. Elige una parte corta con las dos marcas rojas debajo de la imagen. Para empezar va bien un
    plano de 5 a 20 segundos.
-3. Elige un “Modo” a la izquierda. “Cuboide” es el bloque mismo.
+3. Elige qué hacer a la izquierda. “Cuboide hueco” es el exterior del bloque.
 4. Pulsa “Generar”. El resultado se abre solo.
 5. Gíralo con el ratón. Si te gusta, pulsa “Guardar resultado”.
 
@@ -23,10 +23,10 @@ películas y compararlas, está la [guía del Laboratorio](lab.md).
 ![La ventana principal](../pictures/es/window.png)
 
 1. Tu película, y cuánto dura y qué tamaño tiene.
-2. El modo: qué se hace con la película. Debajo están sus ajustes.
+2. Qué se hace con la película: uno de siete tipos. Debajo están sus ajustes.
 3. “Generar” lo hace. “Añadir a la cola” lo hace después, en segundo plano.
-4. Las cuatro vistas: “Selección de máscara” muestra la película y por dónde se corta, “Vista 2D”
-   y “Vista 3D” el resultado, y “Laboratorio” es para estudiar.
+4. Los cuatro lugares: “Preparar” muestra la película y por dónde se corta, “Vista 2D” y
+   “Vista 3D” muestran el resultado, y “Laboratorio” es para estudiar.
 5. La película. Los marcos y puntos que hay sobre ella se pueden arrastrar.
 6. La parte que se usa, de Entrada a Salida.
 7. Reproducir, ir al siguiente corte, poner Entrada y Salida.
@@ -45,28 +45,31 @@ más rápidas.
 
 ## Los siete tipos
 
-![El mismo baile en seis modos](../pictures/es/modes.png)
+![El mismo baile en siete tipos](../pictures/es/modes.png)
 
-| Modo | Qué obtienes | Bueno para |
+| Tipo | Qué obtienes | Bueno para |
 | --- | --- | --- |
-| “Cuboide” | El bloque: solo su exterior, o relleno con todas las imágenes | Rodear una escena y entrar en ella |
+| “Cuboide hueco” | El exterior del bloque: lo que pasa en el borde de la imagen | Rodear una escena; modelos de papel |
+| “Cuboide relleno” | El bloque con todas las imágenes, una detrás de otra | Entrar en una escena; solo lo que se mueve |
 | “Cilindro” | Un tubo: un círculo de la imagen a través del tiempo | Una forma sencilla para imprimir y doblar |
 | “Anillos” | Un disco, como los anillos de un árbol: el comienzo está en el centro | Una película entera en una imagen |
 | “Rebanada” | Una línea de la imagen a través del tiempo | Ritmo, movimientos de cámara, gente que pasa |
 | “Slit-scan” | Un corte inclinado: cada lugar muestra otro momento | Cuerpos y lugares que se curvan |
 | “Slit-tear” | Las líneas que tú dibujas, a través del tiempo | Un detalle, o un recorrido |
 
-### Cuboide: vacío o relleno
+### Hueco o relleno
 
-“Vacío (solo bordes)” lleva el borde de la imagen a través del tiempo: seis caras, ligero y rápido,
-y bueno para modelos de papel. “Relleno (todos los píxeles)” conserva cada imagen, así que puedes
-mirar adentro. Necesita mucho más espacio en el disco; la línea encima de “Generar” dice cuánto.
+“Cuboide hueco” lleva el borde de la imagen a través del tiempo: seis caras, ligero y rápido, y
+bueno para modelos de papel. “Cuboide relleno” conserva cada imagen, así que puedes mirar adentro.
+Necesita mucho más espacio en el disco; la línea encima de “Generar” dice cuánto.
 
-Para usar solo una parte de la imagen, arrastra su marco rojo hacia adentro.
+Para usar solo una parte de la imagen, arrastra su marco rojo hacia adentro, o escribe números en
+“Área”.
 
 ### Recortar algo
 
-Con “Relleno (todos los píxeles)” puedes quitar el fondo antes de hacer el volumen:
+Con “Cuboide relleno” puedes quitar el fondo antes de hacer el volumen. Abre “Recortar
+algo” a la izquierda:
 
 - “Color clave”: desaparece todo lo que tenga un color.
 - “Contornos”: rápido, encuentra bordes claros.
@@ -191,16 +194,16 @@ tuyo. Para imprimir, los ajustes tienen un tamaño mayor.
 
 ### Otros programas 3D
 
-Al lado de cada resultado con caras hay un archivo 3D, GLB u OBJ. El menú “Exportar” guarda un
-volumen relleno tal como se muestra. “Guardar para Blender…”, en el menú “Archivo”, se lleva también
+Al lado de cada resultado con caras hay un archivo 3D, GLB u OBJ. En el menú “Exportar”,
+“Archivo 3D de esta vista…” guarda un volumen relleno tal como se muestra, y “Para Blender…” se lleva también
 el movimiento de cámara.
 
 ### Un objeto
 
-- En papel: “Exportar PDF” hace una hoja para recortar y doblar, con “Vacío (solo bordes)” y
-  “Cilindro”.
-- Con una impresora 3D: “Guardar para impresión 3D…”, en el menú “Archivo”, convierte lo que se
-  mueve en un volumen relleno en un solo cuerpo sólido, sobre un piso que lo sostiene.
+- En papel: “Modelo de papel (PDF)…”, en el menú “Exportar”, hace una hoja para recortar y doblar,
+  con “Cuboide hueco” y “Cilindro”.
+- Con una impresora 3D: “Para imprimir en 3D…”, en el menú “Exportar”, convierte lo que se mueve en
+  un volumen relleno en un solo cuerpo sólido, sobre un piso que lo sostiene.
 
 ## Conservar, deshacer, seguir
 
@@ -263,7 +266,7 @@ vuelve lo que estaba abierto. [Muéstrame los ajustes](#show-settings)
 
 | Qué ves | Qué hacer |
 | --- | --- |
-| Tarda mucho, o se llena el disco | Toma una parte más corta, un “Paso” mayor, un marco más pequeño, o “Vacío (solo bordes)” |
+| Tarda mucho, o se llena el disco | Toma una parte más corta, un “Paso” mayor, un marco más pequeño, o “Cuboide hueco” |
 | El volumen gira despacio | Menos “Fotogramas”, o menos “Calidad” |
 | La app habla el idioma equivocado | Abajo en la primera página están los dos idiomas |
 | Es solo un bloque negro | Baja la “Opacidad”, o elige “Lo que se mueve” o “Partes claras” en “Mostrar” |

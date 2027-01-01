@@ -34,6 +34,13 @@ def memory_mb(state):
     return frames_of(state) * per_frame / (1024 * 1024)
 
 
+def fill_bytes(state):
+    """About what a filled volume takes on the disk; film compresses to about 60 %."""
+    width, height = _area(state)
+    channels = 4 if state.extraction_mode != "none" or state.chroma_enabled else 3
+    return int(max(0, width) * max(0, height) * channels * 0.6) * frames_of(state)
+
+
 def lacks_room(state, folder, measuring=lambda: None):
     """``(needed, free)`` in bytes if a filled volume may not fit on the disk, or None.
 

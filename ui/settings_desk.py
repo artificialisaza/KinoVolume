@@ -107,7 +107,8 @@ class SettingsDesk(QObject):
                           window.export_controls):
                 panel.show_settings()
             if made["mode"]:
-                window.mode_selector.combo.setCurrentText(made["mode"])
+                window.mode_selector.choose(made["mode"])
+            window.mode_selector.refresh()
             window.export_controls.set_mode(state.current_mode)
             window._refresh_result_buttons()
             window.generate_panel.update_estimate()

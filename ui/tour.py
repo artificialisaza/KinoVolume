@@ -263,7 +263,7 @@ class Tour(QObject):
 
     def _steps(self):
         window = self._window
-        scrubber, cuboid = window.frame_scrubber, window.cuboid_controls
+        scrubber, picker = window.frame_scrubber, window.mode_selector
         return (
             Step(tr("A film is a stack of pictures"),
                  tr("This short film comes with KinoVolume: four moments, filmed between 1894 and "
@@ -278,12 +278,11 @@ class Tour(QObject):
                     "press O. Or write 199 at “End”."),
                  "frame", lambda: scrubber.slider, self._is_part, self._choose_part),
             Step(tr("Choose how to cut it"),
-                 tr("“Mode” is what KinoVolume makes of the film. Take “Cuboid”, and as “Fill "
-                    "Mode” take “Fill (all pixels)”: all pictures of the part are put one behind "
-                    "the other. The other modes are for later."),
-                 "frame", lambda: cuboid.fill_combo if self._mode() == "Cuboid"
-                 else window.mode_selector.combo,
-                 lambda: self._mode() == "Cuboid" and window.state.cuboid_fill_mode == "Fill",
+                 tr("“What to Make” has seven kinds. Take “Cuboid Fill”: all pictures of the part "
+                    "are put one behind the other. The others are for later. The small “i” beside "
+                    "a heading always explains what is below it."),
+                 "frame", lambda: picker.tiles["cuboid_fill"],
+                 lambda: picker.kind() == "cuboid_fill",
                  self._choose_fill),
             Step(tr("Make the volume"),
                  tr("“Generate” does the work. It takes a moment. The film itself is never "
@@ -322,13 +321,10 @@ class Tour(QObject):
                  lambda: window._lab.analyse()),
             Step(tr("Now your own film"),
                  tr("Choose “Open Film…”, or drop a film on the window, and begin with a short "
-                    "part. “Presets” are good beginnings for each mode, and settings can be "
+                    "part. “Presets” are good beginnings for each kind, and settings can be "
                     "undone. The guide explains everything; it is in the menu “Help”."),
                  None),
         )
-
-    def _mode(self):
-        return self._window.state.current_mode
 
     def _is_part(self):
         film, state = self._window.state.video_source, self._window.state
@@ -343,8 +339,7 @@ class Tour(QObject):
         scrubber.mark_out()
 
     def _choose_fill(self):
-        self._window.mode_selector.combo.setCurrentText("Cuboid")
-        self._window.cuboid_controls.fill_combo.setCurrentIndex(1)
+        self._window.mode_selector.choose("cuboid_fill")
 
     def _is_made(self):
         result = self._window._last_result

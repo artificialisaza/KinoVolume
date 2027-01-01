@@ -93,13 +93,10 @@ def test_what_one_does_by_hand_counts(window):
     window.frame_scrubber.mark_out()
     assert _is_done(window)
     window.tour.strip.next_button.click()
-    window.mode_selector.combo.setCurrentText("Slice")
+    window.mode_selector.choose("cuboid_void")
     assert not _is_done(window)
-    assert window.tour.pointer.target is window.mode_selector.combo
-    window.mode_selector.combo.setCurrentText("Cuboid")
-    window.tour.look()
-    assert window.tour.pointer.target is window.cuboid_controls.fill_combo
-    window.cuboid_controls.fill_combo.setCurrentIndex(1)
+    assert window.tour.pointer.target is window.mode_selector.tiles["cuboid_fill"]
+    window.mode_selector.tiles["cuboid_fill"].click()
     assert _is_done(window)
 
 

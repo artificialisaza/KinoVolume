@@ -140,6 +140,13 @@ def test_opening_it_changes_nothing(window):
     assert json.load(open(settings.SETTINGS_FILE, encoding="utf-8")) == {"zoom_speed": 1.69}
 
 
+def paper():
+    """What is suggested for the next model on paper."""
+    from ui.paper_dialog import PaperDialog
+    dialog = PaperDialog()
+    return dialog.paper_combo.currentText()
+
+
 def test_sidebar_and_settings_say_the_same(window, dialog):
     side = window.export_controls
     choose(box_of(dialog, "Image Format"), "tiff")
@@ -148,11 +155,8 @@ def test_sidebar_and_settings_say_the_same(window, dialog):
     choose(box_of(dialog, "What happens"), "next")
     check_of(dialog, "Include video location in metadata").click()
     assert (window.state.image_format, window.state.mesh_format) == ("tiff", "OBJ (Wavefront)")
-    assert side.format_combo.currentText() == "TIFF" and side.paper_combo.currentText() == "A3"
-    assert side.keep_combo.currentData() == "next" and not window.state.include_video_path
-    side.keep_combo.setCurrentIndex(side.keep_combo.findData("keep"))
-    dialog.refresh()
-    assert box_of(dialog, "What happens").currentData() == "keep"
+    assert side.format_combo.currentText() == "TIFF" and paper() == "A3"
+    assert not window.state.include_video_path
     # changing the format for one result in the sidebar is no change of the settings
     side.format_combo.setCurrentText("PNG")
     assert preferences.get("image_format") == "tiff"
@@ -167,7 +171,7 @@ def test_new_windows_begin_with_the_chosen_files(fake_interactor):
     side = window.export_controls
     assert (window.state.image_format, side.format_combo.currentText()) == ("tiff", "TIFF")
     assert window.state.mesh_format == side.mesh_combo.currentText() == "OBJ (Wavefront)"
-    assert side.paper_combo.currentText() == "Legal"
+    assert paper() == "Legal"
     window.close()
 
 
@@ -176,7 +180,7 @@ def test_the_reset_shows_in_both_places(window, dialog):
     assert dialog.reset.isEnabled()
     dialog.sure = lambda *_: True
     dialog.reset.click()
-    assert window.export_controls.paper_combo.currentText() == "A4"
+    assert paper() == "A4"
     assert box_of(dialog, "Paper").currentData() == "A4" and not dialog.reset.isEnabled()
 
 

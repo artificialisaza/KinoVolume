@@ -1,19 +1,19 @@
+"""The settings of the cuboid: its surface ("Void"), or all its frames ("Fill")."""
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
-    
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
     QSlider,
-    QSpinBox,
-    QStackedWidget,
-    QVBoxLayout,
     QWidget,
 )
 
+from processing import estimates
 from processing.object_detector import is_onnxruntime_available, is_model_available
+from ui.results_list import readable_size
+from ui.sidebar.panel import Borders, Panel, Rows, note, number_box
 from ui.sidebar.quiet import quiet
 from ui.widgets.choice import Choice
 from ui.widgets.fill_sliders import FillSliders
@@ -27,12 +27,15 @@ MIN_MASK_DIM = 10
 
 # The ways to separate foreground from background, in the order of the box
 _EXTRACTIONS = ("none", "chroma", "edge_detect", "ai_segment")
+_BORDER_TIPS = (
+    tr("Pixels inward from the left frame edge"), tr("Pixels inward from the right frame edge"),
+    tr("Pixels inward from the top frame edge"), tr("Pixels inward from the bottom frame edge"),
+)
 
 
-class CuboidControls(QGroupBox):
+class CuboidControls(Panel):
     """Sidebar controls for Cuboid mode (Void & Fill with extraction options)."""
 
-    settings_changed = Signal()
     borders_changed = Signal()
     eyedropper_requested = Signal()
     preview_mask_requested = Signal()
@@ -40,64 +43,39 @@ class CuboidControls(QGroupBox):
     download_model_requested = Signal(str)  # model_name
 
     def __init__(self, project_state, parent=None):
-        super().__init__(tr("Cuboid Parameters"), parent)
-        self._state = project_state
+        super().__init__(project_state, parent)
         self._updating = False
         self._build_ui()
         self._connect_signals()
 
     def _build_ui(self):
-        layout = QVBoxLayout(self)
+        area = self.section(tr("Area"), about="area")
+        borders = Borders(_BORDER_TIPS, most=(99, 99))
+        self.left_spin, self.right_spin, self.top_spin, self.bottom_spin = borders.spins
+        area.body.addLayout(borders)
 
-        # --- Mask Borders ---
-        mask_group = QGroupBox(tr("Mask Borders"))
-        mask_layout = QVBoxLayout(mask_group)
+        # Only a filled cuboid has frames to cut something out of, and to choose from
+        self.extraction_group = self.section(
+            tr("Cut Something Out"), "cut_out", about="cut_out", opens=False)
+        self._build_extraction(self.extraction_group.body)
+        self.fill_3d_group = self.section(tr("Frames in 3D"), "fill_frames", opens=False)
+        # Starting values; the same sliders beside the 3D view change them live
+        self.fill_sliders = FillSliders()
+        self.fill_3d_group.body.addWidget(self.fill_sliders)
 
-        border_row1 = QHBoxLayout()
-        border_row1.addWidget(QLabel(tr("Left:")))
-        self.left_spin = QSpinBox()
-        self.left_spin.setSuffix(" px")
-        self.left_spin.setToolTip(tr("Pixels inward from the left frame edge"))
-        border_row1.addWidget(self.left_spin)
-        border_row1.addWidget(QLabel(tr("Right:")))
-        self.right_spin = QSpinBox()
-        self.right_spin.setSuffix(" px")
-        self.right_spin.setToolTip(tr("Pixels inward from the right frame edge"))
-        border_row1.addWidget(self.right_spin)
-        mask_layout.addLayout(border_row1)
+        self.preview_check = QCheckBox(tr("Open in 3D when it is finished"))
+        self.preview_check.setChecked(True)
+        self.preview_check.setToolTip(
+            tr("Without it a large volume doesn't slow you down; “3D View” shows it at any time."))
+        row = QHBoxLayout()
+        row.setContentsMargins(2, 6, 0, 6)
+        row.addWidget(self.preview_check)
+        self.column.addLayout(row)
+        self._show_fill_parts(False)
+        self._show_extraction_parts(0)
 
-        border_row2 = QHBoxLayout()
-        border_row2.addWidget(QLabel(tr("Top:")))
-        self.top_spin = QSpinBox()
-        self.top_spin.setSuffix(" px")
-        self.top_spin.setToolTip(tr("Pixels inward from the top frame edge"))
-        border_row2.addWidget(self.top_spin)
-        border_row2.addWidget(QLabel(tr("Bottom:")))
-        self.bottom_spin = QSpinBox()
-        self.bottom_spin.setSuffix(" px")
-        self.bottom_spin.setToolTip(tr("Pixels inward from the bottom frame edge"))
-        border_row2.addWidget(self.bottom_spin)
-        mask_layout.addLayout(border_row2)
-
-        layout.addWidget(mask_group)
-
-        # --- Fill Mode ---
-        fill_row = QHBoxLayout()
-        fill_row.addWidget(QLabel(tr("Fill Mode:")))
-        self.fill_combo = Choice(["Void (edges only)", "Fill (all pixels)"])
-        self.fill_combo.setToolTip(
-            tr("Void extracts only the surface pixels (fast, low memory).\n"
-               "Fill captures all pixels per frame (slow, high disk usage).")
-        )
-        fill_row.addWidget(self.fill_combo)
-        layout.addLayout(fill_row)
-
-        # --- Extraction Mode (only visible when Fill is selected) ---
-        self.extraction_group = QGroupBox(tr("Extraction"))
-        extraction_layout = QVBoxLayout(self.extraction_group)
-
-        ext_row = QHBoxLayout()
-        ext_row.addWidget(QLabel(tr("Method:")))
+    def _build_extraction(self, body):
+        rows = Rows()
         self.extraction_combo = Choice(["None", "Chroma Key", "Edge Detect", "AI Segment"])
         self.extraction_combo.setToolTip(
             tr("Choose how to separate foreground from background:\n"
@@ -106,35 +84,18 @@ class CuboidControls(QGroupBox):
                "• Edge Detect — Canny edge detection (fast, no download)\n"
                "• AI Segment — U²-Net neural network (best quality)")
         )
-        ext_row.addWidget(self.extraction_combo)
-        extraction_layout.addLayout(ext_row)
+        rows.add(tr("Method:"), self.extraction_combo)
+        body.addLayout(rows)
 
-        # Stacked sub-panels for extraction-specific controls
-        self.extraction_stack = QStackedWidget()
+        # One of these for each method but the first
+        self._method_parts = [
+            self._build_chroma_panel(), self._build_edge_panel(), self._build_ai_panel()]
+        for part in self._method_parts:
+            body.addWidget(part)
 
-        # Index 0: None — empty placeholder
-        self.extraction_stack.addWidget(QWidget())
-
-        # Index 1: Chroma Key controls
-        self._chroma_widget = self._build_chroma_panel()
-        self.extraction_stack.addWidget(self._chroma_widget)
-
-        # Index 2: Edge Detect controls
-        self._edge_widget = self._build_edge_panel()
-        self.extraction_stack.addWidget(self._edge_widget)
-
-        # Index 3: AI Segment controls
-        self._ai_widget = self._build_ai_panel()
-        self.extraction_stack.addWidget(self._ai_widget)
-
-        extraction_layout.addWidget(self.extraction_stack)
-
-        # Shared controls: Invert + Point Prompt + Preview Mask
-        shared_row = QHBoxLayout()
         self.invert_check = QCheckBox(tr("Invert mask"))
         self.invert_check.setToolTip(tr("Swap foreground and background."))
-        shared_row.addWidget(self.invert_check)
-        shared_row.addStretch()
+        body.addWidget(self.invert_check)
 
         self.prompt_btn = QPushButton(tr("Select object"))
         self.prompt_btn.setToolTip(
@@ -142,22 +103,21 @@ class CuboidControls(QGroupBox):
                "Only the object at the clicked point will be extracted.\n"
                "Without this, all detected foreground is extracted.")
         )
-        shared_row.addWidget(self.prompt_btn)
-        extraction_layout.addLayout(shared_row)
-
-        preview_row = QHBoxLayout()
+        self.clear_prompt_btn = QPushButton(tr("Clear point"))
+        self.clear_prompt_btn.setToolTip(tr("Remove the point prompt and return to auto mode."))
+        self.clear_prompt_btn.setEnabled(False)
         self.preview_mask_btn = QPushButton(tr("Preview Mask"))
         self.preview_mask_btn.setToolTip(
             tr("Run extraction on the current frame and show the mask overlay.\n"
                "This does NOT process all frames — just a quick preview.")
         )
-        preview_row.addWidget(self.preview_mask_btn)
-
-        self.clear_prompt_btn = QPushButton(tr("Clear point"))
-        self.clear_prompt_btn.setToolTip(tr("Remove the point prompt and return to auto mode."))
-        self.clear_prompt_btn.setEnabled(False)
-        preview_row.addWidget(self.clear_prompt_btn)
-        extraction_layout.addLayout(preview_row)
+        for button in (self.prompt_btn, self.clear_prompt_btn, self.preview_mask_btn):
+            button.setObjectName("secondaryButton")
+        row = QHBoxLayout()
+        row.addWidget(self.prompt_btn)
+        row.addWidget(self.clear_prompt_btn)
+        body.addLayout(row)
+        body.addWidget(self.preview_mask_btn)
 
         # Hide invert/prompt/preview when extraction is None
         self._shared_controls = [
@@ -165,208 +125,82 @@ class CuboidControls(QGroupBox):
             self.preview_mask_btn, self.clear_prompt_btn,
         ]
 
-        layout.addWidget(self.extraction_group)
-        self.extraction_group.setVisible(False)  # hidden until Fill is selected
+    @staticmethod
+    def _part():
+        """A widget with rows for one method."""
+        part, rows = QWidget(), Rows()
+        part.setLayout(rows)
+        return part, rows
 
-        # --- Preview checkbox ---
-        self.preview_check = QCheckBox(tr("Generate 3D preview after export"))
-        self.preview_check.setChecked(True)
-        self.preview_check.setToolTip(
-            tr("Creates an interactive 3D preview in the app.\n"
-               "Deactivate for better performance with large videos.")
-        )
-        layout.addWidget(self.preview_check)
+    @staticmethod
+    def _slider(least, most, value, tip, said):
+        """A slider and the words beside it."""
+        slider, label = QSlider(Qt.Horizontal), QLabel(said)
+        slider.setRange(least, most)
+        slider.setValue(value)
+        slider.setToolTip(tip)
+        label.setMinimumWidth(34)
+        label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        return slider, label
 
-        # --- Fill 3D visualization controls (visible when Fill is selected) ---
-        self.fill_3d_group = QGroupBox(tr("3D Fill Options"))
-        fill3d_layout = QVBoxLayout(self.fill_3d_group)
-        fill3d_layout.setSpacing(4)
-
-        # Starting values; the same sliders over the 3D view change them live
-        self.fill_sliders = FillSliders()
-        fill3d_layout.addWidget(self.fill_sliders)
-
-        self.fill_3d_group.setVisible(False)  # only visible when Fill mode is selected
-        layout.addWidget(self.fill_3d_group)
-
-        # --- Output info ---
-        self.output_label = QLabel(tr("Output: —"))
-        self.output_label.setObjectName("infoLabel")
-        self.output_label.setWordWrap(True)
-        layout.addWidget(self.output_label)
-
-        layout.addStretch()
-
-    # --- Chroma Key sub-panel ---
-
-    def _build_chroma_panel(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 4, 0, 0)
-
-        # Color row
-        color_row = QHBoxLayout()
-        color_row.addWidget(QLabel(tr("Color:")))
+    def _build_chroma_panel(self):
+        widget, rows = self._part()
         self.chroma_swatch = QLabel()
         self.chroma_swatch.setFixedSize(24, 24)
-        self.chroma_swatch.setStyleSheet(
-            "background-color: #000000; border: 1px solid #3c3c3c; border-radius: 3px;"
-        )
-        color_row.addWidget(self.chroma_swatch)
-        self.chroma_color_label = QLabel("(0, 0, 0)")
+        self.chroma_color_label = QLabel()
         self.chroma_color_label.setObjectName("infoLabel")
-        color_row.addWidget(self.chroma_color_label)
-        color_row.addStretch()
+        self._show_chroma_color()
         self.chroma_pick_btn = QPushButton(tr("Pick"))
+        self.chroma_pick_btn.setObjectName("secondaryButton")
         self.chroma_pick_btn.setToolTip(tr("Click on the video frame to sample a color."))
-        color_row.addWidget(self.chroma_pick_btn)
-        layout.addLayout(color_row)
-
-        # Tolerance
-        tol_row = QHBoxLayout()
-        tol_row.addWidget(QLabel(tr("Tolerance:")))
-        self.chroma_tolerance = QSlider(Qt.Horizontal)
-        self.chroma_tolerance.setRange(0, 100)
-        self.chroma_tolerance.setValue(10)
-        self.chroma_tolerance.setToolTip(
-            tr("How similar a pixel must be to become transparent.\n"
-               "0 = exact match only, 100 = everything.")
-        )
-        tol_row.addWidget(self.chroma_tolerance)
-        self.chroma_tol_label = QLabel("10%")
-        self.chroma_tol_label.setFixedWidth(35)
-        tol_row.addWidget(self.chroma_tol_label)
-        layout.addLayout(tol_row)
-
-        # Fade
-        fade_row = QHBoxLayout()
-        fade_row.addWidget(QLabel(tr("Fade:")))
-        self.chroma_fade = QSlider(Qt.Horizontal)
-        self.chroma_fade.setRange(0, 100)
-        self.chroma_fade.setValue(5)
-        self.chroma_fade.setToolTip(
-            tr("Smoothness of the transparency edge.\n"
-               "0 = hard edge, higher = softer gradient.")
-        )
-        fade_row.addWidget(self.chroma_fade)
-        self.chroma_fade_label = QLabel("5%")
-        self.chroma_fade_label.setFixedWidth(35)
-        fade_row.addWidget(self.chroma_fade_label)
-        layout.addLayout(fade_row)
-
+        rows.add(tr("Color:"), self.chroma_swatch, self.chroma_color_label, self.chroma_pick_btn)
+        self.chroma_tolerance, self.chroma_tol_label = self._slider(
+            0, 100, 10, tr("How similar a pixel must be to become transparent.\n"
+                           "0 = exact match only, 100 = everything."), "10%")
+        rows.add(tr("Tolerance:"), self.chroma_tolerance, self.chroma_tol_label)
+        self.chroma_fade, self.chroma_fade_label = self._slider(
+            0, 100, 5, tr("Smoothness of the transparency edge.\n"
+                          "0 = hard edge, higher = softer gradient."), "5%")
+        rows.add(tr("Fade:"), self.chroma_fade, self.chroma_fade_label)
         return widget
 
-    # --- Edge Detect sub-panel ---
-
-    def _build_edge_panel(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 4, 0, 0)
-
-        # Canny Low
-        low_row = QHBoxLayout()
-        low_row.addWidget(QLabel(tr("Canny Low:")))
-        self.edge_canny_low = QSlider(Qt.Horizontal)
-        self.edge_canny_low.setRange(1, 255)
-        self.edge_canny_low.setValue(50)
-        self.edge_canny_low.setToolTip(tr("Lower threshold for Canny edge detector.\n"
-                                          "Lower = more edges detected."))
-        low_row.addWidget(self.edge_canny_low)
-        self.edge_low_label = QLabel("50")
-        self.edge_low_label.setFixedWidth(30)
-        low_row.addWidget(self.edge_low_label)
-        layout.addLayout(low_row)
-
-        # Canny High
-        high_row = QHBoxLayout()
-        high_row.addWidget(QLabel(tr("Canny High:")))
-        self.edge_canny_high = QSlider(Qt.Horizontal)
-        self.edge_canny_high.setRange(1, 255)
-        self.edge_canny_high.setValue(150)
-        self.edge_canny_high.setToolTip(tr("Upper threshold for Canny edge detector.\n"
-                                           "Higher = fewer, stronger edges."))
-        high_row.addWidget(self.edge_canny_high)
-        self.edge_high_label = QLabel("150")
-        self.edge_high_label.setFixedWidth(30)
-        high_row.addWidget(self.edge_high_label)
-        layout.addLayout(high_row)
-
-        # Dilate iterations
-        dilate_row = QHBoxLayout()
-        dilate_row.addWidget(QLabel(tr("Close gaps:")))
-        self.edge_dilate = QSlider(Qt.Horizontal)
-        self.edge_dilate.setRange(0, 10)
-        self.edge_dilate.setValue(2)
-        self.edge_dilate.setToolTip(tr("Morphological closing iterations.\n"
-                                       "Higher = larger gaps filled."))
-        dilate_row.addWidget(self.edge_dilate)
-        self.edge_dilate_label = QLabel("2")
-        self.edge_dilate_label.setFixedWidth(20)
-        dilate_row.addWidget(self.edge_dilate_label)
-        layout.addLayout(dilate_row)
-
-        # Min area
-        area_row = QHBoxLayout()
-        area_row.addWidget(QLabel(tr("Min area:")))
-        self.edge_min_area = QSpinBox()
-        self.edge_min_area.setRange(0, 100000)
+    def _build_edge_panel(self):
+        widget, rows = self._part()
+        self.edge_canny_low, self.edge_low_label = self._slider(
+            1, 255, 50, tr("Lower threshold for Canny edge detector.\n"
+                           "Lower = more edges detected."), "50")
+        rows.add(tr("Canny Low:"), self.edge_canny_low, self.edge_low_label)
+        self.edge_canny_high, self.edge_high_label = self._slider(
+            1, 255, 150, tr("Upper threshold for Canny edge detector.\n"
+                            "Higher = fewer, stronger edges."), "150")
+        rows.add(tr("Canny High:"), self.edge_canny_high, self.edge_high_label)
+        self.edge_dilate, self.edge_dilate_label = self._slider(
+            0, 10, 2, tr("Morphological closing iterations.\n"
+                         "Higher = larger gaps filled."), "2")
+        rows.add(tr("Close gaps:"), self.edge_dilate, self.edge_dilate_label)
+        self.edge_min_area = number_box(
+            0, 100000, tr("Ignore contours smaller than this.\n"
+                          "Filters noise and small artifacts."), " px²")
         self.edge_min_area.setValue(500)
-        self.edge_min_area.setSuffix(" px²")
-        self.edge_min_area.setToolTip(tr("Ignore contours smaller than this.\n"
-                                         "Filters noise and small artifacts."))
-        area_row.addWidget(self.edge_min_area)
-        layout.addLayout(area_row)
-
+        rows.add(tr("Min area:"), self.edge_min_area)
         return widget
 
-    # --- AI Segment sub-panel ---
-
-    def _build_ai_panel(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 4, 0, 0)
-
-        # Model selector
-        model_row = QHBoxLayout()
-        model_row.addWidget(QLabel(tr("Model:")))
+    def _build_ai_panel(self):
+        widget, rows = self._part()
         self.ai_model_combo = Choice(["u2netp (fast, 5 MB)", "u2net (quality, 176 MB)"])
         self.ai_model_combo.setToolTip(
             tr("u2netp: Fast, small model — good for most cases.\n"
                "u2net: Higher quality but larger download and slower.")
         )
-        model_row.addWidget(self.ai_model_combo)
-        layout.addLayout(model_row)
-
-        # Download button (shown when model is not available)
-        self.ai_download_btn = QPushButton(tr("Download Model"))
+        rows.add(tr("Model:"), self.ai_model_combo)
+        self.ai_download_btn = rows.wide(QPushButton(tr("Download Model")))
         self.ai_download_btn.setToolTip(tr("Download the selected AI model (~5–176 MB)."))
-        layout.addWidget(self.ai_download_btn)
-
-        # Status label
-        self.ai_status_label = QLabel("")
-        self.ai_status_label.setObjectName("infoLabel")
-        self.ai_status_label.setWordWrap(True)
-        layout.addWidget(self.ai_status_label)
-
-        # Confidence threshold
-        conf_row = QHBoxLayout()
-        conf_row.addWidget(QLabel(tr("Confidence:")))
-        self.ai_confidence = QSlider(Qt.Horizontal)
-        self.ai_confidence.setRange(1, 99)
-        self.ai_confidence.setValue(50)
-        self.ai_confidence.setToolTip(
-            tr("Threshold for the segmentation probability map.\n"
-               "Lower = more pixels included, higher = stricter selection.")
-        )
-        conf_row.addWidget(self.ai_confidence)
-        self.ai_conf_label = QLabel("0.50")
-        self.ai_conf_label.setFixedWidth(35)
-        conf_row.addWidget(self.ai_conf_label)
-        layout.addLayout(conf_row)
-
-        # Check availability
+        self.ai_status_label = rows.wide(note())
+        self.ai_confidence, self.ai_conf_label = self._slider(
+            1, 99, 50, tr("Threshold for the segmentation probability map.\n"
+                          "Lower = more pixels included, higher = stricter selection."), "0.50")
+        rows.add(tr("Confidence:"), self.ai_confidence, self.ai_conf_label)
         self._update_ai_status()
-
         return widget
 
     # --- Signal wiring ---
@@ -375,7 +209,6 @@ class CuboidControls(QGroupBox):
         for spin in (self.left_spin, self.right_spin, self.top_spin, self.bottom_spin):
             spin.valueChanged.connect(self._on_border_changed)
 
-        self.fill_combo.currentIndexChanged.connect(self._on_fill_mode_changed)
         self.fill_sliders.changed.connect(self._store_fill_settings)
         self.extraction_combo.currentIndexChanged.connect(self._on_extraction_changed)
         self.preview_check.toggled.connect(self._on_preview_toggled)
@@ -410,8 +243,8 @@ class CuboidControls(QGroupBox):
 
     # --- Fill mode ---
 
-    def _on_fill_mode_changed(self, index):
-        is_fill = index == 1
+    def set_fill(self, is_fill):
+        """All pixels of every frame, or only the surface."""
         self._state.cuboid_fill_mode = "Fill" if is_fill else "Void"
         self._show_fill_parts(is_fill)
         if not is_fill:
@@ -419,6 +252,7 @@ class CuboidControls(QGroupBox):
             self.extraction_combo.setCurrentIndex(0)
             self._state.extraction_mode = "none"
             self._state.chroma_enabled = False
+        self._update_output_label()
         self.settings_changed.emit()
 
     def _show_fill_parts(self, is_fill):
@@ -431,7 +265,7 @@ class CuboidControls(QGroupBox):
         vs = s.video_source
         borders = {self.left_spin: s.cuboid_border_left, self.right_spin: s.cuboid_border_right,
                    self.top_spin: s.cuboid_border_top, self.bottom_spin: s.cuboid_border_bottom}
-        with quiet(*borders, self.fill_combo, self.extraction_combo, self.preview_check,
+        with quiet(*borders, self.extraction_combo, self.preview_check,
                    self.chroma_tolerance, self.chroma_fade, self.edge_canny_low,
                    self.edge_canny_high, self.edge_dilate, self.edge_min_area,
                    self.ai_model_combo, self.ai_confidence, self.invert_check):
@@ -441,7 +275,6 @@ class CuboidControls(QGroupBox):
                     spin.setMaximum(max(0, side - MIN_MASK_DIM))
                 spin.setValue(value)
             self._refresh_border_ranges()
-            self.fill_combo.setCurrentIndex(int(s.cuboid_fill_mode == "Fill"))
             self.extraction_combo.setCurrentIndex(_EXTRACTIONS.index(s.extraction_mode))
             self.preview_check.setChecked(s.cuboid_preview_enabled)
             self.chroma_tolerance.setValue(round(s.chroma_tolerance * 100))
@@ -475,6 +308,7 @@ class CuboidControls(QGroupBox):
         self._state.fill_count = count
         self._state.fill_spacing = spacing
         self._state.fill_lock_length = keep_length
+        self._tell_frames()
 
     # --- Extraction mode ---
 
@@ -491,7 +325,9 @@ class CuboidControls(QGroupBox):
 
     def _show_extraction_parts(self, index):
         """Show/hide shared controls (invert, prompt, preview) for non-None modes."""
-        self.extraction_stack.setCurrentIndex(index)
+        for number, part in enumerate(self._method_parts, 1):
+            part.setVisible(number == index)
+        self.extraction_group.set_summary(tr(self.extraction_combo.itemText(index)))
         visible = index > 0
         for w in self._shared_controls:
             w.setVisible(visible)
@@ -685,7 +521,7 @@ class CuboidControls(QGroupBox):
     def _update_output_label(self):
         vs = self._state.video_source
         if vs is None:
-            self.output_label.setText(tr("Output: —"))
+            self.tell()
             return
 
         l, r = self.left_spin.value(), self.right_spin.value()
@@ -698,14 +534,28 @@ class CuboidControls(QGroupBox):
         sampling = self._state.sampling_rate
         num_frames = max(1, (last - initial) // sampling + 1)
         self.fill_sliders.set_total(num_frames)
+        self._tell_frames()
 
-        self.output_label.setText(
-            tr("Mask: {mask_w} × {mask_h} px\n"
-               "Front/Back: {mask_w} × {mask_h}\n"
-               "Left/Right: {num_frames} × {mask_h}\n"
-               "Top/Bottom: {mask_w} × {num_frames}\n"
-               "({num_frames} frames sampled)", mask_w=mask_w, mask_h=mask_h, num_frames=num_frames)
-        )
+        sides = tr("Mask: {mask_w} × {mask_h} px\n"
+                   "Front/Back: {mask_w} × {mask_h}\n"
+                   "Left/Right: {num_frames} × {mask_h}\n"
+                   "Top/Bottom: {mask_w} × {num_frames}\n"
+                   "({num_frames} frames sampled)", mask_w=mask_w, mask_h=mask_h,
+                   num_frames=num_frames)
+        if self._state.cuboid_fill_mode == "Fill":
+            self.tell(tr("{num_frames} pictures of {mask_w} × {mask_h} px, about {size}",
+                         num_frames=num_frames, mask_w=mask_w, mask_h=mask_h,
+                         size=readable_size(estimates.fill_bytes(self._state))), sides)
+        else:
+            self.tell(tr("A block of {mask_w} × {mask_h} px, {num_frames} frames long",
+                         num_frames=num_frames, mask_w=mask_w, mask_h=mask_h), sides)
+
+    def _tell_frames(self):
+        """What the folded part is set to."""
+        _, spacing, _ = self.fill_sliders.values()
+        self.fill_3d_group.set_summary(
+            tr("{count} frames, spacing {spacing:g}×", count=self.fill_sliders.shown_count(),
+               spacing=spacing))
 
     def set_borders_from_drag(self, left, right, top, bottom):
         """Called by FrameViewer when mask edges are dragged."""

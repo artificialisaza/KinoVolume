@@ -15,7 +15,7 @@ from processing.generation_queue import GenerationQueue
 from ui.queue_list import QueueButton
 from ui.results_list import THUMBNAIL
 from ui.small_reader import SmallReader
-from utils import unsaved
+from utils import preferences, unsaved
 from utils.captures import default_output
 from utils.language import counted, tr
 
@@ -49,7 +49,7 @@ class QueueDesk(QObject):
         return {
             "base": window.state.output_dir or default_output(),
             "keep_path": window.state.include_video_path,
-            "unsaved": window.export_controls.keep_combo.currentData() != "keep",
+            "unsaved": preferences.get("unsaved_results") != "keep",
         }
 
     def current_recipe(self):
